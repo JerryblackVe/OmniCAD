@@ -107,7 +107,7 @@ Archivo, escena, timeline y deshacer.
 | [`get_profile_sketches`](#get_profile_sketches) | no | Bocetos que usa un paso del timeline (perfiles de una extrusión o revolución, ruta de un barrido…), en orden: lo mismo que abre «Editar boceto de perfil» en el timeline. |
 | [`manage_feature_groups`](#manage_feature_groups) | sí | Carpetas del timeline (Fusion: Organize features into groups). action=create junta dos o más pasos (steps, con name opcional); rename le cambia el nombre a una carpeta (group, name); ungroup borra la carpeta y deja sus pasos sueltos, en el mismo orden (Edit Group › Expand); list las muestra todas. |
 | [`duplicate_feature`](#duplicate_feature) | sí | Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismos parámetros, con id nuevo y nombre «X (1)», en el puesto donde el timeline inserta un paso nuevo (el marcador). |
-| [`export_viewer`](#export_viewer) | no | Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles (girar, acercar, mover, 6 vistas y medidas en mm) y devuelve la ruta y las medidas, nunca la malla. |
+| [`export_viewer`](#export_viewer) | no | Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles y su color. |
 
 ### `export_mesh`
 
@@ -881,7 +881,7 @@ Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismo
 
 ### `export_viewer`
 
-Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles (girar, acercar, mover, 6 vistas y medidas en mm) y devuelve la ruta y las medidas, nunca la malla. No hace falta exportar antes. Tras cambiar una medida, llamala de nuevo con overwrite=true.
+Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles y su color. En la página se gira, se mide, se toca un punto para copiar el pedido de un cambio, se corta, se separan las piezas, se anima el armado y se ve si cada una se puede imprimir (capa por capa: islas, voladizos, estabilidad, paredes finas y la cama). Devuelve la ruta, las medidas, el orden de armado y las piezas a revisar, nunca la malla. No hace falta exportar antes. Tras cambiar una medida, llamala de nuevo con overwrite=true.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -890,6 +890,10 @@ Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos v
   - `overwrite` (true/false; opcional, por defecto `false`): true para reemplazar el archivo si ya existe.
   - `create_folders` (true/false; opcional, por defecto `true`): true (por defecto) crea las carpetas de la ruta que no existen; false = FILE_NOT_FOUND.
   - `include_hidden` (true/false; opcional, por defecto `false`): con bodies vacío, true muestra también los cuerpos ocultos en el navegador.
+  - `print_check` (true/false; opcional, por defecto `true`): true (por defecto) simula la impresión de cada pieza; false arma la página más rápido sin eso.
+  - `bed_size` (entero; opcional, por defecto `220`): lado de la cama de la impresora en mm, elegida al abrir la página (se puede cambiar ahí).
+  - `min_thickness` (número; opcional, por defecto `0.8`): espesor de pared en mm por debajo del cual se pinta la zona como pared fina.
+  - `time_limit` (número; opcional, por defecto `60.0`): segundos como máximo para la revisión de impresión; lo que no llegue queda dicho en la página.
 - CLI: `omnicad call export_viewer --doc pieza.omnicad path=…`
 
 ## Grupo parametros

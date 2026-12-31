@@ -14,6 +14,8 @@ Funciones puras, sin Qt ni timeline. Reciben una forma OCC o una `nucleo.malla.M
     manifold, autointersecciones, tolerancias, caras degeneradas, cáscaras y sólidos;
   - `revisar_impresion(forma, espesor_minimo, angulo_voladizo, angulo_filoso)` → espesor mínimo (rayos hacia
     adentro desde la malla), zonas en voladizo, aristas filosas, volumen, área y caja;
+  - `simular_impresion(vertices, caras)` → impresión capa por capa (islas, puentes, voladizos, estabilidad), con
+    `triangulos_en_zonas` para pintarlo y `mejor_orientacion`; `orden_de_armado` → orden y dirección de montaje;
   - `reparar(forma, tolerancia=…)` → forma arreglada (coser, tolerancias, ShapeFix y refinar);
   - `resumen(informe)` → líneas de texto para mostrar el informe.
 Cada problema es {"tipo", "gravedad" ("error" | "aviso"), "mensaje", "punto" (x, y, z) o None} y, si es una
@@ -1033,6 +1035,8 @@ def revisar_impresion(forma, *, espesor_minimo=0.8, angulo_voladizo=45.0, angulo
         "tipo_cuerpo": tipo_cuerpo, "cerrado": bool(cerrado), "volumen": volumen, "area": area, "caja": caja,
         "espesor_minimo": minimo, "umbral_espesor": float(espesor_minimo), "muestras": len(puntos),
         "zonas_finas": len(zonas_finas), "angulo_voladizo": float(angulo_voladizo),
+        "puntos_finos": puntos[np.nan_to_num(espesor, nan=np.inf) < espesor_minimo],
+        "espesores_finos": espesor[np.nan_to_num(espesor, nan=np.inf) < espesor_minimo],
         "area_voladizo": float(sum(z[0] for z in zonas)), "zonas_voladizo": len(zonas),
         "angulo_filoso": float(angulo_filoso), "aristas_filosas": len(todas),
         "imprimible": bool(cerrado) and not zonas_finas,
@@ -1076,6 +1080,299 @@ def reparar(forma, *, tolerancia=0.01, coser=True, refinar=True, arreglar=True):
     if r is None or r.IsNull() or geo.esta_vacia(r):
         raise geo.ErrorGeometria("La reparación dejó la forma vacía.")
     return r
+
+
+# ---------------------------------------------------------------- simulación de impresión y armado (visor 3D)
+# Orientaciones en la cama: qué gira cada una al modelo (matrices de giro puro, filas = ejes de la cama).
+ORIENTACIONES = {
+    "parada": ("Como está", ((1, 0, 0), (0, 1, 0), (0, 0, 1))),
+    "canto": ("De canto", ((1, 0, 0), (0, 0, -1), (0, 1, 0))),
+    "vuelta": ("Dada vuelta", ((1, 0, 0), (0, -1, 0), (0, 0, -1))),
+    "espalda": ("Sobre el otro canto", ((1, 0, 0), (0, 0, 1), (0, -1, 0))),
+    "izquierda": ("Sobre un costado", ((0, 0, 1), (0, 1, 0), (-1, 0, 0))),
+    "derecha": ("Sobre el otro costado", ((0, 0, -1), (0, 1, 0), (1, 0, 0))),
+}
+_AREA_ZONA = 15.0       # mm²: una zona rugosa o en voladizo más chica no arruina la pieza
+_PUENTE_MAX = 16.0      # mm de luz (alcance ≤ la mitad) que una impresora salva sin soportes
+_CAPAS_MAX = 400        # tope de capas del análisis (piezas altas: capas más gruesas)
+
+
+def subdividir(triangulos, lado, tope=300_000):
+    """Parte al medio la arista más larga de cada triángulo (Nx3x3) hasta que ninguna pase de `lado` mm o haya
+    `tope` triángulos. Sirve para muestrear una superficie y para pintar solo una parte de una cara grande."""
+    t = np.asarray(triangulos, float).reshape(-1, 3, 3)
+    listos, cuantos = [], 0
+    while len(t):
+        largos = np.linalg.norm(t - np.roll(t, -1, axis=1), axis=2)       # aristas 01, 12, 20
+        k = largos.argmax(1)
+        partir = largos[np.arange(len(t)), k] > lado
+        listos.append(t[~partir])
+        cuantos += int((~partir).sum())
+        t, k = t[partir], k[partir]
+        if not len(t) or cuantos + 2 * len(t) > tope:
+            listos.append(t)
+            break
+        i = np.arange(len(t))
+        a, b, c = t[i, k], t[i, (k + 1) % 3], t[i, (k + 2) % 3]
+        m = (a + b) / 2
+        t = np.concatenate([np.stack([a, m, c], 1), np.stack([m, b, c], 1)])
+    return np.concatenate(listos) if listos else t
+
+
+def _corte(tris, z):
+    """Segmentos (Sx2x2) del corte de una malla cerrada con el plano z."""
+    d = tris[:, :, 2] - z
+    arriba = d > 0
+    n = arriba.sum(1)
+    sel = (n == 1) | (n == 2)
+    if not sel.any():
+        return np.zeros((0, 2, 2))
+    t, d, arriba, n = tris[sel], d[sel], arriba[sel], n[sel]
+    solo = np.where(n[:, None] == 1, arriba, ~arriba).argmax(1)           # el vértice que quedó solo de su lado
+    i = np.arange(len(t))
+    puntas = []
+    for j in (1, 2):
+        o = (solo + j) % 3
+        f = d[i, solo] / (d[i, solo] - d[i, o])
+        puntas.append(t[i, solo, :2] + f[:, None] * (t[i, o, :2] - t[i, solo, :2]))
+    return np.stack(puntas, 1)
+
+
+def _rellenar(seg, origen, p, forma):
+    """Máscara (filas = Y, columnas = X) del interior de los contornos `seg` (regla par-impar) en píxeles de `p` mm."""
+    filas, cols = forma
+    acum = np.zeros((filas, cols + 1), np.int32)
+    s = (seg - origen) / p - 0.5                                          # centros de píxel en enteros
+    y0, y1 = s[:, 0, 1], s[:, 1, 1]
+    desde = np.ceil(np.minimum(y0, y1)).astype(int)
+    cuantas = np.clip(np.ceil(np.maximum(y0, y1)).astype(int) - desde, 0, None)
+    if cuantas.sum():
+        k = np.repeat(np.arange(len(s)), cuantas)
+        fila = desde[k] + np.arange(len(k)) - np.repeat(np.cumsum(cuantas) - cuantas, cuantas)
+        x = s[k, 0, 0] + (fila - y0[k]) / (y1[k] - y0[k]) * (s[k, 1, 0] - s[k, 0, 0])
+        np.add.at(acum, (np.clip(fila, 0, filas - 1), np.clip(np.ceil(x).astype(int), 0, cols)), 1)
+    return (np.cumsum(acum[:, :cols], axis=1) & 1).astype(bool)
+
+
+def simular_impresion(vertices, caras, *, angulo_voladizo=45.0, hasta=None):
+    """Imprime capa por capa (FDM, apoyada en su Z mínima, como está girada) una malla CERRADA.
+
+    De cada capa queda «en el aire» lo que se aleja de la capa de abajo más de lo que permite `angulo_voladizo`;
+    según cuánto y cómo apoya es "isla" (no toca nada), "puente" (apoya de los dos lados), "leve" (≤ 55°),
+    "rugoso" (≤ 66°) o "grave". Devuelve dict con "capa" (mm del análisis, más gruesa que la de imprimir),
+    "zonas" [{clase, z0, z1, alcance, area}], "malas" (las que hay que mirar), "mascaras" para pintarlas,
+    "apoyo" (mm²), "apoyo_medidas", "se_cae", "borde", "alto" y "completa" (False si venció `hasta`,
+    instante de `time.monotonic`)."""
+    from scipy import ndimage
+    from scipy.spatial import ConvexHull, QhullError, cKDTree
+    v = np.asarray(vertices, float)
+    tris = v[np.asarray(caras, int)]
+    lo, hi = tris.reshape(-1, 3).min(0), tris.reshape(-1, 3).max(0)
+    alto = float(hi[2] - lo[2])
+    ancho = float(max(hi[:2] - lo[:2]))
+    p = max(float(np.clip(ancho / 700, 0.12, 0.6)), ancho / 1600)         # piezas enormes: la grilla no crece más
+    h = max(alto / _CAPAS_MAX, 4 * p, 0.4)
+    origen = lo[:2] - 2 * p
+    forma = tuple(int(x) for x in np.ceil((hi[:2] - lo[:2]) / p).astype(int)[::-1] + 4)
+    paso_h = h * math.tan(math.radians(angulo_voladizo)) + 0.35 * p       # lo que la capa de abajo sostiene
+    zmin, zmax = tris[:, :, 2].min(1), tris[:, :, 2].max(1)
+
+    def capa(z):
+        seg = _corte(tris[(zmin <= z) & (zmax >= z)], z)
+        return seg, _rellenar(seg, origen, p, forma)
+
+    seg_previo, previo = capa(lo[2] + min(h, alto) / 2 + 1e-7)
+    apoyo_mascara = previo
+    zonas, mascaras, completa = [], [], True
+    z = lo[2] + 1.5 * h + 1e-7
+    while z < hi[2]:
+        if hasta is not None and time.monotonic() > hasta:
+            completa = False
+            break
+        seg, s = capa(z)
+        nuevo = np.argwhere(s & ~previo)
+        aire = np.zeros(forma, bool)
+        if len(nuevo):
+            d = np.full(len(nuevo), np.inf)
+            if len(seg_previo):
+                largo = np.linalg.norm(seg_previo[:, 1] - seg_previo[:, 0], axis=1)
+                n = np.ceil(largo / (p / 2)).astype(int) + 1
+                k = np.repeat(np.arange(len(n)), n)
+                f = (np.arange(len(k)) - np.repeat(np.cumsum(n) - n, n)) / np.maximum(n[k] - 1, 1)
+                borde = seg_previo[k, 0] + f[:, None] * (seg_previo[k, 1] - seg_previo[k, 0])
+                d = cKDTree(borde).query(origen + (nuevo[:, ::-1] + 0.5) * p)[0]
+            aire[tuple(nuevo[d > paso_h].T)] = True
+        if aire.any():
+            distancia = np.zeros(forma)
+            distancia[tuple(nuevo.T)] = d
+            etiquetas, _ = ndimage.label(aire, np.ones((3, 3)))
+            sostenido = s & ~aire
+            cuerpos, _ = ndimage.label(s, np.ones((3, 3)))
+            con_apoyo = set(np.unique(cuerpos[sostenido]))
+            for i, caja in enumerate(ndimage.find_objects(etiquetas), 1):
+                caja = tuple(slice(max(c.start - 3, 0), c.stop + 3) for c in caja)
+                comp = etiquetas[caja] == i
+                area = float(comp.sum()) * p * p
+                if area < 1.0:
+                    continue
+                alcance = float(distancia[caja][comp].max())
+                anillo = ndimage.binary_dilation(comp, iterations=2) & ~comp
+                apoyado = anillo & sostenido[caja]
+                _, grupos = ndimage.label(apoyado, np.ones((3, 3)))
+                if cuerpos[caja][comp][0] not in con_apoyo:
+                    clase = "isla"
+                elif alcance <= _PUENTE_MAX / 2 and (grupos >= 2 or apoyado.sum() > 0.75 * anillo.sum()):
+                    clase = "puente"
+                else:
+                    grados = math.degrees(math.atan(alcance / h))
+                    clase = "leve" if grados <= 55.5 else "rugoso" if grados <= 66.5 else "grave"
+                for y in zonas:
+                    if y["clase"] == clase and z - y["z1"] <= 3 * h:
+                        y.update(z1=z - lo[2], alcance=max(y["alcance"], alcance), area=y["area"] + area)
+                        break
+                else:
+                    zonas.append({"clase": clase, "z0": z - lo[2], "z1": z - lo[2], "alcance": alcance, "area": area})
+                if clase in ("isla", "rugoso", "grave"):
+                    mascaras.append((float(z), clase, caja, comp))
+        previo, seg_previo = s, seg
+        z += h
+    malas = [z for z in zonas if z["clase"] == "isla" or (z["clase"] in ("rugoso", "grave") and z["area"] >= _AREA_ZONA)]
+    # estabilidad: la huella de la primera capa contra el centro de masa (tetraedros con signo)
+    t = tris - lo
+    vol = np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2]))
+    centro = (vol[:, None] * t.sum(1)).sum(0) / (4 * vol.sum()) + lo if abs(vol.sum()) > 1e-9 else (lo + hi) / 2
+    pts = origen + (np.argwhere(apoyo_mascara)[:, ::-1] + 0.5) * p
+    apoyo = float(len(pts)) * p * p
+    se_cae, medidas = True, (0.0, 0.0)
+    if len(pts) >= 3:
+        try:
+            casco = ConvexHull(pts)
+            se_cae = bool(np.any(casco.equations[:, :2] @ centro[:2] + casco.equations[:, 2] > p))
+            esquinas = pts[casco.vertices]
+            anchos = []
+            for a in np.linspace(0, math.pi, 90, endpoint=False):         # el rectángulo más angosto de la huella
+                u = esquinas @ (math.cos(a), math.sin(a))
+                w = esquinas @ (-math.sin(a), math.cos(a))
+                anchos.append((np.ptp(u) + p, np.ptp(w) + p))
+            angosto, largo = min(anchos, key=lambda x: x[0])
+            medidas = (float(largo), float(angosto))
+        except QhullError:
+            pass
+    borde = not se_cae and (alto > 5 * medidas[1] or (apoyo < 150 and alto > 2 * medidas[1]) or (alto > 3 * medidas[1] and apoyo < 600))
+    return {"capa": h, "pixel": p, "origen": origen, "zonas": zonas, "malas": malas, "mascaras": mascaras, "apoyo": apoyo,
+            "apoyo_medidas": medidas, "se_cae": se_cae, "borde": bool(borde), "alto": alto, "completa": completa}
+
+
+def triangulos_en_zonas(vertices, caras, sim, tope=8000):
+    """Triángulos (Kx3x3, mismas coordenadas) de las caras que miran hacia abajo y caen en una zona mala de `sim`
+    (lo que devolvió `simular_impresion` para esa misma malla): es lo que el visor pinta de rojo."""
+    from scipy import ndimage
+    if not sim["mascaras"]:
+        return np.zeros((0, 3, 3))
+    tris = np.asarray(vertices, float)[np.asarray(caras, int)]
+    n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    tris = tris[n[:, 2] < -0.05 * np.linalg.norm(n, axis=1)]
+    h, p = sim["capa"], sim["pixel"]
+    niveles = [m[0] for m in sim["mascaras"]]
+    abajo, arriba = min(niveles) - h, max(niveles)
+    tris = tris[(tris[:, :, 2].max(1) >= abajo) & (tris[:, :, 2].min(1) <= arriba)]
+    chicos = subdividir(tris, max(1.5, 4 * p), 120_000)
+    if not len(chicos):
+        return chicos
+    chicos = chicos[np.argsort(chicos[:, :, 2].mean(1), kind="stable")]
+    centro = chicos.mean(1)
+    ij = np.floor((centro[:, :2] - sim["origen"]) / p).astype(int)
+    pintar = np.zeros(len(chicos), bool)
+    for z, _clase, (sf, sc), comp in sim["mascaras"]:
+        gorda = ndimage.binary_dilation(comp, iterations=3)
+        i = np.arange(*np.searchsorted(centro[:, 2], (z - h - 0.05, z + 0.05)))
+        f, c = ij[i, 1] - sf.start, ij[i, 0] - sc.start
+        dentro = (f >= 0) & (c >= 0) & (f < gorda.shape[0]) & (c < gorda.shape[1])
+        pintar[i[dentro][gorda[f[dentro], c[dentro]]]] = True
+    return chicos[pintar][:tope]
+
+
+def mejor_orientacion(vertices, caras, *, angulo_voladizo=45.0):
+    """Clave de `ORIENTACIONES` con menos área en voladizo (`_voladizos`) y más apoyo; a igualdad, «parada».
+    Es la estimación rápida por las normales; la simulación capa por capa dice el resto."""
+    v = np.asarray(vertices, float)
+    notas = {}
+    for clave, (_nombre, giro) in ORIENTACIONES.items():
+        g = v @ np.array(giro, float).T
+        m = ml.Malla(g, np.asarray(caras, int))
+        aire = sum(z[0] for z in _voladizos(m, angulo_voladizo))
+        z0 = g[:, 2].min()
+        apoyo = float(m.areas_caras()[np.all(m.triangulos()[:, :, 2] <= z0 + 0.05, axis=1)].sum())
+        notas[clave] = aire - 0.5 * min(apoyo, 4000) + 0.5 * float(np.ptp(g[:, 2]))
+    mejor = min(notas, key=notas.get)
+    return "parada" if notas["parada"] <= notas[mejor] + 20 else mejor
+
+
+def orden_de_armado(mallas, *, hasta=None):
+    """Orden para armar piezas que están en su lugar final, [(vértices, caras)].
+
+    Desarma de afuera hacia adentro y lo da vuelta: en cada paso sale la pieza que puede irse en línea recta por
+    uno de los 6 ejes sin chocar con las que quedan, por el camino más corto; la más voluminosa es la base y no se
+    mueve. Devuelve (orden de colocación [índice], {índice: dirección desde la que llega}, {índices trabados}):
+    trabada = no salía limpia por ningún eje (rosca, encastre a presión) y se usó el eje que menos choca.
+    Límite: no contempla giros ni recorridos en dos tramos. Si vence `hasta` (instante de `time.monotonic`), las
+    piezas que faltan salen hacia arriba, de la más alta a la más baja, y quedan marcadas como trabadas."""
+    tris = [np.asarray(v, float)[np.asarray(c, int)] for v, c in mallas]
+    cajas = [(t.reshape(-1, 3).min(0), t.reshape(-1, 3).max(0)) for t in tris]
+    if not tris:
+        return [], {}, set()
+    lo = np.min([c[0] for c in cajas], axis=0)
+    diag = float(np.linalg.norm(np.max([c[1] for c in cajas], axis=0) - lo)) or 1.0
+    px = diag / 250
+    tope_tris = min(250_000, 2_000_000 // len(tris))                      # muchas piezas: menos puntos en cada una
+    puntos = [subdividir(t, px, tope_tris).reshape(-1, 3) - lo for t in tris]
+    n = int(diag / px) + 2
+    mapas = {}
+
+    def mapa(i, k, s):          # (mínimo, máximo) de la pieza i avanzando por s·eje k, en la grilla de los otros dos
+        if (i, k, s) not in mapas:
+            u, v = (a for a in range(3) if a != k)
+            celda = (puntos[i][:, u] / px).astype(int) * n + (puntos[i][:, v] / px).astype(int)
+            mn, mx = np.full(n * n, np.inf), np.full(n * n, -np.inf)
+            np.minimum.at(mn, celda, s * puntos[i][:, k])
+            np.maximum.at(mx, celda, s * puntos[i][:, k])
+            mapas[i, k, s] = mn.reshape(n, n), mx.reshape(n, n)
+        return mapas[i, k, s]
+
+    from scipy import ndimage
+    volumen = [abs(float(np.einsum("ij,ij->i", t[:, 0], np.cross(t[:, 1], t[:, 2])).sum())) for t in tris]
+    base = int(np.argmax(volumen))
+    quedan = list(range(len(tris)))
+    salida, direccion, trabadas = [], {}, set()
+    ejes = ((2, 1), (2, -1), (0, 1), (0, -1), (1, 1), (1, -1))
+    while len(quedan) > 1:
+        opciones = []                       # (choque, camino, -altura, pieza, dirección)
+        for i in (q for q in quedan if q != base):
+            if hasta is not None and time.monotonic() > hasta:
+                resto = sorted((q for q in quedan if q != base), key=lambda q: -cajas[q][1][2])
+                direccion.update({q: (0.0, 0.0, 1.0) for q in resto})
+                return [base] + (salida + resto)[::-1], direccion, trabadas | set(resto)
+            for k, s in ejes:
+                mn = mapa(i, k, s)[0]
+                otros = np.max([mapa(q, k, s)[1] for q in quedan if q != i], axis=0)
+                choca = otros > mn + 1.5 * px
+                choca = ndimage.binary_opening(choca, np.ones((2, 2)))      # un borde de 1 píxel es redondeo
+                frac = float(choca.sum()) / max(int(np.isfinite(mn).sum()), 1)
+                tope = max((cajas[q][1][k] if s > 0 else -cajas[q][0][k]) for q in quedan if q != i)
+                camino = max(tope - (cajas[i][0][k] if s > 0 else -cajas[i][1][k]), 0.0)
+                opciones.append((0.0 if frac <= 0.02 else frac, camino, -float(cajas[i][1][2]), i, (k, s)))
+        libres = [o for o in opciones if not o[0]]
+        if libres:
+            _f, _c, _a, i, (k, s) = min(libres, key=lambda o: (round(o[1] / px), o[2]))
+        else:
+            _f, _c, _a, i, (k, s) = min(opciones, key=lambda o: (o[0] * (1 if o[4] == (2, 1) else 2), o[1], o[2]))
+            trabadas.add(i)
+        d = [0.0, 0.0, 0.0]
+        d[k] = float(s)
+        direccion[i] = tuple(d)
+        quedan.remove(i)
+        salida.append(i)
+    return quedan + salida[::-1], direccion, trabadas
 
 
 # ---------------------------------------------------------------- texto
