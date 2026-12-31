@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from omnicad import api
 from omnicad.nucleo import geometria as geo
+from omnicad.nucleo import consultas
 from omnicad.nucleo import mover_facil as mf
 from omnicad.ui.comandos import CATALOGO, POR_TIPO
 from omnicad.ui.preferencias import Preferencias
@@ -337,3 +338,28 @@ def test_imanes_elige_la_cara_mas_cercana():
     corr, hallados = mf.imanes(np.array([0.0, 0, 0]), np.array([10.0, 10, 10]),
                                [("Caja", np.array([11.0, 40, 0]), np.array([30.0, 60, 10]))], 2.0)
     assert corr[0] == 1 and hallados[0][2] == "cara de Caja"
+
+
+def test_una_malla_pesada_choca_como_su_caja(monkeypatch):
+    monkeypatch.setattr(mf, "TOPE_TRIANGULOS", 4)
+    b = _cubo("b", 20, 0, 0)
+    assert b.es_caja and len(b.t) == 12
+    assert mf.chocan(_cubo("a", 0, 0, 0), (15, 0, 0, 0), b) and not mf.chocan(_cubo("a", 0, 0, 0), (10, 0, 0, 0), b)
+
+
+def test_escribir_en_la_tarjeta_avisa_si_queda_metida(abrir):
+    _v, p, c = abrir(x=30)                             # pegada a la base
+    c.elegir(PIEZA)
+    p.widgets["dx"].setText("-20 mm")
+    p._calcular_previa()
+    assert c.cartel.startswith("Quedó metida en") and c.pos[0] == -20
+
+
+def test_unir_con_una_malla_pesada_mira_la_forma_de_verdad(abrir, monkeypatch):
+    monkeypatch.setattr(mf, "TOPE_TRIANGULOS", 4)       # todas chocan como su caja
+    monkeypatch.setattr(consultas, "distancia", lambda *_a: 2.0)     # las formas de verdad están a 2 mm
+    v, _p, c = abrir(x=30)                              # las cajas se tocan
+    c.elegir(PIEZA)
+    antes = len(v.doc.operaciones)
+    _boton(c, c.boton_unir)
+    assert c.cartel == "No se pueden unir: no llegan a tocarse" and len(v.doc.operaciones) == antes

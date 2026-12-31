@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
 
+from ..nucleo import consultas
 from ..nucleo import geometria as geo
 from ..nucleo import mover_facil as mf
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion
@@ -61,8 +62,7 @@ class _Dibujo(QWidget):
             fm = p.fontMetrics()
             ancho = fm.horizontalAdvance(c.cartel) + 20
             donde = c.donde_cartel
-            x = min(max(donde.x(), 6), max(6, self.width() - ancho - 6))
-            caja = QRectF(x, donde.y(), ancho, fm.height() + 10)
+            caja = QRectF(c._libre_de_tarjeta(QRect(int(donde.x()), int(donde.y()), ancho, fm.height() + 10)))
             p.setPen(QPen(QColor(temas.color("aviso")), 2))
             p.setBrush(QColor(temas.color("flotante")))
             p.drawRoundedRect(caja, 6, 6)
@@ -81,7 +81,7 @@ class ControlMoverFacil(QObject):
         self.modo = "plano"                    # qué muestra la medida: plano | altura | giro
         self.copiar, self._corrido_copia = False, None
         self.cartel, self.guias, self.asas, self.donde_cartel = "", [], None, QPointF(10, 10)
-        self._drag = None
+        self._drag = self._original = None
         self.dibujo = _Dibujo(self)
         self.dibujo.show()
         self._armar_medida()
@@ -101,7 +101,7 @@ class ControlMoverFacil(QObject):
         """Las piezas a la vista, con la malla que ya dibuja el visor (sin volver a teselar)."""
         self.estado, self.piezas = self.ctx.estado, {}
         self._mallas = {m["id"]: m["v"] for m in self.visor._mallas if len(m["v"])}
-        self._aristas = {m["id"]: np.asarray(m["seg"], float) for m in self.visor._mallas if len(m["seg"])}
+        self._aristas = {m["id"]: m["seg"] for m in self.visor._mallas if len(m["seg"])}
         if self.pieza and self.pieza.id not in self._mallas:
             self.pieza = None
         for ident in self._mallas:
@@ -190,7 +190,7 @@ class ControlMoverFacil(QObject):
         if iman:
             umbral = IMAN_PX / self.visor.px_por_mm()
             mn, mx = mf.caja(self.pieza, meta)
-            corr, hallados = mf.imanes(mn, mx, [(o.nombre, *((o.mn, o.mx))) for o in self.otras()], umbral, ejes)
+            corr, hallados = mf.imanes(mn, mx, [(o.nombre, o.mn, o.mx) for o in self.otras()], umbral, ejes)
             meta[:3] += corr
         piso = min(0.0, self.altura0()) - self.altura0()
         meta[2] = max(meta[2], piso)
@@ -232,7 +232,7 @@ class ControlMoverFacil(QObject):
     def poner_copia(self, si):
         if self.pieza is None or si == self.copiar:
             return
-        self.copiar, self.cartel, self.guias = si, "", []
+        self.copiar, self.cartel, self.guias, self.modo = si, "", [], "plano"
         self.boton_copiar.setChecked(si)
         if si and not np.any(np.abs(self.pos) > 1e-6):      # la copia sale al lado, no encima de la original
             ancho, fondo, _alto = self.pieza.mx - self.pieza.mn + 5
@@ -263,6 +263,12 @@ class ControlMoverFacil(QObject):
         otra, _motivo = self.para_unir()
         if otra is None:
             return
+        if self.pieza.es_caja or self.piezas[otra].es_caja:      # las cajas se tocan; las formas de verdad, quizá no
+            forma = geo.transformar(self.estado.cuerpos[self.pieza.id].forma, mf.matriz(self.pieza, self.pos))
+            if consultas.distancia(forma, self.estado.cuerpos[otra].forma) > mf.CERCA:
+                self.cartel = "No se pueden unir: no llegan a tocarse"
+                self.refrescar()
+                return
         self.panel.valores["unir"] = otra
         self.panel.aceptar()
         if not self.panel.cerrando:
@@ -330,10 +336,14 @@ class ControlMoverFacil(QObject):
             self._medida_mal(str(e))
             return False
         self.caja_medida.setStyleSheet("")
-        otra = self.choca_con(meta, self._encimadas())
-        self.cartel, self.guias = (f"Quedó metida en {otra.nombre}" if otra is not None else ""), []
+        self.avisar_metida(meta)
         self.escribir(meta)
         return True
+
+    def avisar_metida(self, meta):
+        """Un número escrito se respeta aunque deje la pieza metida en otra; se avisa."""
+        otra = self.choca_con(meta, self._encimadas())
+        self.cartel, self.guias = (f"Quedó metida en {otra.nombre}" if otra is not None else ""), []
 
     def _medida_mal(self, motivo):
         self.caja_medida.setStyleSheet(f"background: {temas.color('campo_error')};")
@@ -362,11 +372,17 @@ class ControlMoverFacil(QObject):
             v.transformaciones.pop(ident, None)
         else:
             v.transformaciones[ident] = mf.matriz(self.pieza, self.pos)
-        v.set_capa("mover_facil_original", [("tris", self._mallas[ident], temas.rgb_f(temas.color("texto_tenue")), 0.45)]
-                   if self.copiar and not quieta else None)
+        original = ident if self.copiar and not quieta else None
+        if original != self._original:          # no se mueve: se sube a la placa una sola vez (una malla pesada tarda)
+            self._original = original
+            v.set_capa("mover_facil_original", original and [("tris", self._mallas[ident],
+                                                              temas.rgb_f(temas.color("texto_tenue")), 0.45)])
         self._poner_guias()
         m = mf.matriz(self.pieza, self.pos)
         aristas = self._aristas.get(ident)
+        if self.pieza.es_caja:          # una malla pesada se marca con su caja: mover todas sus aristas trababa el arrastre
+            t = self.pieza.tris
+            aristas = t[:, [0, 1, 1, 2]].reshape(-1, 3)
         v.set_capa("mover_facil_elegida", None if aristas is None else
                    [("lineas", aristas @ m[:3, :3].T + m[:3, 3], temas.rgb_f(temas.color("acento")), 2.0)])
         v.update()
@@ -390,8 +406,14 @@ class ControlMoverFacil(QObject):
         a = math.radians(self.pos[3] - 90)          # sin giro, el punto queda adelante (hacia quien mira)
         punto = v.proyectar((centro[0] + radio * math.cos(a), centro[1] + radio * math.sin(a), mn[2]), mvp)
         medio = v.proyectar((centro[0], centro[1], mn[2]), mvp) or QPointF((x0 + x1) / 2, y1)
-        if punto is None or QRectF(x0 - 8, y0 - 8, x1 - x0 + 16, y1 - y0 + 16).contains(punto):
-            punto = QPointF((x0 + x1) / 2, y1 + 26)          # de frente caería sobre la pieza: va abajo
+        tapa = QRectF(x0 - 12, y0 - 12, x1 - x0 + 24, y1 - y0 + 24)
+        if punto is None or tapa.contains(punto):            # caería sobre la pieza: se aleja en la misma dirección
+            d = punto - medio if punto is not None else QPointF(0, 1)
+            largo = math.hypot(d.x(), d.y())
+            d = d / largo if largo > 2 else QPointF(0, 1)    # de frente no hay dirección: va abajo
+            punto = medio + d * 4
+            while tapa.contains(punto):
+                punto += d * 6
         abajo = getattr(getattr(self.ctx.ventana, "area", None), "barra", None)
         tapado = abajo is not None and abajo.isVisible() and abajo.geometry().adjusted(-12, -30, 12, 12).contains(punto.toPoint())
         if tapado or not QRectF(14, 14, v.width() - 28, v.height() - 28).contains(punto):

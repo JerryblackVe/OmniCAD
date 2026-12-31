@@ -136,6 +136,7 @@ CATALOGO = {
     'mirar_cara': ('Mirar una cara de frente', ''),
     'mostrar_configuracion': ('Mostrar tabla de configuración', ''),
     'mover_copiar': ('Mover/copiar', 'M'),
+    'mover_facil': ('Mover fácil', ''),
     'mover_vista': ('Mover la vista', ''),
     'multitransformar': ('Multitransformación', ''),
     'nervio': ('Nervio', ''),

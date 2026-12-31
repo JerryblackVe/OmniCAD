@@ -7,12 +7,17 @@ La posición de la pieza movida es (dx, dy, dz, giro): gira `giro` grados alrede
 y después se corre.
 """
 import math
+from itertools import product
 
 import numpy as np
 
 # Cuánto puede «meterse» una pieza en otra sin que cuente: tocarse no es chocar.
 HOLGURA = 0.004
 CERCA = 0.02          # a esta distancia o menos dos piezas se tocan (se pueden unir)
+# shortcut: con más triángulos (mallas pesadas, típicas de un STL) la pieza choca como su caja: nunca queda metida, pero en
+# una forma redonda frena un poco antes. Para frenar en la superficie haría falta un árbol de triángulos nativo.
+TOPE_TRIANGULOS = 6000
+_CARAS_CAJA = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3))
 _RAYO = np.array([0.5773, 0.5779, 0.5769])      # torcido a propósito: no pasa justo por aristas de piezas derechas
 
 
@@ -21,6 +26,10 @@ class Pieza:
 
     def __init__(self, ident, nombre, sopa, caja=None, cerrada=True):
         sopa = np.asarray(sopa, float).reshape(-1, 3)
+        self.es_caja = len(sopa) > 3 * TOPE_TRIANGULOS
+        if self.es_caja:
+            p = np.array(list(product(*zip(*(caja or (sopa.min(0), sopa.max(0))), strict=True))), float)
+            sopa = np.concatenate([p[[a, b, c, a, c, d]] for a, b, c, d in _CARAS_CAJA])
         v, i = np.unique(np.round(sopa, 5), axis=0, return_inverse=True)
         self.id, self.nombre, self.cerrada = ident, nombre, cerrada
         self.v, self.t = v, i.reshape(-1, 3)

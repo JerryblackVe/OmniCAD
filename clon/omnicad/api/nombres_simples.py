@@ -13,7 +13,6 @@ NOMBRES = {
     "vaciado": "Dejar hueca la pieza",
     "agujero": "Hacer un agujero",
     "mover_copiar": "Mover o copiar una pieza",
-    "mover_facil": "Mover fácil",
     # P-496, fase 2b: Superficie, Construir e Inspeccionar (una superficie es una «lámina»: sin relleno, como papel)
     "sup_extruir": "Hacer una lámina",
     "sup_revolucion": "Girar una lámina",
@@ -52,7 +51,6 @@ FRASES = {
     "vaciado": "Deja la pieza hueca, con paredes finas. Elegí qué cara abrir y escribí el grosor de la pared.",
     "agujero": "Hace un agujero en una cara de la pieza. Hacé clic donde lo querés y escribí el diámetro y la profundidad.",
     "mover_copiar": "Corre la pieza a otro lugar, la gira, o hace una copia. Arrastrá las flechas o escribí cuánto.",
-    "mover_facil": "Tocá una pieza y arrastrala: se pega sola a las otras y frena al tocarlas.",
     "sup_extruir": "Estira un dibujo plano y arma una lámina sin relleno, como una pared de papel. Escribí hasta dónde.",
     "sup_revolucion": "Gira un dibujo alrededor de una línea y arma una lámina redonda, como un jarrón de papel. Escribí cuántos grados.",
     "parche": "Tapa un hueco con una lámina que sigue la forma de sus bordes. Elegí el contorno del hueco.",

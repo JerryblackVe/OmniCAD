@@ -4,6 +4,9 @@ MODIFICAR › Mover fácil: tocar una pieza y arrastrarla. Convive con Mover/cop
 Guarda los mismos pasos de siempre («Mover» y «Combinar»), así el archivo abre en versiones sin este comando.
 Lo que se ve y se arrastra está en `ui/mover_facil.py`.
 """
+import numpy as np
+
+from ...nucleo import geometria as geo
 from ...timeline.operaciones import OpCombinar
 from ...timeline.ops_modificar import OpMover
 from ...timeline.parametros import ANGULO, ErrorExpresion
@@ -41,7 +44,6 @@ class MoverFacil(Comando):
     def puntos_a_no_tapar(self, ctx, v):
         c = self.control
         ids = [c.pieza.id] if c is not None and c.pieza is not None else [self._elegida] if self._elegida else []
-        from ...nucleo import geometria as geo
         puntos = []
         for i in ids:
             forma = ctx.estado.cuerpos[i].forma
@@ -67,7 +69,10 @@ class MoverFacil(Comando):
             raise ErrorComando("Tocá una pieza para moverla.")
         if ctx.estado is not c.estado:          # el modelo cambió desde afuera
             c.cargar()
-        c.pos = self._leer(v)
+        pos = self._leer(v)
+        if not np.allclose(pos, c.pos, atol=0.01):      # lo cambiaron escribiendo en la tarjeta
+            c.avisar_metida(pos)
+            c.pos = pos
         c.refrescar()
 
     def aplicar(self, v, ctx):
