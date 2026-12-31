@@ -389,7 +389,7 @@ def suscripcion(p):
     A.reg(AR, "suscripción: con el puente apagado, el pedido lo enciende y el CLI llega a OmniCAD",
           apagado_antes and cli.puente_visto and [r["ok"] for r in cli.respuestas] == [True, True])
     A.reg(AR, "suscripción: el cambio pasa por la tarjeta Aplicar y la caja aparece con su línea en el chat",
-          clics == [1] and len(v.doc.operaciones) == n + 1 and lineas(p)[-1].startswith("✓ create_box"),
+          clics == [1] and len(v.doc.operaciones) == n + 1 and lineas(p)[-1].startswith("✓ Crea una caja alineada con los ejes"),
           f"tarjetas={len(clics)} lineas={lineas(p)[-2:]}")
     A.reg(AR, "suscripción: al terminar el puente vuelve a apagarse y queda «Deshacer este pedido»",
           not p.puente.activo and not archivo.exists() and botones_deshacer(p)[-1].isEnabled())
@@ -407,7 +407,7 @@ def suscripcion(p):
     esperar(p, aplicar=False)
     reloj.stop()
     A.reg(AR, "IA-11 suscripción: «pinta la caja de rojo» usa set_appearance por call_tool, con la tarjeta Aplicar",
-          clics == [1] and [r["ok"] for r in cli.respuestas] == [True] and lineas(p)[-1].startswith("✓ set_appearance")
+          clics == [1] and [r["ok"] for r in cli.respuestas] == [True] and lineas(p)[-1].startswith("✓ Pinta cuerpos y caras juntos")
           and color() == [1.0, 0.0, 0.0], f"tarjetas={len(clics)} lineas={lineas(p)[-1:]} {cli.respuestas}")
     A.foto(v, "asistente_call_tool")
     QTest.mouseClick(botones_deshacer(p)[-1], Qt.LeftButton)
@@ -933,7 +933,7 @@ def permisos_ui(p):
     p.guion = [Respuesta(herramientas=[PedidoHerramienta("s", "get_scene_info", {})]), Respuesta(texto="Hay piezas.")]
     escribir(p, "que hay", Qt.Key_Return)
     esperar(p)
-    A.reg(AR, "IA-15: con la casilla encendida vuelven las líneas de herramienta", lineas(p)[-1:] == ["✓ get_scene_info"],
+    A.reg(AR, "IA-15: con la casilla encendida vuelven las líneas de herramienta", lineas(p)[-1:] == ["✓ Resumen del documento"],
           lineas(p))
 
 
@@ -986,7 +986,7 @@ def pedido():
     esperar(p)
     A.reg(AR, "Enter manda: mientras trabaja Enviar dice Cancelar y el modo se bloquea", trabajando)
     A.reg(AR, "modo Hacer: la caja aparece en la ventana y la línea de la herramienta",
-          len(v.doc.operaciones) == n + 1 and lineas(p)[-1:] == [f"✓ create_box → {v.doc.operaciones[-1].id}"],
+          len(v.doc.operaciones) == n + 1 and lineas(p)[-1:] == [f"✓ Crea una caja alineada con los ejes → {v.doc.operaciones[-1].id}"],
           f"pasos={len(v.doc.operaciones) - n} lineas={lineas(p)}")
     A.reg(AR, "pie con tokens y USD", "120 tokens de entrada" in p.pie.toolTip() and "0,0012 USD" in p.pie.text(),
           p.pie.text())
@@ -1019,7 +1019,7 @@ def pedido():
             QTest.mouseClick(tarjeta.b_cancelar, Qt.LeftButton)
         esperar(p, aplicar=False)
         A.reg(AR, f"{como}: no se hace nada y el chat lo dice", v.doc.a_dict() == receta
-              and lineas(p)[-1] == "✗ create_box: cancelado" and any("No aprobaste" in t for t in textos(p)[-3:]),
+              and lineas(p)[-1] == "✗ Crea una caja alineada con los ejes: cancelado" and any("No aprobaste" in t for t in textos(p)[-3:]),
               f"{lineas(p)[-1]} | {textos(p)[-1]}")
 
     p.modo.setCurrentIndex(p.modo.findData("guiar"))
@@ -1078,7 +1078,7 @@ def pedido():
     en_tarjeta = tarjeta is not None and "set_appearance(" in " ".join(textos(p))
     esperar(p)
     A.reg(AR, "IA-11 API: «pinta la caja de rojo» habilita set_appearance por nombre, pide Aplicar y la usa",
-          en_tarjeta and lineas(p)[-2].startswith("✓ buscar_herramientas") and lineas(p)[-1].startswith("✓ set_appearance")
+          en_tarjeta and lineas(p)[-2].startswith("✓ Busca cómo hacerlo") and lineas(p)[-1].startswith("✓ Pinta cuerpos y caras juntos")
           and color() == [1.0, 0.0, 0.0], f"tarjeta={en_tarjeta} lineas={lineas(p)[-2:]}")
     QTest.mouseClick(botones_deshacer(p)[-1], Qt.LeftButton)
     A.reg(AR, "IA-11 API: «Deshacer este pedido» saca el color", color() == receta, textos(p)[-1])
@@ -1090,7 +1090,7 @@ def pedido():
     esperar(p)
     aviso = [t for t in textos(p) if "Terminá o cancelá el comando abierto" in t]
     A.reg(AR, "con un comando abierto, el chat avisa claro que hay que terminarlo o cancelarlo",
-          abierto is not None and lineas(p)[-1] == "✗ create_box: OmniCAD está ocupado" and len(aviso) == 1, aviso[-1:])
+          abierto is not None and lineas(p)[-1] == "✗ Crea una caja alineada con los ejes: OmniCAD está ocupado" and len(aviso) == 1, aviso[-1:])
     A.foto(v, "asistente_app_busy")
     if v.panel is not None:
         v.panel.cancelar()
@@ -1102,14 +1102,14 @@ def pedido():
     escribir(p, "como hago una caja", Qt.Key_Return)
     esperar(p)
     A.reg(AR, "modo Explicar no cambia el documento", len(v.doc.operaciones) == n and lineas(p)[-1] ==
-          "✗ create_box: no se puede en este modo", lineas(p)[-1])
+          "✗ Crea una caja alineada con los ejes: no se puede en este modo", lineas(p)[-1])
     # IA-8: la pregunta de cómo se hace va a la ayuda local y la respuesta cita la fuente.
     p.guion = [Respuesta(herramientas=[PedidoHerramienta("a1", "search_help", {"query": "empalme"})]),
                Respuesta(texto="Con fillet (fuente: herramienta fillet).")]
     escribir(p, "como hago un empalme", Qt.Key_Return)
     esperar(p)
     A.reg(AR, "IA-8: en Explicar, «cómo hago un empalme» busca en la ayuda local y cita la fuente",
-          lineas(p)[-1] == "✓ search_help" and "Con fillet (fuente: herramienta fillet)." in textos(p)
+          lineas(p)[-1] == "✓ Busca en la ayuda LOCAL de OmniCAD" and "Con fillet (fuente: herramienta fillet)." in textos(p)
           and len(v.doc.operaciones) == n, lineas(p)[-1])
 
     # ---------------------------------------------------------------- Cancelar (botón) y Esc
@@ -1132,7 +1132,7 @@ def pedido():
         suelta.set()
         esperar(p)
         A.reg(AR, f"{como} corta el pedido: no se crea nada", cancelando and len(v.doc.operaciones) == n
-              and lineas(p)[-1] == "✗ create_box: cancelado" and p.b_enviar.text() == "Enviar", lineas(p)[-1])
+              and lineas(p)[-1] == "✗ Crea una caja alineada con los ejes: cancelado" and p.b_enviar.text() == "Enviar", lineas(p)[-1])
     p.crear_proveedor = lambda _cfg: ProveedorFalso(p.guion)
     QTest.keyClick(p.campo, Qt.Key_Escape)
     A.reg(AR, "Esc sin pedido en curso devuelve el foco al visor", QApplication.focusWidget() is v.visor

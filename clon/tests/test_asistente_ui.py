@@ -121,7 +121,7 @@ def test_pedido_crea_una_caja_y_muestra_la_linea_de_herramienta(panel, ventana):
     assert panel.b_enviar.text() == "Cancelar"
     assert esperar(panel)
     assert [o.TIPO for o in ventana.doc.operaciones] == ["primitiva"]
-    assert lineas_herramienta(panel) == ["✓ create_box → op1"]
+    assert lineas_herramienta(panel) == ["✓ Crea una caja alineada con los ejes → op1"]
     assert panel.b_enviar.text() == "Enviar" and panel.campo.toPlainText() == ""
     assert "250 tokens de entrada (80 de caché" in panel.pie.toolTip() and "0,0030 USD" in panel.pie.text()   # IA-11
     assert ventana.windowTitle().startswith("*") or ventana.doc.modificado
@@ -134,7 +134,7 @@ def test_error_de_herramienta_se_ve_como_linea_con_cruz(panel):
     escribir(panel, "empalme")
     assert panel.enviar() and esperar(panel)
     linea, = lineas_herramienta(panel)
-    assert linea.startswith("✗ fillet: ")
+    assert linea.startswith("✗ Redondea aristas: ")
 
 
 def test_las_herramientas_corren_en_el_hilo_de_la_interfaz_sin_el_puerto(panel, ventana):
@@ -183,7 +183,7 @@ def test_modo_explicar_no_cambia_el_documento(panel, ventana):
     escribir(panel, "como hago una caja")
     assert panel.enviar() and esperar(panel)
     assert ventana.doc.operaciones == []
-    assert lineas_herramienta(panel) == ["✗ create_box: no se puede en este modo"]
+    assert lineas_herramienta(panel) == ["✗ Crea una caja alineada con los ejes: no se puede en este modo"]
 
 
 @pytest.mark.parametrize("como", ["clic", "esc"])
@@ -207,7 +207,7 @@ def test_cancelar_corta_el_pedido(panel, ventana, como):
     assert panel.b_enviar.text() == "Cancelando…"
     pulsado.set()
     assert esperar(panel)
-    assert ventana.doc.operaciones == [] and lineas_herramienta(panel) == ["✗ create_box: cancelado"]
+    assert ventana.doc.operaciones == [] and lineas_herramienta(panel) == ["✗ Crea una caja alineada con los ejes: cancelado"]
     assert panel.b_enviar.text() == "Enviar" and panel.modo.isEnabled()
 
 
@@ -299,7 +299,7 @@ def _abrir_y_seguir(panel, dialogo, guardado, historial, monkeypatch):
     QTest.mouseClick(dialogo.lista.viewport(), Qt.LeftButton, Qt.NoModifier, caja)   # el doble clic de una persona
     QTest.mouseDClick(dialogo.lista.viewport(), Qt.LeftButton, Qt.NoModifier, caja)
     QTest.qWait(10)                         # que se borren los mensajes del chat anterior (deleteLater)
-    assert panel.id_chat == guardado and lineas_herramienta(panel) == ["✓ create_box → op1"]
+    assert panel.id_chat == guardado and lineas_herramienta(panel) == ["✓ Crea una caja alineada con los ejes → op1"]
     assert "hace una caja de prueba" in textos_chat(panel) and "Caja lista." in textos_chat(panel)
     # Sigue desde ahí: el modelo recibe el chat anterior más el pedido nuevo, y se guarda en el mismo archivo.
     falso = ProveedorFalso([Respuesta(texto="Sigo.")])
@@ -469,7 +469,7 @@ def test_hacer_muestra_una_tarjeta_y_corre_todo(panel, ventana):
     assert panel.enviar()
     tarjeta = esperar_tarjeta(panel)
     assert tarjeta is not None and ventana.doc.operaciones == []      # nada corre antes de Aplicar
-    assert any("create_box(length=40" in t for t in textos_chat(panel))
+    assert any("Crea una caja alineada con los ejes · largo 40" in t for t in textos_chat(panel))
     QTest.mouseClick(tarjeta.b_aplicar, Qt.LeftButton)
     assert esperar(panel, aplicar=False)
     assert len(tarjetas(panel)) == 1 and len(ventana.doc.operaciones) == 2
@@ -499,7 +499,7 @@ def test_rechazar_la_tarjeta_no_cambia_el_documento(panel, ventana, como):
     else:
         QTest.keyClick(panel.campo, Qt.Key_Escape)
     assert esperar(panel, aplicar=False)
-    assert receta(ventana.doc) == antes and lineas_herramienta(panel) == ["✗ create_box: cancelado"]
+    assert receta(ventana.doc) == antes and lineas_herramienta(panel) == ["✗ Crea una caja alineada con los ejes: cancelado"]
     assert any("No aprobaste" in t for t in textos_chat(panel))
     assert not panel.lista.findChildren(type(panel.b_enviar), "deshacer_pedido")
 
@@ -594,7 +594,7 @@ def test_app_busy_se_ve_en_el_chat(panel, ventana, monkeypatch):
     panel.guion = [Respuesta(herramientas=[caja(1)]), Respuesta(herramientas=[caja(2)]), Respuesta(texto="ok")]
     escribir(panel, "caja")
     assert panel.enviar() and esperar(panel)
-    assert lineas_herramienta(panel) == ["✗ create_box: OmniCAD está ocupado"] * 2
+    assert lineas_herramienta(panel) == ["✗ Crea una caja alineada con los ejes: OmniCAD está ocupado"] * 2
     avisos = [t for t in textos_chat(panel) if "Terminá o cancelá el comando abierto" in t]
     assert len(avisos) == 1 and "Extruir" in avisos[0]
 
@@ -986,7 +986,7 @@ def test_pedido_que_solo_lee_no_muestra_antes_y_despues(panel):
     panel.guion = [Respuesta(herramientas=[PedidoHerramienta("h1", "get_scene_info", {})]), Respuesta(texto="Vacío.")]
     escribir(panel, "que hay")
     assert panel.enviar() and esperar(panel)
-    assert lineas_herramienta(panel) == ["✓ get_scene_info"] and not comparaciones(panel)
+    assert lineas_herramienta(panel) == ["✓ Resumen del documento"] and not comparaciones(panel)
 
 
 def test_explicar_no_captura_antes(panel, ventana, monkeypatch):
@@ -1072,7 +1072,7 @@ def test_sin_la_casilla_no_hay_lineas_y_los_puntos_laten_mientras_corre(panel, v
     lento = _pedido_lento(panel, ventana)
     lento.seguir.set()
     assert esperar(panel, aplicar=False)
-    assert lineas_herramienta(panel) == ["✓ get_scene_info", "✓ create_box → op2"]
+    assert lineas_herramienta(panel) == ["✓ Resumen del documento", "✓ Crea una caja alineada con los ejes → op2"]
 
 
 def test_la_frase_sale_de_la_herramienta_o_del_grupo():
@@ -1130,3 +1130,15 @@ def test_selector_de_permisos_es_la_preferencia_y_avisa_en_nunca(panel, ventana)
     ventana.prefs["asistente/permisos"] = "nunca"            # cambiado en Preferencias: el panel lo sigue
     ventana.aplicar_preferencias()
     assert panel.permisos.currentData() == "nunca" and panel.aviso_permisos.isVisible()
+
+
+def test_la_tarjeta_y_las_lineas_dicen_en_castellano_que_va_a_hacer():
+    """P-656 (Gerardo: «nada debe salir en inglés»): ningún nombre de herramienta ni de parámetro."""
+    from omnicad.ui import asistente as mod
+    assert mod.resumen_pedido("extrude", {"sketch": "op2", "distance": "2*r", "operation": "cut", "symmetric": True,
+                                          "reverse": False, "target": None}) == \
+        "Extruye un perfil · boceto op2, distancia 2*r, resultado cortar y 1 dato más"
+    assert mod.resumen_pedido("fillet", {"edges": [1, 2, 3, 4], "radius": 3}) == "Redondea aristas · aristas 4, radio 3"
+    assert mod.resumen_pedido("undo", {}) == "Deshace el último cambio del documento"
+    assert mod.resumen_pedido("de_un_plugin", {"raro": 1}) == "de_un_plugin · 1 dato"
+    assert all(titulo and "_" not in titulo for titulo in mod.TITULOS.values())

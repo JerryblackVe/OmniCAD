@@ -37,6 +37,7 @@ herramienta solo se ven con Preferencias › Asistente IA › «Mostrar las herr
 """
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -108,6 +109,14 @@ ICONO_GRUPO = {
     "vectores": "texto",
 }
 GRUPO = {h["nombre"]: h["grupo"] for h in api.catalogo()}
+TITULOS = {h["nombre"]: re.split(r"[.:;(,]", h["descripcion"])[0].strip() for h in api.catalogo()}
+# las que cortadas en la primera pausa no se entienden
+TITULOS |= {"extrude": "Extruye un perfil", "move_body": "Mueve o copia cuerpos", "loft": "Une secciones con un sólido",
+            "combine_profiles": "Une perfiles", "combine_vector_objects": "Une dibujos",
+            "buscar_herramientas": "Busca cómo hacerlo",
+            "list_operation_types": "Lista los tipos de operación", "get_face_grid": "Mira la grilla de una cara",
+            "revert_position": "Vuelve los componentes a su última posición",
+            "import_workspace": "Aplica un espacio de trabajo guardado"}
 FILTRO_ADJUNTOS = ("Adjuntos (*.pdf *.png *.jpg *.jpeg *.svg *.dxf);;PDF (*.pdf);;Imágenes (*.png *.jpg *.jpeg);;"
                    "SVG (*.svg);;DXF (*.dxf)")
 
@@ -121,24 +130,52 @@ def _usd(valor):
 
 
 MOTIVOS = {"CANCELLED": "cancelado", "APP_BUSY": "OmniCAD está ocupado", "TOOL_NOT_AVAILABLE": "no se puede en este modo"}
+# P-656: los datos de una herramienta que se le dicen a la persona; los demás se cuentan («y 2 datos más»)
+DATOS = {"length": "largo", "width": "ancho", "height": "alto", "depth": "profundidad", "distance": "distancia",
+         "distance2": "segunda distancia", "radius": "radio", "diameter": "diámetro", "thickness": "espesor",
+         "angle": "ángulo", "total_angle": "ángulo", "offset": "desfase", "count": "cantidad", "sides": "lados",
+         "spacing": "separación", "pitch": "paso", "clearance": "holgura", "scale": "escala", "value": "valor",
+         "expression": "valor", "tolerance": "tolerancia", "size": "tamaño", "name": "nombre", "new_name": "nombre nuevo",
+         "text": "texto", "title": "título", "body": "cuerpo", "bodies": "cuerpos", "target": "cuerpo", "tools": "con",
+         "sketch": "boceto", "sketches": "bocetos", "edges": "aristas", "faces": "caras", "face": "cara",
+         "feature": "paso", "features": "pasos", "component": "componente", "components": "componentes", "plane": "plano",
+         "axis": "eje", "path": "archivo", "material": "material", "operation": "resultado", "code": "código"}
+VALORES = {"new_body": "cuerpo nuevo", "new_component": "componente nuevo", "join": "unir", "cut": "cortar",
+           "intersect": "intersecar", "auto": "automático", "all": "todo"}
+
+
+def titulo_herramienta(nombre):
+    """Qué hace una herramienta, en castellano: el comienzo de su descripción; el nombre si no está en el catálogo."""
+    return TITULOS.get(nombre) or nombre
 
 
 def resumen_herramienta(nombre, respuesta):
-    """Línea plegada de una herramienta: «✓ extrude → op5» o «✗ fillet: no salió»."""
+    """Línea plegada de una herramienta: «✓ Extruye perfiles coplanares → op5» o «✗ Redondea aristas: no salió»."""
     if not respuesta.get("ok"):
-        return f"✗ {nombre}: {MOTIVOS.get(respuesta.get('error_kind'), 'no salió')}"
+        return f"✗ {titulo_herramienta(nombre)}: {MOTIVOS.get(respuesta.get('error_kind'), 'no salió')}"
     resultado = respuesta.get("result")
     paso = resultado.get("feature") if isinstance(resultado, dict) else None
-    return f"✓ {nombre}" + (f" → {paso['id']}" if isinstance(paso, dict) and paso.get("id") else "")
+    return f"✓ {titulo_herramienta(nombre)}" + (f" → {paso['id']}" if isinstance(paso, dict) and paso.get("id") else "")
+
+
+def _valor_legible(v):
+    if isinstance(v, (list, tuple)):
+        texto = ", ".join(map(str, v)) if len(v) <= 3 and all(isinstance(x, (str, int, float)) for x in v) else str(len(v))
+    elif isinstance(v, dict):
+        texto = "a medida"
+    else:
+        texto = VALORES.get(v, str(v)) if isinstance(v, str) else str(v)
+    return texto if len(texto) <= 40 else texto[:39] + "…"
 
 
 def resumen_pedido(nombre, args):
-    """Línea legible de la tarjeta de plan: «extrude(profile="op2", distance=10)», con valores recortados."""
-    partes = []
-    for k, v in (args or {}).items():
-        texto = json.dumps(v, ensure_ascii=False, default=str)
-        partes.append(f"{k}={texto if len(texto) <= 40 else texto[:39] + '…'}")
-    return f"{nombre}({', '.join(partes)})"
+    """Línea de la tarjeta de plan: «Crea una caja alineada con los ejes · largo 80, ancho 50» (P-656)."""
+    puestos = {k: v for k, v in (args or {}).items() if v is not None and v is not False}
+    partes = [f"{DATOS[k]} {_valor_legible(v)}" for k, v in puestos.items() if k in DATOS and v is not True]
+    otros = len(puestos) - len(partes)
+    if otros:
+        partes.append(f"y {otros} dato{'s' * (otros > 1)} más" if partes else f"{otros} dato{'s' * (otros > 1)}")
+    return titulo_herramienta(nombre) + (" · " + ", ".join(partes).replace(", y ", " y ") if partes else "")
 
 
 def achicar(png, ancho=ANCHO_HISTORIAL):
