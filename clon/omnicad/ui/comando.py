@@ -2085,7 +2085,8 @@ class PanelComando(QFrame):
         elif isinstance(w, (QCheckBox, QToolButton)):
             w.setChecked(bool(valor))
         elif isinstance(w, QSpinBox):
-            w.setValue(int(valor))
+            w.setValue(round(float(valor)))
+            valor = w.value()       # B-2574: el freno del asa manda 6.0; se guarda el entero que se ve
         elif isinstance(campo, (Porcentaje, Deslizador)):
             w.numero.setValue(valor)
         elif isinstance(campo, DosTopes):

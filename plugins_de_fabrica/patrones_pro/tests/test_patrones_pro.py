@@ -1763,3 +1763,69 @@ def test_en_cara_lejos_del_origen_quedan_las_copias_que_entran(activar, cual, cu
     assert len(enteras) == esperadas, (len(cuerpos), len(enteras))
     if bordes == "dentro":
         assert len(cuerpos) == esperadas
+
+
+@pytest.mark.parametrize("patron", ["rectangular", "circular", "trayectoria"])
+def test_b2574_arrastrar_la_flecha_de_cantidad_deja_un_entero(ventana, patron):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+
+    sesion = api.Sesion(ventana.doc)
+    cuerpo = _primitiva(sesion, ancho="6 mm", largo="6 mm", alto="6 mm", x="30 mm")
+    _llamar(sesion, "create_box", name="riel", length=100, width=4, height=2, x=30, y=40)
+    ventana.visor.encuadrar()
+    QTest.qWait(200)
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    panel.set_valor("objetos", [hit_desde_ref({"tipo": "cuerpo", "cuerpo": cuerpo}, panel.ctx.estado)])
+    panel.set_valor("patron", patron)
+    if patron != "rectangular":
+        if patron == "circular":
+            panel.set_valor("referencia", [hit_desde_ref({"tipo": "eje", "id": "Z"}, panel.ctx.estado)])
+        else:           # la ruta: una arista larga de otra pieza
+            from omnicad.api.herramientas_modificar import _refs
+            from omnicad.ui.comando import hits
+
+            panel.set_valor("trayectoria_ref", list(hits(_refs(sesion, "|X and >Y and >Z", "arista", "riel")[0],
+                                                          ventana.doc.estado_final)))
+    panel.set_valor("angulo" if patron == "circular" else "distancia", "90 deg" if patron == "circular" else "10 mm")
+    ventana.visor.encuadrar()
+    QTest.qWait(300)
+    g = panel.manipuladores
+    asa = next(m for m in g.manips if m.ident == "propia:cantidad")
+
+    def raton(tipo, p, boton, botones):
+        p = QPointF(float(p[0]), float(p[1]))
+        QApplication.sendEvent(ventana.visor, QMouseEvent(tipo, p, ventana.visor.mapToGlobal(p), boton, botones, Qt.NoModifier))
+
+    antes = panel.valores["cantidad"]
+    (p,), _ = g.pantalla([asa._donde(g)[2]])
+    raton(QEvent.MouseButtonPress, p, Qt.LeftButton, Qt.LeftButton)
+    assert g.arrastrando
+    (centro,), _ = g.pantalla([(33.0, 3.0, 3.0)])
+    paso = (p - centro) / max(1.0, float(((p - centro) ** 2).sum()) ** 0.5) * 40        # hacia afuera: más copias
+    for k in range(1, 13):
+        raton(QEvent.MouseMove, p + paso * k, Qt.NoButton, Qt.LeftButton)
+        assert type(panel.valores["cantidad"]) is int, panel.valores["cantidad"]
+        if k == 4:
+            g.previa_calculada(True)        # hasta acá la vista previa andaba...
+        if k == 8:
+            g.previa_calculada(False)       # ...y acá falla: el freno (B-345) vuelve al último valor bueno (era 6.0)
+            assert type(panel.valores["cantidad"]) is int, panel.valores["cantidad"]
+    raton(QEvent.MouseButtonRelease, p + paso * 12, Qt.LeftButton, Qt.NoButton)
+    QTest.qWait(300)
+    assert type(panel.valores["cantidad"]) is int and panel.valores["cantidad"] != antes
+    # desde cualquier valor malo, escribir el número la recupera
+    for malo in (6.0, 2.4, "7"):
+        panel.set_valor("cantidad", malo)
+        assert type(panel.valores["cantidad"]) is int and panel.valores["cantidad"] == panel.widgets["cantidad"].value()
+    panel.widgets["cantidad"].setValue(4)
+    QTest.qWait(300)
+    assert panel.valores["cantidad"] == 4 and panel.boton_ok.isEnabled(), panel.mensaje.text()
+    panel.cancelar()
