@@ -174,7 +174,7 @@ def calcular_explosion(centros, grupos, distancia):
     return despl, orden
 
 
-TOPE_POR_ARMADO = 30        # hasta acá «Separar» desarma pieza por pieza; con más, aleja todo del centro
+TOPE_POR_ARMADO = 25        # hasta acá «Separar» desarma pieza por pieza; con más, aleja todo del centro
 
 
 def separar_piezas(mallas, tope_s=1.5):
@@ -188,7 +188,8 @@ def separar_piezas(mallas, tope_s=1.5):
     diagonal = float(np.linalg.norm(np.max([c[1] for c in cajas], 0) - np.min([c[0] for c in cajas], 0)))
     if len(mallas) <= TOPE_POR_ARMADO:
         hasta = time.monotonic() + tope_s
-        orden, direcciones, _trabadas = rv.orden_de_armado(mallas, hasta=hasta, finura=100)    # 30 piezas ≈ 0,8 s
+        # medido: con 35 salen las mismas direcciones que con 100 y 25 piezas entran en ~0,25 s (100: 1 s)
+        orden, direcciones, _trabadas = rv.orden_de_armado(mallas, hasta=hasta, finura=100 if len(mallas) <= 8 else 35)
         if time.monotonic() < hasta:        # sin tiempo dejaría una torre: mejor alejarlas del centro
             return rv.separacion(puntos, orden, direcciones, 0.08 * diagonal)
     centros = {i: (a + b) / 2 for i, (a, b) in enumerate(cajas)}

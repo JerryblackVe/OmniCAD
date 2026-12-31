@@ -1325,7 +1325,7 @@ def orden_de_armado(mallas, *, hasta=None, finura=250):
     lo = np.min([c[0] for c in cajas], axis=0)
     diag = float(np.linalg.norm(np.max([c[1] for c in cajas], axis=0) - lo)) or 1.0
     px = diag / finura
-    tope_tris = min(250_000 * finura**2 // 250**2, 2_000_000 * finura**2 // 250**2 // len(tris))                      # muchas piezas: menos puntos en cada una
+    tope_tris = min(250_000 * finura**2 // 250**2, 2_000_000 * finura**2 // 250**2 // len(tris))     # muchas piezas: menos puntos en cada una
     puntos = [subdividir(t, px, tope_tris).reshape(-1, 3) - lo for t in tris]
     n = int(diag / px) + 2
     mapas = {}
