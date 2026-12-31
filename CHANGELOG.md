@@ -16,6 +16,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido y que las uniones se muevan.
 
 ### Corregido
+- **Acomodar para imprimir:** ya no falla con «Entre piezas» grande ni con muchas piezas distintas.
+- **Deshacer:** un Aceptar que crea muchas copias se deshace con un solo Ctrl+Z y deja justo las que anunció.
 - **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.
 - **Ensambles:** Extruir, Combinar o Dividir una pieza que ya tiene una unión móvil acompaña a la pieza al moverla; antes le cambiaba la forma. Si no puede acompañar, el paso lo avisa.
 - **Empalme y chaflán:** elegir la arista donde dos partes apenas se tocan da un mensaje en vez de cerrar el programa.

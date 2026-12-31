@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · 0.5.6, Organizador 3D 0.5.9.** B-2569: menos memoria al separar piezas (`test_organizador.py`, no lo corre la suite). B-2578: volver atrás nunca se difiere en `Sesion.transaccion`; Aceptar queda en un solo deshacer (`test_b893_sin_op_aparte.py`).
 - **2026-12-31 · 0.5.6, corte tras una unión.** B-2497, B-2501, B-2502 y B-2503: un corte, unión, intersección, Combinar, Dividir o Extruir «hasta» nuevo acompaña a la pieza que mueve una unión, y si no puede avisa en el paso; los archivos de antes se calculan igual (`test_corte_tras_union.py`). Mensajes de la bobina con números (`test_bobina_centro_y_paso.py`).
 - **2026-12-31 · 0.5.6, Empalme y Chaflán.** Elegir la arista donde dos partes solo se tocan cerraba el programa; ahora se rechaza con mensaje (`test_empalme_arista_compartida.py`).
 - **2026-12-31 · 0.5.6, agentes.** `omnicad setup` da 10 min a OpenCode (sin probar con cliente real, B-2499); omnicad-lazy controla parecido y movimientos (`test_p635_control_lazy.py`).
