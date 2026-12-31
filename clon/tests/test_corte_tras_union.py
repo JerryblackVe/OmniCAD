@@ -358,3 +358,36 @@ def test_cortar_todo_sigue_hacia_los_dos_lados():
     _ok(s, "extrude", sketch=_paso(s).nombre, extent="all", operation="cut", target=["porta"])
     v = [m["porta"] for m in _volumenes(s)]
     assert v == pytest.approx([v[0]] * 3) and v[0] < 5000
+
+
+def _plano(s, z=45):
+    _ok(s, "create_construction_plane", plane="XY", offset=f"{z} mm", name="corte")
+    return _paso(s).id
+
+
+def test_dividir_con_un_plano_fijo_sigue():
+    s = _mecanismo()
+    plano = _plano(s)
+    assert not _fijo(_ok(s, "split_body", body="porta", tool=plano))
+    medidas = _volumenes(s)
+    assert medidas == [medidas[0]] * 3 and sorted(medidas[0].values()) == pytest.approx([2500, 2500, 4000])
+    piezas = [c for c in s.doc.estado_final.cuerpos.values() if c.nombre != "base"]
+    assert len({c.componente for c in piezas}) == 1     # las dos partes viajan juntas
+
+
+def test_dividir_de_antes_se_recalcula_igual():
+    s = _mecanismo()
+    _ok(s, "split_body", body="porta", tool=_plano(s))
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("seguir", None)
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    assert [m["porta"] for m in _volumenes(s)] == pytest.approx([2500, 1000, 4500])
+
+
+def test_dividir_con_un_cuerpo_de_otra_pieza_movil_avisa():
+    s = _mecanismo()
+    _herramienta(s)
+    _ok(s, "create_component", bodies=["molde"], name="C3")
+    _ok(s, "create_as_built_joint", origin=[15, 15, 75], component2="C1", joint_type="slider", slide_axis="X")
+    assert _fijo(_ok(s, "split_body", body="porta", tool="molde"))

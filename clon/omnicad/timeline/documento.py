@@ -894,8 +894,8 @@ class Documento:
                 comp = antes.componentes[comp].get("padre")
             return ""
 
-        combina = op.TIPO == "combinar"      # B-2501: sin herramienta anotada
-        if op.p.get("pose") or not combina and all(     # B-178
+        combina, divide = op.TIPO == "combinar", op.TIPO == "dividir_cuerpo"      # B-2501 y B-2503: sin herramienta anotada
+        if op.p.get("pose") or not (combina or divide) and all(     # B-178
                 h[1] == "nuevo" for h in estado.herramientas.get(op.id, ())):
             return {}
         # por volumen, no solo por identidad: calculado en el proceso aparte, todas las formas vuelven nuevas
@@ -911,12 +911,14 @@ class Documento:
         mueven = {lleva(h.componente) for h in herramientas} - {""}
         if not any(llevan):
             return aviso if tocados and mueven else {}
-        if not combina and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
+        if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
             return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
         comp = next(iter(llevan))
         sin_correr = copy.copy(op)      # sus dependencias propias, sin lo que sumó al calcularse
         sin_correr._usados = set()
         sin_correr.p = dict(op.p, objetivo="", objetivos=[])
+        if divide:
+            sin_correr.p["cuerpo"] = ""
         for clave in ("hasta", "hasta2"):      # B-2502: hasta dónde llega no es de dónde nace
             if clave in op.p:
                 sin_correr.p[clave] = None
