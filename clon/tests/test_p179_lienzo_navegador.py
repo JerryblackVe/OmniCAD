@@ -38,7 +38,7 @@ def test_calibrar_desde_el_menu_abre_el_panel_con_a_y_b(v):
     QTest.qWait(50)
     assert v.panel is not None and v.panel.comando.CLAVE == "lienzo"
     assert v.panel.valores["calibrar"] is True
-    assert v.panel.valores["distancia_real"] == "40 mm"
+    assert v.panel.valores["distancia_real"] == "" and v.panel.comando._capa is not None
     v.panel.cancelar()
 
 

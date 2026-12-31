@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 """P-179 · Insertar › Lienzo: calibrar con dos puntos y una medida real (Fusion «Calibrate canvas»), reemplazar la imagen
 y «Mostrar a través»."""
+import math
+
 import pytest
 from PIL import Image
 
 from omnicad import api
 from omnicad.timeline.operaciones import ErrorOperacion
-from omnicad.timeline.ops_insertar import factor_de_calibracion
+from omnicad.timeline.ops_insertar import enderezar_en_imagen, factor_de_calibracion
 
 
 def llamar(s, nombre, **args):
@@ -97,3 +99,17 @@ def test_reemplazar_imagen_y_mostrar_a_traves(tmp_path):
 def test_insert_canvas_acepta_mostrar_a_traves(tmp_path):
     s, fid = _lienzo(tmp_path, display_through=True)
     assert s.doc.estado_final.lienzos[fid]["a_traves"] is True
+
+
+def test_enderezar_en_los_ejes_de_la_imagen():
+    assert enderezar_en_imagen((1, 2), (11, 5), 0) == pytest.approx((11, 2))
+    assert enderezar_en_imagen((1, 2), (4, -20), 0) == pytest.approx((1, -20))
+    assert enderezar_en_imagen((0, 0), (10, 1), 90) == pytest.approx((10, 0))
+    x, y = enderezar_en_imagen((0, 0), (10, 4), 15)      # queda sobre el eje de la imagen girada
+    assert math.degrees(math.atan2(y, x)) == pytest.approx(15)
+
+
+def test_calibrar_por_la_api_con_linea_recta(tmp_path):
+    s, fid = _lienzo(tmp_path)                              # 40 × 20 mm
+    llamar(s, "calibrate_canvas", canvas=fid, point_a=[0, 0], point_b=[20, 5], distance=100, straight=True)
+    assert s.doc.estado_final.lienzos[fid]["ancho"] == pytest.approx(40 * 100 / 20)      # el Y no cuenta

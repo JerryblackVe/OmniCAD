@@ -141,6 +141,19 @@ def lado_mayor_lienzo(p, ctx):
     return max(ancho, alto) * ctx.evaluar(p["escala"], ESCALAR)
 
 
+def enderezar_en_imagen(a, b, angulo):
+    """«Línea recta» de Calibrar: `b` puesto horizontal o vertical respecto de `a` según los ejes de una imagen girada
+    `angulo` grados, en el eje en que más se alejó. Puntos [x, y] del plano del lienzo."""
+    c, s = math.cos(math.radians(angulo)), math.sin(math.radians(angulo))
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    x, y = c * dx + s * dy, -s * dx + c * dy
+    if abs(x) >= abs(y):
+        y = 0.0
+    else:
+        x = 0.0
+    return a[0] + c * x - s * y, a[1] + s * x + c * y
+
+
 def factor_de_calibracion(medida, real, lado=None):
     """Fusion «Calibrate canvas»: por cuánto hay que multiplicar el tamaño de la imagen para que dos puntos suyos que hoy
     miden `medida` (mm) midan `real` (mm). Con `lado` (el lado mayor actual del lienzo, mm) rechaza una calibración que lo

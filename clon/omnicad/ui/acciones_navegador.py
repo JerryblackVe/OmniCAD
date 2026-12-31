@@ -483,7 +483,7 @@ def vista_calcomania(v, clave, accion, imagen=None):
 
 def vista_lienzo(v, clave, accion, imagen=None):
     """Lo que hace el menú de un lienzo del navegador: editar (reabre su panel), calibrar (lo reabre con «Calibrar» marcado:
-    los puntos A y B ya a la vista) o cambiar su imagen (queda embebida; la herramienta es `edit_canvas`)."""
+    listo para marcar A y B con dos clics) o cambiar su imagen (queda embebida; la herramienta es `edit_canvas`)."""
     from ..api.errores import error
     if accion in ("edit", "calibrate"):
         v.editar_operacion(clave)
