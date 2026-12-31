@@ -264,6 +264,8 @@ def test_la_sintaxis_de_cuerpo_por_orden_se_anuncia_como_capacidad():
 def test_un_chaflan_de_toda_la_altura_lo_rechaza_el_kernel():
     """Límite que documenta docs/plugins/README.md: la salida es hacer el cuerpo más alto y cortar lo que sobra."""
     base = {"tipo": "primitiva", "params": {"forma": "caja", "ancho": "10 mm", "largo": "10 mm", "alto": "2 mm"}}
-    for distancia in ("2 mm", "1.9999 mm"):
-        with pytest.raises(operaciones.ErrorOperacion, match="Paso 2 .*Chaflán.*distancia"):
-            _correr(base, {"tipo": "chaflan", "params": {"aristas": {"edges": "<Z"}, "distancia": distancia}})
+    with pytest.raises(operaciones.ErrorOperacion, match="Paso 2 .*Chaflán.*distancia"):
+        _correr(base, {"tipo": "chaflan", "params": {"aristas": {"edges": "<Z"}, "distancia": "2 mm"}})
+    # B-2474: justo por debajo de la altura el respaldo sí lo hace (tronco de pirámide de 10 × 10 a 6 × 6)
+    casi = _correr(base, {"tipo": "chaflan", "params": {"aristas": {"edges": "<Z"}, "distancia": "1.9999 mm"}})
+    assert geo.volumen(casi.cuerpos["op1.c1"].forma) == pytest.approx(130.673, abs=1e-2)
