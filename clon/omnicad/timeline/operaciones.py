@@ -261,7 +261,7 @@ class _DictLeido(dict):
 
 
 DICTS_ESTADO = ("cuerpos", "bocetos", "planos", "ejes", "puntos", "medidas", "componentes", "uniones", "lienzos", "herramientas",
-                "roscas")
+                "retoques", "roscas")
 
 
 class EstadoModelo:
@@ -283,6 +283,9 @@ class EstadoModelo:
         # id de paso → ((herramienta, operación, objetivo, tipo), …) que aplicó con `aplicar_resultado`: el patrón de
         # operaciones (OpPatron con objeto="operaciones") repite esa herramienta transformada.
         self.herramientas = {}
+        # B-2550: id de paso → ((forma de antes, forma de después), …) de cada cuerpo que un empalme o chaflán retocó;
+        # esos no tienen herramienta, y quien repite el paso la saca de la diferencia
+        self.retoques = {}
         # H-114: clave → rosca cosmética (`nucleo.solidos_crear_roscas.registro_sombra`): el visor la pinta sobre la cara
         self.roscas = {}
         # id de cuerpo → forma que tenía antes del último Recortar (Destrimar recupera sus límites; SUP-5)
@@ -308,6 +311,7 @@ class EstadoModelo:
         e.grupos_rigidos = [list(g) for g in self.grupos_rigidos]
         e.lienzos = dict(self.lienzos)
         e.herramientas = dict(self.herramientas)
+        e.retoques = dict(self.retoques)
         e.roscas = dict(self.roscas)       # los registros no se modifican: se reemplazan
         e.recortes = dict(self.recortes)
         e.vinculos = dict(self.vinculos)

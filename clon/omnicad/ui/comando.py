@@ -159,6 +159,8 @@ class Seleccion(Campo):
     ese campo, reemplazando lo que tenía (si ese otro campo admite varios, se suma: B-340); tocarla otra vez la saca."""
 
     lazo = False      # varios de aristas, vértices o caras planas: la ventana y el lazo también los toman (plugins)
+    cuerpo_primero = False   # B-2576: admite cuerpos y caras, y un clic toma el cuerpo (la cara: mantener apretado)
+    toma_clics = False   # B-2575: optativo que define la operación: se activa al aparecer y recibe el clic de su tipo
     destino = None    # SDK 1.86: función(hit) de una fila de un «repetible»; lo tocado va ahí y no a `valores`
 
     def __init__(self, clave, etiqueta, filtros, minimo=1, maximo=1, texto_boton="", oculta=False, sin_resalte=False,
@@ -894,7 +896,7 @@ class _FilaLista(QWidget):
         self.tabla.horizontalHeader().hide()
         self.tabla.verticalHeader().hide()
         self.tabla.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.tabla.setMaximumHeight(32)        # VENT-24: vacía, un renglón
+        self.tabla.setFixedHeight(32)          # VENT-24: vacía, un renglón
         self.tabla.itemSelectionChanged.connect(self._fila_elegida)
         caja.addWidget(self.tabla)
         pie = QHBoxLayout()
@@ -929,7 +931,6 @@ class _FilaLista(QWidget):
         self._items = firma
         self.tabla.blockSignals(True)
         self.tabla.setRowCount(n)
-        self.tabla.setMaximumHeight(92 if n else 32)
         for i, texto in enumerate(items):
             item = QTableWidgetItem(texto)
             if i < len(iconos_items) and iconos_items[i]:
@@ -937,6 +938,9 @@ class _FilaLista(QWidget):
             self.tabla.setItem(i, 0, item)
             if self.campo.celda:
                 self.tabla.setCellWidget(i, 1, self.campo.celda(self.panel, i, n))
+        self.tabla.resizeRowsToContents()
+        filas = sum(self.tabla.rowHeight(i) for i in range(min(n, 3)))      # hasta 3 a la vista; más, con barra adentro
+        self.tabla.setFixedHeight(filas + 2 * self.tabla.frameWidth() if n else 32)
         self.tabla.blockSignals(False)
 
 
@@ -1967,8 +1971,9 @@ class PanelComando(QFrame):
         if visibles == anteriores:
             return
         # P-138: un campo obligatorio que aparece vacío (Extensión «Hasta objeto», Inicio «Objeto») se activa, como Agujero
-        nuevo = next((self._por_clave[k] for k in visibles if k not in anteriores and self._por_clave[k].minimo > 0
-                      and not self.valores.get(k) and self._a_la_vista(self._por_clave[k])), None)
+        nuevo = next((c for k in visibles if k not in anteriores and not self.valores.get(k)
+                      and self._a_la_vista(c := self._por_clave[k])
+                      and (c.minimo > 0 or c.toma_clics and self._seleccion_faltante() is None)), None)
         if nuevo is not None:
             self._activar(nuevo)
         elif self.activa is not None and self.activa.clave not in visibles:
@@ -2151,6 +2156,7 @@ class PanelComando(QFrame):
         self.visor.ventana_en_comando = bool(campo is not None and campo.maximo != 1
                                              and (campo.lazo or set(campo.filtros) & {"cara", "cuerpo", "perfil"}))   # B-268
         # en un campo de varios perfiles, tocar una letra elige el texto entero (como Fusion)
+        self.visor.cuerpo_primero = bool(campo is not None and campo.cuerpo_primero)
         self.visor.texto_entero = bool(campo is not None and campo.maximo is None and "perfil" in campo.filtros)
 
     @property
@@ -2397,7 +2403,7 @@ class PanelComando(QFrame):
         if campo not in sels or pos is None or not self.isVisible() or getattr(self.visor, "_sin_capturar", False):
             return
         for c in sels[sels.index(campo) + 1:]:
-            hit = None if self.valores.get(c.clave) or c.minimo < 1 else self.visor.elegir_entidad(pos, self._filtros(c))
+            hit = None if self.valores.get(c.clave) or c.minimo < 1 and not c.toma_clics else self.visor.elegir_entidad(pos, self._filtros(c))
             if hit is not None:
                 self._activar(c)
                 self._elegida(hit)

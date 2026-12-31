@@ -292,7 +292,7 @@ def _vertices(forma):
 
 
 # ------------------------------------------------------------------ «En cara» sobre una cara curva (P-543 F4)
-def _marco_en(mapa, x, y, h=1e-3):
+def _marco_en(mapa, x, y, h=1e-3, vuelta=None):
     """(punto, (ex, ey, n)) de la cara en el lugar (x, y) de la hoja del mapa: ex y ey siguen la hoja, n sale de la cara.
     None si ese lugar no cae en la cara (el mapa da NaN)."""
     if mapa.tipo == "extrusion" and not mapa.cerrada:       # pasado el borde la hoja sigue derecho, en el aire (B-2207)
@@ -302,8 +302,11 @@ def _marco_en(mapa, x, y, h=1e-3):
     cerca = mapa.a_cara([(x, y), (x + h, y), (x - h, y), (x, y + h), (x, y - h)])
     if not all(math.isfinite(c) for p in cerca for c in p):
         return None
-    vuelta = mapa.a_hoja(cerca[0])        # un lugar que no vuelve a donde estaba (más de media vuelta, el otro lado del vértice) no es único
-    if abs(vuelta[0] - x) > 1e-6 * max(1.0, abs(x), abs(y)) or abs(vuelta[1] - y) > 1e-6 * max(1.0, abs(x), abs(y)):
+    otra = mapa.a_hoja(cerca[0])        # un lugar que no vuelve a donde estaba (más de media vuelta, el otro lado del vértice) no es único
+    ancho = otra[0] - x
+    if vuelta:                          # justo a media vuelta el mismo lugar puede volver por el otro lado
+        ancho -= vuelta * round(ancho / vuelta)
+    if abs(ancho) > 1e-6 * max(1.0, abs(x), abs(y)) or abs(otra[1] - y) > 1e-6 * max(1.0, abs(x), abs(y)):
         return None
     ex = _unit(_sub(tuple(cerca[1]), tuple(cerca[2])))
     ey0 = _unit(_sub(tuple(cerca[3]), tuple(cerca[4])))
@@ -315,12 +318,15 @@ def _marco_en(mapa, x, y, h=1e-3):
     return tuple(float(c) for c in cerca[0]), (ex, _cross(n, ex), n)
 
 
-def _transformacion_en_cara(mapa, marco0, x, y, seguir):
+def _transformacion_en_cara(mapa, marco0, x, y, seguir, vuelta=None):
     """La transformación de una copia que va del lugar (0, 0) de la hoja al (x, y): se traslada, y con `seguir` se gira
-    lo que la cara gira entre los dos lugares. None si (x, y) cae fuera de la cara."""
+    lo que la cara gira entre los dos lugares. None si (x, y) cae fuera de la cara. `vuelta`: el perímetro de una cara que
+    cierra sobre sí misma; pasada la media vuelta el lugar se busca por el otro lado (B-2549)."""
+    if vuelta:
+        x -= vuelta * round(x / vuelta)
     if abs(x) < 1e-12 and abs(y) < 1e-12:
         return ("vec", CERO)
-    marco = _marco_en(mapa, x, y)
+    marco = _marco_en(mapa, x, y, vuelta=vuelta)
     if marco is None:
         return None
     if not seguir:
@@ -908,6 +914,15 @@ def _componer_segundo(posiciones, formas, transforms_b):
     return salida
 
 
+def _herramientas_del_retoque(estado, oid):
+    """B-2550: un chaflán o empalme no deja herramienta; es lo que le quitó a la pieza («cortar») y lo que le agregó
+    («unir», en un rincón)."""
+    return [(forma, operacion) for antes, despues in estado.retoques.get(oid, ())
+            for forma, operacion in ((geo.booleano(antes, despues, "cortar"), "cortar"),
+                                     (geo.booleano(despues, antes, "cortar"), "unir"))
+            if geo.caja_envolvente(forma) is not None]
+
+
 def _calcular(num, estado):
     """Posiciones y transformaciones de todas las copias (incluido el original).
 
@@ -936,7 +951,7 @@ def _calcular(num, estado):
     # Operaciones elegidas: en «ejecutar» la operación se aplica en sitio sobre los objetos que ya están
     # en cada posición (sin crear cuerpos nuevos); esta es la fuente que no se toca.
     # Un paso que une o corta sin crear cuerpos (Extruir, Repujado, agujero): donde no hay una pieza igual parada en el
-    # lugar, se repite su herramienta. Solo en pasos con «version_repetir» 2: uno guardado antes da lo mismo de siempre.
+    # lugar, se repite su herramienta. Solo en pasos con «version_repetir» 2 o más (chaflán y empalme, desde 3): uno guardado antes da lo mismo de siempre.
     op_fuentes, op_herramientas = {}, {}
     for idx_f, ent in enumerate(entidades):
         if getattr(ent, "tipo", None) == "operacion":
@@ -948,7 +963,10 @@ def _calcular(num, estado):
             fuentes = frozenset(nombrados or _cuerpos_de_forma(ent.forma, estado))
             op_fuentes[idx_f] = (oid, fuentes, formas[idx_f][0])
             suyas = [(h, o) for h, o, _objetivo, t in estado.herramientas.get(oid, ()) if o in ("unir", "cortar") and t == "solido"]
-            if suyas and num.get("version_repetir") != 1:     # chaflán, empalme: no dejan herramienta
+            solido = formas[idx_f][1] == "solido"                 # el retoque de una superficie no tiene volumen
+            if not suyas and solido and num.get("version_repetir") not in (1, 2):      # B-2550: chaflán, empalme
+                suyas = _herramientas_del_retoque(estado, oid)
+            if suyas and num.get("version_repetir") != 1:
                 op_herramientas[idx_f] = (suyas, fuentes)
                 formas[idx_f] = (geo.compuesto([h for h, _o in suyas]), "solido", formas[idx_f][2])
     agregadas = [h for suyas, _fuentes in op_herramientas.values() for h, _o in suyas]   # lo que los pasos le pusieron
@@ -1022,6 +1040,10 @@ def _calcular(num, estado):
             if marco0 is None:
                 raise ErrorOperacion("La pieza queda fuera de la cara: acercala o elegí otra cara.", campo="referencia")
             base = [tuple(map(float, marco0[1][0])), tuple(map(float, marco0[1][1])), tuple(map(float, marco0[1][2])), None]
+            vuelta = None                                     # cilindro o extrusión cerrada: la hoja se repite a lo ancho
+            if num.get("version_repetir") not in (1, 2) and (
+                    mapa_cara.tipo == "cilindro" or mapa_cara.tipo == "extrusion" and mapa_cara.cerrada):
+                vuelta = mapa_cara.rango_x[1] - mapa_cara.rango_x[0]
         elif plano is not None or plano_ref is not None:
             ejes = plano if plano is not None else plano_ref
             base = [tuple(map(float, ejes.u)), tuple(map(float, ejes.v)), tuple(map(float, ejes.normal)), None]
@@ -1053,7 +1075,8 @@ def _calcular(num, estado):
         for idx in combos:
             pid = "r_" + "_".join(str(i) for i in idx)
             if mapa_cara is not None:                    # la grilla es de la hoja: cada copia va al lugar de la cara y se gira con ella
-                t = _transformacion_en_cara(mapa_cara, marco0, listas[0][idx[0]], listas[1][idx[1]], num["orientacion"] == "seguir")
+                t = _transformacion_en_cara(mapa_cara, marco0, listas[0][idx[0]], listas[1][idx[1]],
+                                            num["orientacion"] == "seguir", vuelta)
                 if t is None:
                     fuera_de_cara += 1
                 else:
@@ -1198,7 +1221,7 @@ _DEFECTOS_TXT = {"patron": "rectangular", "en": "auto", "modo": "espaciado",
                  "orientacion": "seguir", "bordes": "dentro", "suprimidas": "",
                  "completo": True, "simetrico": False, "invertir": False, "unir": False,
                  "patron_b": "ninguno", "modo_b": "espaciado", "orientacion_b": "seguir",
-                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 2}
+                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 3}
 
 
 def _evaluar_valores(valores, evaluar):
@@ -1231,7 +1254,7 @@ def _misma_pieza(cand, pieza, agregadas=()):
     """B-2254: ¿`cand` es la misma pieza que `pieza`, puesta en otro lado? Mismas medidas y cada cara suya apoya en una
     superficie que `pieza` también tiene: un cilindro que entra en la caja de un cubo no es un cubo. Y al revés, contando
     las herramientas que los pasos le pusieron (`agregadas`, sobre `pieza`): un bloque liso no es la pieza escalonada."""
-    # shortcut: un chaflán o empalme no deja herramienta y ahí no se mira al revés (un bloque liso pasa por una pieza
+    # shortcut: en un paso de antes (version_repetir 2) un chaflán o empalme no tiene herramienta y ahí no se mira al revés (un bloque liso pasa por una pieza
     # escalonada de la misma caja); hace falta la pieza de antes del paso, que hoy el núcleo no guarda
     from OCP.BRep import BRep_Tool
     from OCP.BRepTools import BRepTools
@@ -1291,7 +1314,8 @@ class PatronPro(Operacion):
         "referencia_b": None, "trayectoria_ref_b": [], "modo_b": "espaciado", "completo_b": True,
         "simetrico_b": False, "invertir_b": False, "inicio_b": "0 mm", "orientacion_b": "seguir",
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
-        "version_repetir": 2,
+        # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza, y en un cilindro la fila da la vuelta
+        "version_repetir": 3,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
     EXPRESIONES = ("distancia", "angulo", "inicio", "distancia2", "distancia3", "distancia4",
@@ -1760,25 +1784,49 @@ def _centros_desde_tarjeta(tarjeta, doc):
     return calc
 
 
-def _copia_bajo_rayo(centros, original, detalle):
+def _entrada_en_caja(origen, direccion, caja):
+    """Distancia a la que el rayo entra en la caja (mínimo, máximo), o None si no la toca."""
+    entra, sale = 0.0, math.inf
+    for o, d, lo, hi in zip(origen, direccion, *caja, strict=True):
+        if abs(d) < 1e-12:
+            if not lo <= o <= hi:
+                return None
+            continue
+        a, b = sorted(((lo - o) / d, (hi - o) / d))
+        entra, sale = max(entra, a), min(sale, b)
+    return entra if entra <= sale else None
+
+
+def _copia_bajo_rayo(calc, detalle):
+    """La copia que se tocó: la primera cuya caja atraviesa el rayo (si delante está el original, ninguna) o, para las
+    chicas, la del centro a menos de unos píxeles."""
     origen, direccion = detalle["rayo"]
     o = tuple(map(float, origen))
     d = _unit(tuple(map(float, direccion)))
     if d is None:
         return None
+    esquinas = []
+    for idx, (forma, _tipo, _nombre) in enumerate(calc["formas"]):
+        caja = geo.caja_envolvente(forma)
+        if caja is not None:
+            esquinas.append((idx, [(x, y, z) for x in (caja[0][0], caja[1][0]) for y in (caja[0][1], caja[1][1])
+                                   for z in (caja[0][2], caja[1][2])]))
     tol = max(1.0, 12.0 * float(detalle.get("mm_por_pixel", 1.0)))
-    mejor, mejor_dist = None, tol
-    for pid, centro in centros.items():
-        if pid == original:
+    mejor, mejor_t, cerca, mejor_dist = None, math.inf, None, tol
+    for pid, transformacion in calc["posiciones"]:
+        for idx, puntos in esquinas:
+            pts = puntos if pid == calc["original"] else [_centro_transformado(p, transformacion, idx) for p in puntos]
+            t = _entrada_en_caja(o, d, [tuple(f(p[i] for p in pts) for i in range(3)) for f in (min, max)])
+            if t is not None and t < mejor_t:
+                mejor, mejor_t = pid, t
+        if pid == calc["original"]:
             continue
-        rel = _sub(centro, o)
+        rel = _sub(calc["centros"][pid], o)
         t = _dot(rel, d)
-        if t < 0:
-            continue
         dist = _len(_sub(rel, _mul(d, t)))
-        if dist < mejor_dist:
-            mejor, mejor_dist = pid, dist
-    return mejor
+        if t >= 0 and dist < mejor_dist:
+            cerca, mejor_dist = pid, dist
+    return cerca if cerca is not None else None if mejor == calc["original"] else mejor
 
 
 def _alternar(tarjeta, pid):
@@ -1809,7 +1857,7 @@ def al_puntero(doc, detalle):
         if gesto is None:
             return False
         if "rayo" in detalle:      # los centros se calcularon una vez, al presionar
-            pid = _copia_bajo_rayo(gesto["calc"]["centros"], gesto["calc"]["original"], detalle)
+            pid = _copia_bajo_rayo(gesto["calc"], detalle)
             if pid is not None and pid not in gesto["hechos"]:
                 gesto["hechos"].add(pid)
                 try:
@@ -1823,7 +1871,7 @@ def al_puntero(doc, detalle):
         calc = _centros_desde_tarjeta(tarjeta, doc)
     except Exception:
         return False
-    pid = _copia_bajo_rayo(calc["centros"], calc["original"], detalle)
+    pid = _copia_bajo_rayo(calc, detalle)
     if pid is None or detalle.get("boton") != "izquierdo":
         return False
     _GESTOS[doc] = {"previo": str(tarjeta.valores.get("suprimidas") or ""), "hechos": {pid}, "calc": calc}
@@ -1892,8 +1940,8 @@ _CAMPOS = [
                    "trayectoria": _ICO_TRAYECTORIA},
         "ayuda": "Elegí cómo se reparten las copias."}),
     ("objetos", "Objetos", TIPO_OBJETOS, {"paso": "Patrón", 
-        "ayuda": "Tocalos en el modelo: cuerpos, caras o construcción; o tocá un paso en el timeline "
-                 "(vale su resultado). Podés elegir varios. "
+        "ayuda": "Tocalos en el modelo: un clic toma la pieza entera (para una sola cara, mantené apretado "
+                 "y elegila) o la construcción; o tocá un paso en el timeline (vale su resultado). Podés elegir varios. "
                  "Se copia el resultado geométrico de lo elegido."}),
     ("referencia", "Referencia", TIPO_REF_TARJETA, {"paso": "Patrón", 
         "opcional": True, "visible_si": {"patron": ["rectangular", "circular"]},
@@ -1903,6 +1951,10 @@ _CAMPOS = [
                  "Sin elegir, el rectangular va hacia +X. En rectangular, una cara elegida acá (plana, cilindro, cono, esfera o libre) es "
                  "el destino «En cara»; en el circular, una cara redonda marca el eje de giro. "
                  "En trayectoria este campo no va: la curva se elige en Trayectoria."}),
+    ("trayectoria_ref", "Trayectoria", TIPO_TRAY, {"paso": "Patrón", 
+        "visible_si": {"patron": ["trayectoria"]}, "opcional": True, "ampliar": "cadena", "lista": True, "a_la_vista": True,
+        "ayuda": "Curvas o aristas de una cadena tangente; con un clic puede tomarse la cadena completa. "
+                 "Se reparte por el largo real."}),
     ("cantidad", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": _grupo_dir1, "etiqueta_arriba": True, "al_lado": True,
         "minimo": 1, "maximo": 500, "asa": _asa(_asa_cuenta("cantidad", "distancia", _dir_de_ref), _dibujos_cuenta(_dir_de_ref),
@@ -1926,10 +1978,6 @@ _CAMPOS = [
                  "Arrastrá el anillo en el modelo para ajustar el ángulo."}),
     ("simetrico", "Simétrico", "casilla", {"paso": "Patrón", 
         "ayuda": "Reparte a ambos lados del original (con 5: 2 a cada lado)."}),
-    ("trayectoria_ref", "Trayectoria", TIPO_TRAY, {"paso": "Patrón", 
-        "visible_si": {"patron": ["trayectoria"]}, "opcional": True, "ampliar": "cadena", "lista": True,
-        "ayuda": "Curvas o aristas de una cadena tangente; con un clic puede tomarse la cadena completa. "
-                 "Se reparte por el largo real."}),
     ("bordes", "Bordes", "opciones", {"paso": "Patrón", 
         "visible_si": _bordes_visible,
         "opciones": {"dentro": "Dentro", "recortar": "Recortar", "libre": "Libre"},

@@ -717,6 +717,8 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 - Desde SDK 1.90 (capacidad `herramientas_de_paso`): `estado.herramientas.get(ent.cuerpo, ())` son las herramientas
   del paso elegido, `(forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo, tipo)`, para repetirlas; y
   `geo.se_tocan(a, b)` dice si dos formas se tocan.
+  Un empalme o un chaflán no deja herramientas: `estado.retoques.get(ent.cuerpo, ())` son los pares
+  `(forma de antes, forma de después)` de cada cuerpo que retocó.
 - Desde SDK 1.90 (capacidad `params_al_abrir`): cuando un parámetro nuevo cambia lo que calcula una operación, ponelo en
   `PARAMS` con el valor de hoy y en `PARAMS_AL_ABRIR = {clave: valor de antes}`: los pasos ya guardados, que no traen la
   clave, lo reciben al abrir y dan el mismo resultado que antes.
@@ -821,6 +823,8 @@ Piden `sdk_minimo="1.20"`. El ejemplo es [`17_selectores`](../../clon/tests/plug
   toman, en el mismo cuerpo, todo lo del mismo tipo (recta, círculo, cilindro…), el mismo radio o el mismo largo o área.
   Lo elegido se guarda cosa por cosa: si después el modelo suma una arista al grupo, hay que volver a elegir.
 - **`lista`** (solo selecciones de varios): muestra lo elegido en una tabla y cada fila se puede sacar.
+- Un campo que admite cuerpos y caras (`("cuerpos", "caras", …)`): un clic sobre la pieza toma el cuerpo; para una
+  sola cara se mantiene apretado y se la elige de la lista.
 - **`rango`:** entrega `[desde, hasta]`. Sin `decimales` son enteros; con `"decimales": 1`, `2` o `3`, con decimales.
 - **`celdas`** (SDK 1.40): una rejilla de `columnas` × `filas` (extras obligatorios, de 1 a 16 cada uno) donde un clic prende
   o apaga cada celda, con «Todas» y «Ninguna». Entrega `[[columna, fila], …]` contando desde 0, ordenado y sin repetir

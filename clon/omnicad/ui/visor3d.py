@@ -936,6 +936,7 @@ class Visor3D(QOpenGLWidget):
         self._doble_clic = False           # B-200: el segundo clic de un doble clic no vuelve a elegir
         self._banda_libre = False          # ventana empezada arrastrando, sin elegir antes la herramienta
         self.ventana_libre = True          # la ventana pone False mientras hay un comando abierto
+        self.cuerpo_primero = False        # B-2576: el campo activo admite cuerpos y caras, y el clic toma el cuerpo
         self.ventana_en_comando = False    # H-72: campo de varias caras o cuerpos activo: arrastrar hace la ventana
         self._stencil = False
         self.plano_boceto = None
@@ -2057,6 +2058,7 @@ class Visor3D(QOpenGLWidget):
         self.filtro = set(filtros) if filtros else None
         # con perfiles elegibles, una letra resalta (y elige) todo su texto; el panel lo apaga en campos de uno solo
         self.texto_entero = bool(self.filtro and "perfil" in self.filtro)
+        self.cuerpo_primero = False      # B-2576: lo vuelve a prender la tarjeta para su campo activo
         if self.filtro is None:
             self.cuerpos_de_previa = frozenset()
             self.formas_para_elegir = None
@@ -2740,7 +2742,7 @@ class Visor3D(QOpenGLWidget):
             return min(planos, key=lambda x: x[0])[1]
         if cara_hit is not None:
             cid, cara, tris = cara_hit
-            if "cuerpo" in filtros and not (filtros & {"cara", "cara_plana"}):
+            if "cuerpo" in filtros and (self.cuerpo_primero or not filtros & {"cara", "cara_plana"}):
                 return _hit("cuerpo", {"tipo": "cuerpo", "cuerpo": cid},
                             [("tris", self.triangulos_cuerpo(cid), None, 0.35)], t_cara, o + d * t_cara, cuerpo=cid,
                             forma=self._formas[cid])

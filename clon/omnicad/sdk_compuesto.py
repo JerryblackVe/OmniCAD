@@ -12,7 +12,7 @@ _ID_CUERPO = re.compile(r"op\d+\.c\d+")
 _FORMA_CORTA = {"faces", "edges", "body"}
 _CUERPO_N = re.compile(r"\$cuerpo\[(-?\d+)\]")
 # El estado guarda uno solo de cada cosa por paso (menos cuerpos y herramientas, que se acumulan).
-_UNO_POR_PASO = tuple(d for d in DICTS_ESTADO if d not in ("cuerpos", "herramientas"))
+_UNO_POR_PASO = tuple(d for d in DICTS_ESTADO if d not in ("cuerpos", "herramientas", "retoques"))
 
 
 class Compuesta(Operacion):

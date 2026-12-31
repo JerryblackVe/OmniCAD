@@ -763,8 +763,10 @@ def test_en_cara_curva_dentro_libre_y_errores(activar):
     assert _cuerpos_del(sesion, op_dentro) == []
     _patron(sesion, bordes="libre", **dict(comun, cantidad=1, distancia="0 mm"))
     assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 2
-    # pasar de media vuelta (π·R = 62,8 mm) no vuelve al mismo lugar: x = 70 se descarta y quedan 6 copias nuevas
+    # pasar de media vuelta (π·R = 62,8 mm) sigue por el otro lado (B-2549): x = 70 también se crea; un paso de antes, no
     _patron(sesion, bordes="libre", **dict(comun, cantidad=8, cantidad2=1, distancia2="5 mm"))
+    assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 7
+    _patron(sesion, bordes="libre", version_repetir=2, **dict(comun, cantidad=8, cantidad2=1, distancia2="5 mm"))
     assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) == 6
     assert "recortar" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, bordes="recortar"))["mensaje"].lower()
     assert "rectangular" in _falla(sesion, "run_operation", type=TIPO, params=dict(comun, patron="circular"))["mensaje"]
@@ -1345,7 +1347,8 @@ def test_tarjeta_en_dos_pasos_5_visibles_y_describir(activar):
     r = _llamar(sesion, "describe_plugin_card", command=TIPO)
     assert r["visible_per_step"] == 5
     assert [s["name"] for s in r["steps"]] == ["Patrón", "Segundo patrón"]   # el 2º patrón va en su paso (tope de 15)
-    assert [f["key"] for f in r["fields"][:5]] == ["patron", "objetos", "referencia", "cantidad", "distancia"]
+    assert [f["key"] for f in r["fields"][:6]] == ["patron", "objetos", "referencia", "trayectoria_ref", "cantidad",
+                                                   "distancia"]        # 3 y 4 no se ven a la vez: 5 a la vista
     assert len(r["fields"]) == 22                              # 14 + 7 del segundo + suprimidas (oculto)
 
 
@@ -1364,8 +1367,8 @@ def test_tarjeta_real_del_framework_cinco_visibles_sin_pasos(activar):
     comando = crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO])()
     campos = comando.campos(ContextoComando(Documento()))
     assert campos[0].clave == "_paso"                        # selector de paso del framework
-    assert [c.clave for c in campos if not c.avanzado][:6] == ["_paso", "patron", "objetos", "referencia",
-                                                               "cantidad", "distancia"]
+    assert [c.clave for c in campos if not c.avanzado][:7] == ["_paso", "patron", "objetos", "referencia",
+                                                               "trayectoria_ref", "cantidad", "distancia"]
     visibles = [c.clave for c in campos if c.visible_si is None or c.visible_si({"patron": "circular"})]
     assert "angulo" in visibles and "trayectoria_ref" not in visibles and "cantidad2" not in visibles
     visibles_tray = [c.clave for c in campos if c.visible_si is None
@@ -1539,7 +1542,7 @@ def test_ventana_clic_en_el_modelo_previa_y_aceptar(ventana):
     QApplication.processEvents()
     panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
     QApplication.processEvents()
-    visibles = [c.clave for c in panel.campos[:6]]
+    visibles = [c.clave for c in panel.campos if not c.avanzado and panel._visible(c)]
     assert visibles == ["_paso", "patron", "objetos", "referencia", "cantidad", "distancia"]
     # tocar el paso de la caja en el timeline lo carga en Objetos como operación (SDK 1.66)
     ventana.timeline.tocado.emit(sesion.doc.operaciones[-1].id)
@@ -1829,3 +1832,138 @@ def test_b2574_arrastrar_la_flecha_de_cantidad_deja_un_entero(ventana, patron):
     QTest.qWait(300)
     assert panel.valores["cantidad"] == 4 and panel.boton_ok.isEnabled(), panel.mensaje.text()
     panel.cancelar()
+
+
+def _clic(v, punto):
+    """Clic simulado al visor sobre un punto 3D del modelo (nunca el cursor real)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, v.visor.proyectar(punto).toPoint())
+    QTest.qWait(150)
+
+
+def _ids_elegidos(panel):
+    return [h["ref"].get("cuerpo") for h in panel.valores.get("objetos") or []]
+
+
+def test_un_clic_en_una_copia_la_apaga_y_no_cambia_lo_elegido(ventana):
+    """B-2547: en la ventana lo elegido son clics (con la forma del núcleo), y el plugin tiene que poder leerlo."""
+    from omnicad import api
+    from omnicad.ui.comando import hits_cuerpos
+    from omnicad.ui.comandos import CATALOGO
+    caja = _primitiva(api.Sesion(ventana.doc))
+    ventana.visor.encuadrar()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.set_valor("objetos", hits_cuerpos(caja, panel.ctx.estado))
+    _clic(ventana, (25, 5, 5))                       # el centro de la primera copia
+    assert panel.valores["suprimidas"] == "r_1_0_0_0" and _ids_elegidos(panel) == [caja]
+    _clic(ventana, (25, 5, 5))
+    assert panel.valores["suprimidas"] == "" and _ids_elegidos(panel) == [caja]
+    _clic(ventana, (48, 8, 10))                      # lejos del centro, pero sobre la segunda copia
+    assert panel.valores["suprimidas"] == "r_2_0_0_0" and _ids_elegidos(panel) == [caja]
+    _esperar_previa(panel)
+    _aceptar(ventana, panel)
+    assert _volumen(api.Sesion(ventana.doc)) == pytest.approx(2000)      # original + 1 copia
+
+
+def test_un_clic_en_la_pieza_elige_el_cuerpo_y_la_cara_se_ofrece_manteniendo_apretado(ventana):
+    """B-2576: un clic elegía la cara y el patrón creaba discos o superficies sueltas."""
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comandos import CATALOGO
+    caja = _primitiva(api.Sesion(ventana.doc))
+    ventana.visor.encuadrar()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    _clic(ventana, (5, 5, 10))                       # la tapa de la caja
+    assert [h["ref"]["tipo"] for h in panel.valores["objetos"]] == ["cuerpo"] and _ids_elegidos(panel) == [caja]
+    q = ventana.visor.proyectar((5, 5, 10))
+    ofrecido = {h["tipo"] for h in ventana.visor.entidades_bajo_cursor(q)}
+    assert {"cara", "cuerpo"} <= ofrecido
+    _aceptar(ventana, panel)
+    assert [c.tipo for c in ventana.doc.estado_final.cuerpos.values()] == ["solido"] * 3
+    assert _volumen(api.Sesion(ventana.doc)) == pytest.approx(3000)
+
+
+def test_en_trayectoria_el_campo_esta_a_la_vista_y_recibe_el_clic_en_la_curva(ventana):
+    """B-2575: el campo estaba en «Más opciones» y el clic en la curva iba a Objetos («No sé repetir lo elegido»)."""
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comando import hits_cuerpos
+    from omnicad.ui.comandos import CATALOGO
+    sesion = api.Sesion(ventana.doc)
+    caja = _primitiva(sesion)
+    _llamar(sesion, "create_sketch", plane="XY")
+    _llamar(sesion, "draw_spline_3d", points=[[20, 0, 0], [40, 15, 0], [60, 0, 0]])
+    ventana.visor.encuadrar()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.set_valor("objetos", hits_cuerpos(caja, panel.ctx.estado))
+    panel.set_valor("patron", "trayectoria")
+    QApplication.processEvents()
+    campo = next(c for c in panel.campos if c.clave == "trayectoria_ref")
+    assert not campo.avanzado and panel.widgets["trayectoria_ref"].isVisible() and panel.activa is campo
+    assert [c.clave for c in panel.campos if not c.avanzado and panel._visible(c)][1:] == [
+        "patron", "objetos", "trayectoria_ref", "cantidad", "distancia"]
+    _clic(ventana, (40, 15, 0))
+    assert [h["ref"]["tipo"] for h in panel.valores["trayectoria_ref"]] == ["curva_boceto"]
+    assert _ids_elegidos(panel) == [caja]
+    QApplication.processEvents()                     # la tarjeta entra sin correrla: la lista mide un renglón
+    assert panel.widgets["trayectoria_ref"].tabla.height() < 40
+    assert panel.desplazador.verticalScrollBar().maximum() == 0
+    # y con Objetos activo, el clic en la curva también va a Trayectoria
+    panel._limpiar(campo)
+    panel._activar(next(c for c in panel.campos if c.clave == "objetos"))
+    _clic(ventana, (40, 15, 0))
+    assert len(panel.valores["trayectoria_ref"]) == 1 and _ids_elegidos(panel) == [caja]
+
+
+@pytest.mark.parametrize("tipo, params", [("chaflan", {"distancia": "2 mm"}), ("empalme", {"radio": "3 mm"})])
+def test_repetir_un_chaflan_o_un_empalme_en_la_misma_pieza(activar, tmp_path, tipo, params):
+    """B-2550: no dejan herramienta y no se hacía nada («3 lugar(es) sin pieza» y un falso «copias se tocan»). Un paso
+    guardado antes (version_repetir 2) sigue dando lo mismo."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, ancho="20 mm", largo="20 mm", x="-10 mm", y="-10 mm")
+    forma = sesion.doc.estado_final.cuerpos[caja].forma
+    arista = next(a for a in refs.subformas(forma, "arista")
+                  if geo.caja_envolvente(a)[0] == pytest.approx((10, 10, 0), abs=1e-6))
+    _llamar(sesion, "run_operation", type=tipo, params={"aristas": [refs.referencia(caja, arista, forma)], **params})
+    uno = 4000 - _volumen(sesion)
+    paso = sesion.doc.operaciones[-1]
+    ref = {"tipo": "operacion", "id": paso.id, "nombre": paso.nombre}
+    r = _patron(sesion, objetos=[ref], patron="circular", cantidad=4, angulo="90 deg", orientacion="seguir",
+                referencia={"tipo": "eje", "id": "Z"})
+    assert r["status"] == "ok", r["message"]
+    assert _volumen(sesion) == pytest.approx(4000 - 4 * uno) and len(sesion.doc.estado_final.cuerpos) == 1
+    _llamar(sesion, "save_document", path=str(tmp_path / "p.omnicad"))
+    otra = api.Sesion()                                   # al reabrir, el chaflán se recalcula y el patrón lo encuentra
+    _llamar(otra, "open_document", path=str(tmp_path / "p.omnicad"))
+    assert _volumen(otra) == pytest.approx(4000 - 4 * uno)
+    _llamar(sesion, "edit_feature", feature=sesion.doc.operaciones[-1].id, params={"version_repetir": 2})
+    assert _volumen(sesion) == pytest.approx(4000 - uno)
+
+
+def test_en_cara_cilindrica_la_fila_da_la_vuelta_entera(activar):
+    """B-2549: pasada la media vuelta las copias se daban por «fuera de la cara» (salían 5 de 11). Un paso guardado
+    antes (version_repetir 2) sigue dando lo mismo."""
+    from omnicad import api
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="20 mm", alto="20 mm")
+    taco = _primitiva(sesion, x="19 mm", y="-3 mm", z="5 mm", ancho="3 mm", largo="6 mm", alto="3 mm")
+    paso = f"{2 * math.pi * 20 / 12} mm"
+    r = _patron(sesion, objetos=[taco], referencia=_cara_curva(sesion, cil, "cilindro"), en="auto", cantidad=12,
+                distancia=paso, orientacion="seguir")
+    assert r["status"] == "ok", r["message"]
+    op = sesion.doc.operaciones[-1].id
+    angulos = sorted(round(math.degrees(math.atan2(y, x)) % 360) for x, y, _z in _centros(sesion, op))
+    assert angulos == list(range(30, 360, 30))
+    _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 14})       # la 13ª cae en el original: no se repite
+    assert len(_cuerpos_del(sesion, op)) == 11
+    _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 12, "version_repetir": 2})
+    assert len(_cuerpos_del(sesion, op)) == 5
