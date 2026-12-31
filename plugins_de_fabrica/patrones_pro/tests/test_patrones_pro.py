@@ -1912,3 +1912,32 @@ def test_en_trayectoria_el_campo_esta_a_la_vista_y_recibe_el_clic_en_la_curva(ve
     panel._activar(next(c for c in panel.campos if c.clave == "objetos"))
     _clic(ventana, (40, 15, 0))
     assert len(panel.valores["trayectoria_ref"]) == 1 and _ids_elegidos(panel) == [caja]
+
+
+@pytest.mark.parametrize("tipo, params", [("chaflan", {"distancia": "2 mm"}), ("empalme", {"radio": "3 mm"})])
+def test_repetir_un_chaflan_o_un_empalme_en_la_misma_pieza(activar, tmp_path, tipo, params):
+    """B-2550: no dejan herramienta y no se hacía nada («3 lugar(es) sin pieza» y un falso «copias se tocan»). Un paso
+    guardado antes (version_repetir 2) sigue dando lo mismo."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, ancho="20 mm", largo="20 mm", x="-10 mm", y="-10 mm")
+    forma = sesion.doc.estado_final.cuerpos[caja].forma
+    arista = next(a for a in refs.subformas(forma, "arista")
+                  if geo.caja_envolvente(a)[0] == pytest.approx((10, 10, 0), abs=1e-6))
+    _llamar(sesion, "run_operation", type=tipo, params={"aristas": [refs.referencia(caja, arista, forma)], **params})
+    uno = 4000 - _volumen(sesion)
+    paso = sesion.doc.operaciones[-1]
+    ref = {"tipo": "operacion", "id": paso.id, "nombre": paso.nombre}
+    r = _patron(sesion, objetos=[ref], patron="circular", cantidad=4, angulo="90 deg", orientacion="seguir",
+                referencia={"tipo": "eje", "id": "Z"})
+    assert r["status"] == "ok", r["message"]
+    assert _volumen(sesion) == pytest.approx(4000 - 4 * uno) and len(sesion.doc.estado_final.cuerpos) == 1
+    _llamar(sesion, "save_document", path=str(tmp_path / "p.omnicad"))
+    otra = api.Sesion()                                   # al reabrir, el chaflán se recalcula y el patrón lo encuentra
+    _llamar(otra, "open_document", path=str(tmp_path / "p.omnicad"))
+    assert _volumen(otra) == pytest.approx(4000 - 4 * uno)
+    _llamar(sesion, "edit_feature", feature=sesion.doc.operaciones[-1].id, params={"version_repetir": 2})
+    assert _volumen(sesion) == pytest.approx(4000 - uno)

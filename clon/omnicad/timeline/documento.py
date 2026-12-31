@@ -94,7 +94,7 @@ def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
     un patrón de operaciones se recalcula al abrir (`_pasos_repetidos`)."""
     va, vd = vars(antes), vars(despues)
     if list(va) != list(vd) or not all(_igual(va[k], vd[k]) for k in va
-                                       if k not in ("cuerpos", "contador_cuerpos", "herramientas")):
+                                       if k not in ("cuerpos", "contador_cuerpos", "herramientas", "retoques")):
         return None
     lista, formas = [], []
     for cid, c in despues.cuerpos.items():
@@ -120,7 +120,7 @@ def _foto_congelado(antes, despues, op_id, forma_a_dict):
     lo de `congelado.ATRIBUTOS`), para repetirlo sin el plugin. None si tocó algo que no se sabe guardar."""
     va, vd = vars(antes), vars(despues)
     if not all(_igual(va.get(k), v) for k, v in vd.items()
-               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "componente_activo", *congelado.ATRIBUTOS)):
+               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "retoques", "componente_activo", *congelado.ATRIBUTOS)):
         return None
     otros = {}
     try:

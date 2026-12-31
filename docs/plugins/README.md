@@ -717,6 +717,8 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 - Desde SDK 1.90 (capacidad `herramientas_de_paso`): `estado.herramientas.get(ent.cuerpo, ())` son las herramientas
   del paso elegido, `(forma, "unir" | "cortar" | "intersecar" | "nuevo", objetivo, tipo)`, para repetirlas; y
   `geo.se_tocan(a, b)` dice si dos formas se tocan.
+  Un empalme o un chaflán no deja herramientas: `estado.retoques.get(ent.cuerpo, ())` son los pares
+  `(forma de antes, forma de después)` de cada cuerpo que retocó.
 - Desde SDK 1.90 (capacidad `params_al_abrir`): cuando un parámetro nuevo cambia lo que calcula una operación, ponelo en
   `PARAMS` con el valor de hoy y en `PARAMS_AL_ABRIR = {clave: valor de antes}`: los pasos ya guardados, que no traen la
   clave, lo reciben al abrir y dan el mismo resultado que antes.

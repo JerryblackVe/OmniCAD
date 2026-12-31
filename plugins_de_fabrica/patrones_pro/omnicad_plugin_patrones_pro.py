@@ -908,6 +908,15 @@ def _componer_segundo(posiciones, formas, transforms_b):
     return salida
 
 
+def _herramientas_del_retoque(estado, oid):
+    """B-2550: un chaflán o empalme no deja herramienta; es lo que le quitó a la pieza («cortar») y lo que le agregó
+    («unir», en un rincón)."""
+    return [(forma, operacion) for antes, despues in estado.retoques.get(oid, ())
+            for forma, operacion in ((geo.booleano(antes, despues, "cortar"), "cortar"),
+                                     (geo.booleano(despues, antes, "cortar"), "unir"))
+            if geo.caja_envolvente(forma) is not None]
+
+
 def _calcular(num, estado):
     """Posiciones y transformaciones de todas las copias (incluido el original).
 
@@ -936,7 +945,7 @@ def _calcular(num, estado):
     # Operaciones elegidas: en «ejecutar» la operación se aplica en sitio sobre los objetos que ya están
     # en cada posición (sin crear cuerpos nuevos); esta es la fuente que no se toca.
     # Un paso que une o corta sin crear cuerpos (Extruir, Repujado, agujero): donde no hay una pieza igual parada en el
-    # lugar, se repite su herramienta. Solo en pasos con «version_repetir» 2: uno guardado antes da lo mismo de siempre.
+    # lugar, se repite su herramienta. Solo en pasos con «version_repetir» 2 o más (chaflán y empalme, desde 3): uno guardado antes da lo mismo de siempre.
     op_fuentes, op_herramientas = {}, {}
     for idx_f, ent in enumerate(entidades):
         if getattr(ent, "tipo", None) == "operacion":
@@ -948,7 +957,9 @@ def _calcular(num, estado):
             fuentes = frozenset(nombrados or _cuerpos_de_forma(ent.forma, estado))
             op_fuentes[idx_f] = (oid, fuentes, formas[idx_f][0])
             suyas = [(h, o) for h, o, _objetivo, t in estado.herramientas.get(oid, ()) if o in ("unir", "cortar") and t == "solido"]
-            if suyas and num.get("version_repetir") != 1:     # chaflán, empalme: no dejan herramienta
+            if not suyas and num.get("version_repetir") not in (1, 2):      # B-2550: chaflán, empalme
+                suyas = _herramientas_del_retoque(estado, oid)
+            if suyas and num.get("version_repetir") != 1:
                 op_herramientas[idx_f] = (suyas, fuentes)
                 formas[idx_f] = (geo.compuesto([h for h, _o in suyas]), "solido", formas[idx_f][2])
     agregadas = [h for suyas, _fuentes in op_herramientas.values() for h, _o in suyas]   # lo que los pasos le pusieron
@@ -1198,7 +1209,7 @@ _DEFECTOS_TXT = {"patron": "rectangular", "en": "auto", "modo": "espaciado",
                  "orientacion": "seguir", "bordes": "dentro", "suprimidas": "",
                  "completo": True, "simetrico": False, "invertir": False, "unir": False,
                  "patron_b": "ninguno", "modo_b": "espaciado", "orientacion_b": "seguir",
-                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 2}
+                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 3}
 
 
 def _evaluar_valores(valores, evaluar):
@@ -1291,7 +1302,8 @@ class PatronPro(Operacion):
         "referencia_b": None, "trayectoria_ref_b": [], "modo_b": "espaciado", "completo_b": True,
         "simetrico_b": False, "invertir_b": False, "inicio_b": "0 mm", "orientacion_b": "seguir",
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
-        "version_repetir": 2,
+        # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza
+        "version_repetir": 3,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
     EXPRESIONES = ("distancia", "angulo", "inicio", "distancia2", "distancia3", "distancia4",
