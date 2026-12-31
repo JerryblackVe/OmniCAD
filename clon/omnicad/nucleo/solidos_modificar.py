@@ -1063,7 +1063,8 @@ def _empalme_sin_puntas(forma, grupos, cadena_tangente, puntas):
         if not prueba.IsDone():
             return _de_siempre_aparte(forma, originales, cadena_tangente)
     try:
-        empalmado = empalme(resto, grupos, cadena_tangente=cadena_tangente)
+        # sin el respaldo de B-2487: acá, si el kernel falla, sigue el empalme de siempre (B-644)
+        empalmado = empalme(resto, grupos, cadena_tangente=cadena_tangente, respaldo=False)
     except geo.ErrorGeometria:
         if corta:
             return _de_siempre_aparte(forma, originales, cadena_tangente)
@@ -1084,8 +1085,32 @@ def empalme(forma, grupos, **kw):
     return resultado
 
 
+def _empalme_sin_planos(forma, grupos, cadena_tangente, avisos):
+    """B-2487: junto a caras planas no tangentes (tapas de un perfil de splines y un arco) el kernel termina el empalme
+    pero deja una forma inválida; con esas caras como B-spline sale sana (igual que `_chaflan_sin_planos`). Solo se usa
+    cuando el camino normal dio una forma inválida. Devuelve None si tampoco así sale un resultado sano."""
+    try:
+        if not any(geo.plano_de_cara(TopoDS.Face(c)) is not None for c in _unicos(forma, TopAbs_FACE)):
+            return None
+        copia, modificador = _planos_como_bspline(forma)
+        traducidos = [dict(g, aristas=[TopoDS.Edge(modificador.ModifiedShape(e)) for e in g.get("aristas") or []])
+                      for g in grupos]
+        propios = []
+        resultado = _empalme(copia, traducidos, cadena_tangente=cadena_tangente, avisos=propios, via_punta=False,
+                             respaldo=False)
+        _reponer_planos(resultado)
+        if not geo.es_valida(resultado) or len(geo.solidos(resultado)) != len(geo.solidos(forma)) or (
+                geo._aristas_defectuosas(resultado)[0] > geo._aristas_defectuosas(forma)[0]):
+            return None
+    except Exception:  # noqa: BLE001 — respaldo: ante cualquier falla queda el camino normal
+        return None
+    if avisos is not None:
+        avisos.extend(propios)
+    return resultado
+
+
 def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=None, via_punta=True,
-             solo_elegidas=False):
+             solo_elegidas=False, respaldo=True):
     """Empalme (Fillet, tipo Fillet) por conjuntos de selección, cada uno con su tipo de radio.
 
     grupos: [{"aristas": [TopoDS_Edge], "tipo": "constante" | "variable" | "cuerda",
@@ -1216,14 +1241,23 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
         if desbordado is not None:
             return desbordado
         raise geo.ErrorGeometria("El radio no entra: achicalo.")
-    resultado = _validar(mf.Shape(), "Empalme")
-    # BRepCheck puede dar válido y estanco aunque el empalme atraviese la pared de una cavidad.
-    # B-2057: a un resultado roto `_validar` (ShapeFix) a veces le saca el sólido y lo da por válido (cáscara al revés)
-    if (len(geo.solidos(resultado)) < len(geo.solidos(forma))
-            or (geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0)
-            or _cruza_mas_que(forma, resultado, avisos, roces=True)
-            or _volumen_al_reves(forma, resultado, empalmadas, vecinas)):
-        raise geo.ErrorGeometria("Empalme: el radio no entra.")
+    try:
+        resultado = _validar(mf.Shape(), "Empalme")
+        # BRepCheck puede dar válido y estanco aunque el empalme atraviese la pared de una cavidad.
+        # B-2057: a un resultado roto `_validar` (ShapeFix) a veces le saca el sólido y lo da por válido (cáscara al revés)
+        if (len(geo.solidos(resultado)) < len(geo.solidos(forma))
+                or (geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0)
+                or _cruza_mas_que(forma, resultado, avisos, roces=True)
+                or _volumen_al_reves(forma, resultado, empalmadas, vecinas)):
+            raise geo.ErrorGeometria("Empalme: el radio no entra.")
+    except geo.ErrorGeometria:
+        # B-2487: solo si el kernel dejó una forma inválida; lo que ya salía por el camino normal no cambia
+        sin_planos = None
+        if respaldo and not geo.es_valida(mf.Shape()):
+            sin_planos = _empalme_sin_planos(forma, grupos, cadena_tangente, avisos)
+        if sin_planos is None:
+            raise
+        return sin_planos
     return resultado
 
 
