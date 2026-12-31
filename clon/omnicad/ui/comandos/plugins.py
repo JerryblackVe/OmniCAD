@@ -182,6 +182,7 @@ class _ComandoPlugin(Comando):
                 campo = clase(clave, etiqueta, set(seleccion[0]) - {"operacion"},
                               minimo=0 if extras.get("opcional") else 1,
                               maximo=None if seleccion[1] else 1, **kw)
+                campo.cuerpo_primero = {"cuerpo", "cara"} <= set(seleccion[0])      # B-2576
                 if "operacion" in seleccion[0]:
                     campo.acepta_operaciones = True
                 # de varios: la ventana y el lazo también toman aristas, vértices y caras planas

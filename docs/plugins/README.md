@@ -821,6 +821,8 @@ Piden `sdk_minimo="1.20"`. El ejemplo es [`17_selectores`](../../clon/tests/plug
   toman, en el mismo cuerpo, todo lo del mismo tipo (recta, círculo, cilindro…), el mismo radio o el mismo largo o área.
   Lo elegido se guarda cosa por cosa: si después el modelo suma una arista al grupo, hay que volver a elegir.
 - **`lista`** (solo selecciones de varios): muestra lo elegido en una tabla y cada fila se puede sacar.
+- Un campo que admite cuerpos y caras (`("cuerpos", "caras", …)`): un clic sobre la pieza toma el cuerpo; para una
+  sola cara se mantiene apretado y se la elige de la lista.
 - **`rango`:** entrega `[desde, hasta]`. Sin `decimales` son enteros; con `"decimales": 1`, `2` o `3`, con decimales.
 - **`celdas`** (SDK 1.40): una rejilla de `columnas` × `filas` (extras obligatorios, de 1 a 16 cada uno) donde un clic prende
   o apaga cada celda, con «Todas» y «Ninguna». Entrega `[[columna, fila], …]` contando desde 0, ordenado y sin repetir

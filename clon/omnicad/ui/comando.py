@@ -159,6 +159,7 @@ class Seleccion(Campo):
     ese campo, reemplazando lo que tenía (si ese otro campo admite varios, se suma: B-340); tocarla otra vez la saca."""
 
     lazo = False      # varios de aristas, vértices o caras planas: la ventana y el lazo también los toman (plugins)
+    cuerpo_primero = False   # B-2576: admite cuerpos y caras, y un clic toma el cuerpo (la cara: mantener apretado)
     destino = None    # SDK 1.86: función(hit) de una fila de un «repetible»; lo tocado va ahí y no a `valores`
 
     def __init__(self, clave, etiqueta, filtros, minimo=1, maximo=1, texto_boton="", oculta=False, sin_resalte=False,
@@ -2151,6 +2152,7 @@ class PanelComando(QFrame):
         self.visor.ventana_en_comando = bool(campo is not None and campo.maximo != 1
                                              and (campo.lazo or set(campo.filtros) & {"cara", "cuerpo", "perfil"}))   # B-268
         # en un campo de varios perfiles, tocar una letra elige el texto entero (como Fusion)
+        self.visor.cuerpo_primero = bool(campo is not None and campo.cuerpo_primero)
         self.visor.texto_entero = bool(campo is not None and campo.maximo is None and "perfil" in campo.filtros)
 
     @property

@@ -1916,8 +1916,8 @@ _CAMPOS = [
                    "trayectoria": _ICO_TRAYECTORIA},
         "ayuda": "Elegí cómo se reparten las copias."}),
     ("objetos", "Objetos", TIPO_OBJETOS, {"paso": "Patrón", 
-        "ayuda": "Tocalos en el modelo: cuerpos, caras o construcción; o tocá un paso en el timeline "
-                 "(vale su resultado). Podés elegir varios. "
+        "ayuda": "Tocalos en el modelo: un clic toma la pieza entera (para una sola cara, mantené apretado "
+                 "y elegila) o la construcción; o tocá un paso en el timeline (vale su resultado). Podés elegir varios. "
                  "Se copia el resultado geométrico de lo elegido."}),
     ("referencia", "Referencia", TIPO_REF_TARJETA, {"paso": "Patrón", 
         "opcional": True, "visible_si": {"patron": ["rectangular", "circular"]},

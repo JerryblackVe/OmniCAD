@@ -1861,3 +1861,23 @@ def test_un_clic_en_una_copia_la_apaga_y_no_cambia_lo_elegido(ventana):
     _esperar_previa(panel)
     _aceptar(ventana, panel)
     assert _volumen(api.Sesion(ventana.doc)) == pytest.approx(2000)      # original + 1 copia
+
+
+def test_un_clic_en_la_pieza_elige_el_cuerpo_y_la_cara_se_ofrece_manteniendo_apretado(ventana):
+    """B-2576: un clic elegía la cara y el patrón creaba discos o superficies sueltas."""
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comandos import CATALOGO
+    caja = _primitiva(api.Sesion(ventana.doc))
+    ventana.visor.encuadrar()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    _clic(ventana, (5, 5, 10))                       # la tapa de la caja
+    assert [h["ref"]["tipo"] for h in panel.valores["objetos"]] == ["cuerpo"] and _ids_elegidos(panel) == [caja]
+    q = ventana.visor.proyectar((5, 5, 10))
+    ofrecido = {h["tipo"] for h in ventana.visor.entidades_bajo_cursor(q)}
+    assert {"cara", "cuerpo"} <= ofrecido
+    _aceptar(ventana, panel)
+    assert [c.tipo for c in ventana.doc.estado_final.cuerpos.values()] == ["solido"] * 3
+    assert _volumen(api.Sesion(ventana.doc)) == pytest.approx(3000)
