@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · B-2548 (0.5.5).** Patrones PRO 1.16.3: «Dentro» y «Recortar» comparaban contra la cara con las coordenadas del plano (otro origen); ahora cada punto se baja a la cara. 24 casos nuevos en las pruebas del plugin. Sin probar: giro en tres ejes.
 - **2026-12-31 · B-2568 (0.5.5).** Organizador 3D 0.5.8: reacomodar reconoce sus copias (también las cambiadas a mano, que quedan quietas y avisa). Límite: si se movió una copia y además cambió el volumen del original, se rehace. Pruebas: `test_organizador.py`, `test_plugins_fabrica.py`.
 - **2026-12-31 · B-2465 (0.5.5).** Ctrl+Z dentro de la tarjeta deshace también el arrastre del tamaño de Rosca, y Rehacer (Ctrl+Y, Ctrl+Shift+Z) vale para las asas de cualquier tarjeta. Prueba: `test_b2465_ctrl_z_tamano_rosca.py`.
 - **2026-12-31 · P-659 (0.5.5).** La barra Ver adentro, Separar y Solo esto se repliega en su solapa «Explorar» y recuerda cómo quedó (`vista/barra_explorar_abierta`); nombre y captura aprobados por Gerardo. Prueba en `test_p645_menu_vista.py`.

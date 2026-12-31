@@ -29,6 +29,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir diseños de una versión anterior:** se abren enseguida tal como se guardaron; OmniCAD avisa y los recalcula cuando los editás o con «Calcular todo».
 
 ### Corregido
+- **Patrones PRO:** «En cara» con Bordes «Dentro» o «Recortar» deja todas las copias que entran en la cara, en cualquier cara y lugar; antes las borraba. Un diseño guardado así suma, al recalcular, las copias que le faltaban.
 - **Acomodar para imprimir:** volver a acomodar después de cambiar una medida o de mover una copia ya no multiplica las piezas; la copia que tocaste se queda donde está.
 - **Mirar a:** el del clic derecho vuelve a andar, y las herramientas de vista funcionan en las cuatro vistas.
 - **Asistente, gasto:** el tope por pedido corta también con modelos de precio desconocido.
