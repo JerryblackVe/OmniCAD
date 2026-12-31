@@ -1316,7 +1316,7 @@ class VentanaPrincipal(QMainWindow):
                 w.installEventFilter(self._filtro_info)
 
     def mostrar_asistente(self, visible=True):
-        """Abre o cierra el panel del Asistente IA, acoplado a la derecha (se crea la primera vez)."""
+        """Abre o cierra el panel del Asistente IA, suelto o pegado a la derecha (se crea la primera vez)."""
         if self.asistente is None:
             if not visible:
                 return
@@ -1324,7 +1324,7 @@ class VentanaPrincipal(QMainWindow):
             self.asistente = PanelAsistente(self)
             self.asistente.cerrado.connect(lambda: self.acciones["asistente"].setChecked(False))
             self.addDockWidget(Qt.RightDockWidgetArea, self.asistente)
-            self.resizeDocks([self.asistente], [320], Qt.Horizontal)
+            self.asistente.poner_suelta(self.prefs["asistente/ventana_suelta"])
         self.acciones["asistente"].setChecked(visible)
         self.asistente.setVisible(visible)
         if visible:

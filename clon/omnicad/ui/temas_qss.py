@@ -122,6 +122,22 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #panel_datos QListWidget::item:selected { background: $seleccion; border-color: $seleccion_borde; }
 #panel_datos #miniatura { background: $entrada; }
 
+#barra_asistente { background: $panel_cabecera; border-bottom: 1px solid $borde; }
+#barra_asistente QToolButton { padding: 3px 6px; }
+#cuerpo_asistente { background: $panel; border: 1px solid $borde; }
+#cuerpo_asistente QScrollArea, #cuerpo_asistente QScrollArea > QWidget > QWidget { background: transparent; }
+#ia_asistente { border-bottom: 1px solid $borde; padding-bottom: 6px; }
+#cuerpo_asistente QComboBox { border: 1px solid $borde; border-radius: ${radio_mediano}px; background: $entrada; padding: 3px 8px; }
+#campo_asistente, #campo_clave { border: 1px solid $borde; border-radius: ${radio_mediano}px; background: $entrada; }
+#campo_asistente:focus, #campo_clave:focus { border-color: $acento; }
+#chip_asistente { border-radius: ${radio_mediano}px; padding: 3px 10px; }
+#chip_asistente:checked { background: $activo; border-color: $acento; }
+#mensaje_ia { background: $entrada; border: 1px solid $borde_suave; border-radius: 10px; padding: 7px 9px; margin-right: 24px; }
+#mensaje_usuario { background: $activo; border-radius: 10px; padding: 7px 9px; margin-left: 48px; }
+#sugerencia_asistente { border-radius: ${radio_mediano}px; }
+#tarjeta_ia { background: $tarjeta; border: 1px solid $borde; border-radius: 10px; }
+#fila_ia { border-top: 1px solid $borde_suave; padding-top: 4px; }
+
 #navegador { background: $panel; border: 1px solid $borde; border-radius: ${radio_grande}px; }
 #cabecera_navegador { background: $panel_cabecera; border: 0; border-bottom: 1px solid $borde;
                      border-top-left-radius: ${radio_grande}px; border-top-right-radius: ${radio_grande}px; }

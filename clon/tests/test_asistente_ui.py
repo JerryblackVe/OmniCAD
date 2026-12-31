@@ -59,10 +59,10 @@ def panel(ventana, monkeypatch):
     ventana.prefs["asistente/permisos"] = "una_vez"
     ventana.mostrar_asistente(True)
     p = ventana.asistente
-    p.actualizar_cabecera()
-    p.nuevo_chat()
     p.guion = []
     p.crear_proveedor = lambda cfg: ProveedorFalso(p.guion)
+    p.actualizar_cabecera()
+    p.nuevo_chat()
     yield p
     p.cancelar()
     esperar(p)
@@ -429,7 +429,7 @@ def test_preferencias_asistente_estado_de_clave_y_probar_conexion(ventana, monke
     combo.setCurrentIndex(combo.findData("openrouter"))
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     dlg._estado_clave()
-    assert "Falta la variable de entorno OPENROUTER_API_KEY" in dlg.estado_clave.text()
+    assert "Falta la clave" in dlg.estado_clave.text() and "OPENROUTER_API_KEY" in dlg.estado_clave.text()
     dlg.probar_conexion()                                      # sin clave: falla en el acto, sin red
     assert dlg.resultado_conexion.text().startswith("✗") and "OPENROUTER_API_KEY" in dlg.resultado_conexion.text()
     dlg.crear_proveedor = lambda cfg: ProveedorFalso([Respuesta(texto="OK")])
@@ -1066,7 +1066,7 @@ def test_sin_la_casilla_no_hay_lineas_y_los_puntos_laten_mientras_corre(panel, v
     assert not b.isVisible() and not b.reloj.isActive()      # terminó: se detiene
     assert lineas_herramienta(panel) == [] and len(ventana.doc.operaciones) == 1
     assert panel.tarjeta is None and panel.b_deshacer is not None   # «nunca»: sin tarjeta, con «Deshacer este pedido»
-    assert "Último pedido" in panel.pie.text()
+    assert panel.pie.text() == "" and not panel.pie.isVisibleTo(panel)   # sin tokens, sin línea (P-679)
     ventana.prefs["asistente/ver_herramientas"] = True       # encendida, vuelven las líneas
     panel.nuevo_chat()
     lento = _pedido_lento(panel, ventana)

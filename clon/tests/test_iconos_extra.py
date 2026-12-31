@@ -47,7 +47,8 @@ SECCIONES = {
               "convertir_malla", "borrar_rellenar", "alinear_malla", "exportar_malla", "seccion_malla", "invertir_normal_malla"],
     "ESPACIOS / VARIOS": ["dibujo", "render", "animacion", "configuracion_tabla", "parametros_exportar",
                           "parametros_importar", "parametro_usuario", "estrella", "estrella_vacia", "mas", "copiar",
-                          "papelera", "info", "secuencias", "plugins", "macro_grabar", "asistente", "clip", "reportar_problema", "mas_opciones"],
+                          "papelera", "info", "secuencias", "plugins", "macro_grabar", "asistente", "clip", "chat_nuevo", "chat_historial", "pegar_costado", "soltar_ventana",
+                          "reportar_problema", "mas_opciones"],
     "BOCETO / PROYECTAR": ["proyectar_superficie", "curva_interseccion"],
     "PASOS SIN COMANDO": ["grafo", "insertar_diseno", "importar_iges", "borrar_caras", "calibracion_holguras"],
 }

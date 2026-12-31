@@ -645,6 +645,9 @@ class AgenteLocal:
             proceso.wait()
             escritor.join(5)
             lector.join(5)
+            for tubo, libre in ((proceso.stdout, True), (proceso.stderr, not lector.is_alive())):
+                if libre and hasattr(tubo, "close"):
+                    tubo.close()
         if self.documento is not None:
             apagar_servidor()      # tiene el documento en memoria: no sirve para el pedido siguiente
         # un pedido que terminó solo no se deshace aunque el último paso haya pasado el tope

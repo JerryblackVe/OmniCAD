@@ -102,6 +102,22 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #panel_datos QListWidget::item:selected { background: #173c34; border-color: #10b981; }
 #panel_datos #miniatura { background: #303740; }
 
+#barra_asistente { background: #171b21; border-bottom: 1px solid #353e48; }
+#barra_asistente QToolButton { padding: 3px 6px; }
+#cuerpo_asistente { background: #222830; border: 1px solid #353e48; }
+#cuerpo_asistente QScrollArea, #cuerpo_asistente QScrollArea > QWidget > QWidget { background: transparent; }
+#ia_asistente { border-bottom: 1px solid #353e48; padding-bottom: 6px; }
+#cuerpo_asistente QComboBox { border: 1px solid #353e48; border-radius: 8px; background: #303740; padding: 3px 8px; }
+#campo_asistente, #campo_clave { border: 1px solid #353e48; border-radius: 8px; background: #303740; }
+#campo_asistente:focus, #campo_clave:focus { border-color: #10b981; }
+#chip_asistente { border-radius: 8px; padding: 3px 10px; }
+#chip_asistente:checked { background: #173c34; border-color: #10b981; }
+#mensaje_ia { background: #303740; border: 1px solid #2a323d; border-radius: 10px; padding: 7px 9px; margin-right: 24px; }
+#mensaje_usuario { background: #173c34; border-radius: 10px; padding: 7px 9px; margin-left: 48px; }
+#sugerencia_asistente { border-radius: 8px; }
+#tarjeta_ia { background: #222830; border: 1px solid #353e48; border-radius: 10px; }
+#fila_ia { border-top: 1px solid #2a323d; padding-top: 4px; }
+
 #navegador { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
 #cabecera_navegador { background: #171b21; border: 0; border-bottom: 1px solid #353e48;
                      border-top-left-radius: 12px; border-top-right-radius: 12px; }
