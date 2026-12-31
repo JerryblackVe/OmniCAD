@@ -592,6 +592,9 @@ def avisar_componentes_vacios(estado, ctx, componentes):
                       "sus uniones ya no mueven ni sujetan nada. Borralo o pasale otro cuerpo.")
 
 
+CORTE_SIN_MATERIAL = "El corte no quitó material: revisá hacia qué lado va."
+
+
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
     ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca; P-257: con base, sin los que solo se apoyan). `apoyos`: función que da
@@ -722,7 +725,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                 ctx.aviso(f"{principal.nombre}: {texto}")
         return [principal.id]
 
-    afectados, quito = [], False
+    afectados, quito, avisado = [], False, False
     for c in objetivos:
         if not lista and not _toca(c, herramienta):
             continue
@@ -732,6 +735,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         # cambió, la herramienta tocaba
         if lista and operacion == "cortar" and _mismo_volumen(c.forma, nueva) and not geo.se_tocan(c.forma, herramienta):
             ctx.aviso(f"La herramienta no toca a {c.nombre}: no le cortó nada.")
+            avisado = True
         for texto in avisos:
             ctx.aviso(f"{c.nombre}: {texto}")
         if operacion == "cortar" and not quito:     # B-2472; tolerancia fina: un agujerito en una placa grande sí corta
@@ -747,8 +751,8 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             afectados += poner_resultado(estado, ctx, op_id, c, nueva)
     if not afectados:
         ctx.aviso("La herramienta no toca ningún cuerpo: no cambió nada.")
-    elif operacion == "cortar" and not quito and not lista:      # con `lista`, cada cuerpo ya avisa lo suyo
-        ctx.aviso("El corte no quitó material: revisá hacia qué lado va.")
+    elif operacion == "cortar" and not (quito or avisado) and CORTE_SIN_MATERIAL not in ctx.avisos:
+        ctx.aviso(CORTE_SIN_MATERIAL)       # la herramienta solo apoyaba en la cara (B-2472)
     return afectados
 
 

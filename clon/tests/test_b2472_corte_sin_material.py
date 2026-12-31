@@ -42,3 +42,10 @@ def test_un_corte_minimo_no_avisa():
     """Un agujero mucho menor que la tolerancia vieja (1e-6 del cuerpo) sigue contando como corte."""
     _volumen, avisos = _taladro(None, distance=0.0001)
     assert not any(AVISO in a for a in avisos), avisos
+
+
+def test_con_objetivo_elegido_tambien_avisa():
+    """Con «Objetos para cortar», la herramienta apoyada en la cara toca el cuerpo: tampoco quedaba aviso."""
+    volumen, avisos = _taladro(False, target="Cuerpo1")
+    assert volumen == pytest.approx(40 * 30 * 20)
+    assert any(AVISO in a for a in avisos), avisos
