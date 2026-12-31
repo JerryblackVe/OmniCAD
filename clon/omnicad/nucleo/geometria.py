@@ -2531,6 +2531,21 @@ def medida_lenta(forma):
     return False
 
 
+def misma_pieza(a, b):
+    """¿`a` y `b` son la misma pieza? Para avisar si lo recalculado no es lo guardado (B-2470): caras, vértices y área.
+    shortcut: el área es la de OpenCascade sin partir (`volumen` sobre los 328 cuerpos del Brazo tardaba 28 s; esto, 2 s);
+    no ve un cambio que conserve las tres cosas."""
+    def huella(forma):
+        p = GProp_GProps()
+        BRepGProp.SurfaceProperties_s(forma, p)
+        puntos = sorted(tuple(round(x, 6) for x in BRep_Tool.Pnt_s(TopoDS.Vertex(v)).Coord())
+                        for v in _explorar(forma, TopAbs_VERTEX))
+        return len(caras(forma)), puntos, p.Mass()
+
+    (na, va, sa), (nb, vb, sb) = huella(a), huella(b)
+    return na == nb and va == vb and abs(sa - sb) <= 1e-6 * max(1.0, abs(sb))
+
+
 def volumen(forma):
     return _propiedades(forma, BRepGProp.VolumeProperties_s)
 

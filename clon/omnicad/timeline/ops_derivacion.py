@@ -28,6 +28,7 @@ def _abrir_origen(ruta):
     _ORIGENES_EN_CURSO.add(ruta)
     try:
         otro = proyecto.abrir(ruta)
+        otro.actualizar_calculo()      # B-2470: lo derivado se copia a otro diseño: nunca geometría de otra versión
         errores = [r.mensaje for r in otro.resultados[:otro.marcador] if r.estado == "error"]
         if errores:
             raise ErrorOperacion(f"Errores en origen «{ruta}»: {errores[0]}")

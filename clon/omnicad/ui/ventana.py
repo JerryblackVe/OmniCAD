@@ -1728,6 +1728,8 @@ class VentanaPrincipal(QMainWindow):
     def _mostrar_documento(self, doc, pestana=None):
         """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
         self.visor.guardadas = {}                        # VEL-22: las del documento anterior no se arrastran
+        if self.area.toast.accion:      # B-2470: «Calcular todo» era del documento anterior
+            self.area.toast.hide()
         if self.doc is not None and self._actualizar in self.doc._oyentes:
             self.doc.desuscribir(self._actualizar)       # queda abierto en su pestaña: sus cambios no repintan este
         if self.dlg_parametros is not None:
@@ -1977,6 +1979,11 @@ class VentanaPrincipal(QMainWindow):
 
     def _actualizar(self):
         self._t_basura.start()
+        if getattr(self.doc, "_aviso_version", False) and self.doc.calculado_con is None:      # B-2470: ya se rehízo
+            self.doc._aviso_version = False
+            if self.area.toast.accion:
+                self.area.toast.hide()
+            self.mensaje("Se calculó todo el diseño con esta versión.", 8000)
         self._actualizar_unidades()
         if self.panel is not None and not self.modo_boceto.activo and self.panel.al_cambiar_documento():
             self._estado_previa = self.panel.ctx.estado        # la previa vieja no tapa el modelo nuevo
@@ -3850,6 +3857,8 @@ class VentanaPrincipal(QMainWindow):
         `al_fallar`: se llama si el cálculo aparte se cancela o falla (el documento quedó como estaba).
         `al_rechazar`: ver `_intentar`."""
         doc = self.doc
+        if doc.calculado_con:      # B-2470: se va a rehacer todo: la malla de una previa sobre lo viejo no vale
+            mallas_previa = None
         # B-897: lo ya calculado aparte en esta acción; al repetir, el cambio siguiente también se difiere (dentro de una
         # transacción: `_solicitar_calculo`), con un tope por si lo calculado no coincide nunca
         previos, mallas_previas = list(doc._precalculo or ()), self._mallas_aparte or {}
@@ -4154,9 +4163,14 @@ class VentanaPrincipal(QMainWindow):
 
     def calcular_todo(self):
         inicio = time.perf_counter()
-        self.doc.olvidar_memoria()            # «Calcular todo» ejecuta de verdad cada paso
-        self.doc.recalcular(0)
-        self.mensaje(f"Calculado todo: {len(self.doc.operaciones)} paso(s) en {time.perf_counter() - inicio:.2f} s")
+
+        def calcular():
+            self.doc.olvidar_memoria()            # «Calcular todo» ejecuta de verdad cada paso
+            self.doc.recalcular(0)
+            self.mensaje(f"Calculado todo: {len(self.doc.operaciones)} paso(s) en {time.perf_counter() - inicio:.2f} s")
+            return True
+
+        self._cambio_aparte(calcular)      # B-2470: uno grande, en otro hilo, con barra y Esc
 
     # ------------------------------------------------------------ crear / editar operaciones
     def _elegir_plano(self, proposito, aviso):
@@ -4518,6 +4532,10 @@ class VentanaPrincipal(QMainWindow):
         avisos = [*(getattr(doc, "avisos_apertura", None) or []), *(getattr(doc, "avisos_plugins", None) or [])]
         if aviso := (avisos or [sin_leer or doc.aviso_congelados() or doc.aviso_quitados()])[0]:
             self.mensaje(aviso, 15000)
+        if aviso := doc.aviso_otra_version():      # B-2470: queda hasta cerrarlo o calcular
+            doc._aviso_version = True
+            self.area.toast.mostrar(aviso, "advertencia" if doc.piezas_distintas else "info", fijo=True,
+                                    accion=("Calcular todo (Ctrl+B)", self.calcular_todo))
         if doc.plugins_faltantes():
             QTimer.singleShot(0, lambda: self.ofrecer_plugins(doc))      # P-450: con la pestaña ya a la vista
         ruta_mallas = vars(doc).pop("_mallas_por_guardar", None)

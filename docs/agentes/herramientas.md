@@ -165,7 +165,7 @@ Elige las unidades con que la app MUESTRA las medidas del documento (el menú «
 
 ### `recompute_all`
 
-Calcular todo (Ctrl+B; Compute All de Fusion): vuelve a ejecutar TODOS los pasos del timeline, sin reusar los resultados guardados de los pasos que no cambiaron. Sirve si algo se ve mal o para medir cuánto tarda el modelo entero. No cambia la receta.
+Calcular todo (Ctrl+B; Compute All de Fusion): vuelve a ejecutar TODOS los pasos del timeline, sin reusar los resultados guardados de los pasos que no cambiaron. Sirve si algo se ve mal o para medir cuánto tarda el modelo entero. También actualiza un diseño abierto de otra versión (computed_with). No cambia la receta.
 
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros: ninguno.
@@ -202,7 +202,7 @@ Abre una pieza de ejemplo (list_examples) como documento nuevo en lugar del actu
 
 ### `open_document`
 
-Abre un archivo y lo deja como documento activo: proyecto .omnicad (o .fclone), o como documento nuevo con un paso de importación STEP (.step/.stp, con nombres, colores y componentes), IGES (.iges/.igs), malla (.stl, .obj, .3mf, .ply), DXF (boceto en XY), BREP (.brep/.brp, como operación base) o Fusion 360 (.f3d, .f3z: se leen sus cuerpos SIN Fusion, como operación base, cada componente en su lugar del ensamblaje y con una copia ligera por cada repetición; el historial, los parámetros y los nombres de los cuerpos no se leen; inspect_f3d cuenta qué trae). Si el actual tiene cambios sin guardar falla con UNSAVED_CHANGES, salvo discard=true (los descarta). Para meter el archivo en el documento actual: insert_file. Los formatos que agregan los plugins (list_plugins › formats) también se abren.
+Abre un archivo y lo deja como documento activo: proyecto .omnicad (o .fclone), o como documento nuevo con un paso de importación STEP (.step/.stp, con nombres, colores y componentes), IGES (.iges/.igs), malla (.stl, .obj, .3mf, .ply), DXF (boceto en XY), BREP (.brep/.brp, como operación base) o Fusion 360 (.f3d, .f3z: se leen sus cuerpos SIN Fusion, como operación base, cada componente en su lugar del ensamblaje y con una copia ligera por cada repetición; el historial, los parámetros y los nombres de los cuerpos no se leen; inspect_f3d cuenta qué trae). Si el actual tiene cambios sin guardar falla con UNSAVED_CHANGES, salvo discard=true (los descarta). Para meter el archivo en el documento actual: insert_file. Los formatos que agregan los plugins (list_plugins › formats) también se abren. Un proyecto guardado por otra versión se abre con lo guardado: el resultado trae computed_with (la versión) y changed_bodies; recompute_all o el primer cambio lo recalculan entero.
 
 - Modifica el documento: sí, pero no entra en deshacer.
 - Parámetros:

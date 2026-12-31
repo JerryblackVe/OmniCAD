@@ -132,6 +132,13 @@ def _info_construccion(estado, nombres):
                        for i, p in estado.puntos.items()]}
 
 
+def _otra_version(doc):
+    """B-2470: {"computed_with": versión, "changed_bodies": n} si lo que se ve lo calculó otra versión; si no, {}."""
+    if doc.calculado_con is None:
+        return {}
+    return {"computed_with": doc.calculado_con[0], "changed_bodies": doc.piezas_distintas}
+
+
 def _resumen(sesion, resumido=False):
     from .herramientas_calcomania import info_calcomanias
     from .herramientas_parametros import info_parametros   # import diferido: "documento" se registra primero
@@ -140,7 +147,7 @@ def _resumen(sesion, resumido=False):
     nombres = {o.id: o.nombre for o in doc.operaciones}     # B-273: renombrar no recalcula el estado
     if resumido:         # solo nombres y cantidades: con decenas de cuerpos el resumen entero pasa de los 100 KB (T-18)
         tipos = {"solido": "solid", "superficie": "surface", "malla": "mesh"}
-        return {"name": doc.nombre, "path": doc.ruta, "modified": doc.modificado,
+        return {"name": doc.nombre, "path": doc.ruta, "modified": doc.modificado, **_otra_version(doc),
                 "units": {"length": "mm", "angle": "deg"},
                 "display_units": {"length": doc.unidades["longitud"], "mass": doc.unidades["masa"]},
                 "bodies": [{"id": c.id, "name": sesion.nombre_cuerpo(c), "type": tipos.get(getattr(c, "tipo", "solido"))}
@@ -152,7 +159,7 @@ def _resumen(sesion, resumido=False):
                            "components": len(estado.componentes), "joints": len(estado.uniones),
                            "parameters": sum(p.op is None for p in doc.parametros)},
                 "timeline_steps": len(doc.operaciones), "marker": doc.marcador}
-    return {"name": doc.nombre, "path": doc.ruta, "modified": doc.modificado,
+    return {"name": doc.nombre, "path": doc.ruta, "modified": doc.modificado, **_otra_version(doc),
             "units": {"length": "mm", "angle": "deg"},          # en lo que vienen TODOS los números de la API
             "display_units": {"length": doc.unidades["longitud"], "mass": doc.unidades["masa"]},   # lo que muestra la app
             "bodies": [_info_cuerpo(sesion, c) for c in estado.cuerpos.values()],
@@ -291,7 +298,8 @@ def set_document_units(sesion, length: Literal["mm", "cm", "m", "in", "ft"] | No
 
 @herramienta("recompute_all", "documento", "Calcular todo (Ctrl+B; Compute All de Fusion): vuelve a ejecutar TODOS "
              "los pasos del timeline, sin reusar los resultados guardados de los pasos que no cambiaron. Sirve si algo "
-             "se ve mal o para medir cuánto tarda el modelo entero. No cambia la receta.", modifica=True,
+             "se ve mal o para medir cuánto tarda el modelo entero. También actualiza un diseño abierto de otra versión "
+             "(computed_with). No cambia la receta.", modifica=True,
              transaccion=False)
 def recompute_all(sesion):
     inicio = time.perf_counter()
@@ -366,7 +374,8 @@ _UNIDADES_MALLA = {"mm": "mm", "cm": "cm", "m": "m", "in": "pulgadas", "ft": "pi
              "parámetros y los nombres de los cuerpos no se leen; inspect_f3d cuenta qué trae). Si el actual tiene cambios "
              "sin guardar falla con UNSAVED_CHANGES, salvo discard=true (los descarta). Para meter el archivo en el "
              "documento actual: insert_file. Los formatos que agregan los plugins (list_plugins › formats) también se "
-             "abren.", modifica=True,
+             "abren. Un proyecto guardado por otra versión se abre con lo guardado: el resultado trae computed_with (la "
+             "versión) y changed_bodies; recompute_all o el primer cambio lo recalculan entero.", modifica=True,
              transaccion=False)
 def open_document(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", "ft"] = "mm", discard: bool = False,
                   summary: bool = False):
@@ -386,6 +395,8 @@ def open_document(sesion, path: str, mesh_units: Literal["mm", "cm", "m", "in", 
     for op, r in zip(sesion.doc.operaciones, sesion.doc.resultados, strict=False):
         if r.estado in ("error", "aviso"):
             sesion.avisar(f"{op.nombre} ({op.id}) [{ESTADOS[r.estado]}]: {r.mensaje}")
+    if aviso := sesion.doc.aviso_otra_version():
+        sesion.avisar(f"{aviso} recompute_all lo rehace con esta versión; cualquier cambio también.")
     for aviso in [*getattr(sesion.doc, "avisos_apertura", []), *getattr(sesion.doc, "avisos_plugins", [])]:
         sesion.avisar(aviso)       # P-535: lo que se pasó o quedó sin pasar en los datos de un plugin (y un paso repetido quitado)
     return _resumen(sesion, summary)

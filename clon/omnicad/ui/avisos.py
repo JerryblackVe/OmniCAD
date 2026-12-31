@@ -67,12 +67,13 @@ class AvisoFlotante(QFrame):
         fila.addWidget(cerrar, 0, Qt.AlignTop)
         self._detalle = ""
         self._nivel = "advertencia"
+        self.accion = None
         self._cuenta = 0
         self._t = QTimer(self, singleShot=True, interval=8000)
         self._t.timeout.connect(self.hide)
         self.hide()
 
-    def mostrar(self, texto, nivel="advertencia", detalle=None, fijo=False):
+    def mostrar(self, texto, nivel="advertencia", detalle=None, fijo=False, accion=None):
         """Muestra (o suma a) el aviso. Varios avisos seguidos del mismo nivel se cuentan: "2 advertencia(s)". `fijo`: no se apaga solo."""
         self._cuenta = self._cuenta + 1 if self.isVisible() and nivel == self._nivel else 1
         self._nivel = nivel
@@ -80,6 +81,8 @@ class AvisoFlotante(QFrame):
         self.titulo.setText(f"{self._cuenta} {nombre}")
         self.texto.setText(texto)
         self._detalle = detalle or texto
+        self.accion = accion      # (rótulo, función): el enlace hace eso en vez de abrir «Más información»
+        self.enlace.setText(f"<a href='#' style='text-decoration:none'>{accion[0] if accion else 'Más información'}</a>")
         self.icono.setPixmap(_icono_aviso(nivel))
         self.show()
         # con la letra grande `adjustSize` no contaba los renglones del ajuste de línea y el texto salía cortado
@@ -96,6 +99,10 @@ class AvisoFlotante(QFrame):
             self._t.start()
 
     def _mas_informacion(self, _href=""):
+        if self.accion:
+            self.hide()
+            self.accion[1]()
+            return
         caja = QMessageBox(QMessageBox.Warning if self._nivel != "info" else QMessageBox.Information,
                            self.titulo.text(), self._detalle, QMessageBox.Ok, self.window())
         caja.exec()

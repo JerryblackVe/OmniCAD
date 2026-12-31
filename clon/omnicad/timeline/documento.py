@@ -29,7 +29,7 @@ import time
 import traceback
 import uuid
 from collections import Counter
-from .. import registro_uso, sdk
+from .. import VERSION, registro_uso, sdk
 from ..registro_uso.ganchos import calculo as registrar_calculo
 
 from ..nucleo import consultas, intercambio
@@ -364,6 +364,10 @@ class Documento:
     def __init__(self):
         self.nombre = "Sin título"
         self.ruta = None
+        # B-2470: (versión, huella del código) que calculó lo que se ve, si se abrió de la caché de otra; None: lo de ahora.
+        # `piezas_distintas`: cuántos cuerpos no salieron iguales a los guardados (pasos rápidos, que se calculan al abrir).
+        self.calculado_con = None
+        self.piezas_distintas = 0
         self.plugins_guardados = {}   # P-450: {id: {"version"}} de los plugins con que se guardó (ver `anotar_congelados`)
         self._fotos_abiertas = {}     # B-1110: {id de paso de plugin: (receta, foto)} tal como trajo el archivo al abrirlo
         self.token = uuid.uuid4().hex[:8]   # autoguardado de los «Sin título»: un archivo por documento (B-22)
@@ -842,9 +846,17 @@ class Documento:
                 faltan += pasos[k].dependencias()
         op.pose_activo = pose
 
+    def actualizar_calculo(self):
+        """B-2470: antes de un cambio, si lo que se ve lo calculó otra versión, se rehace todo con la de ahora: nunca se
+        mezclan pasos viejos y nuevos. Va antes de tocar nada (la ventana puede diferirlo al proceso aparte)."""
+        if self.calculado_con is not None:
+            self.olvidar_memoria()
+            self.recalcular(0)
+
     def agregar(self, op, revisar_autointersecciones=True, aparte=False):
         """Inserta la operación en la posición del marcador (como Fusion) y la ejecuta. `aparte`: la calcula en un proceso
         aparte aunque el documento sea chico (un paso pesado aceptado desde la ventana, B-306)."""
+        self.actualizar_calculo()
         exigir_nombre(op.nombre)                       # P-93: el `name` de las herramientas de creación también
         if any(o is op for o in self.operaciones):     # B-592: un paso nunca queda dos veces
             raise ErrorDocumento(f"«{op.nombre}» ya está en el timeline.")
@@ -925,6 +937,16 @@ class Documento:
         return (f"⚠ Falta el plugin {', '.join(faltan)}: pasos congelados (Archivo › Administrar plugins…)"
                 if faltan else "")
 
+    def aviso_otra_version(self):
+        """B-2470: el aviso (un renglón) de un diseño que se ve como lo calculó otra versión, o ""."""
+        if self.calculado_con is None:
+            return ""
+        version = self.calculado_con[0]
+        con = version if version != VERSION else "otra copia"
+        if n := self.piezas_distintas:
+            return f"⚠ {n} {'pieza cambió' if n == 1 else 'piezas cambiaron'} desde {con}."
+        return f"Se ve como se guardó ({con})."
+
     def aviso_quitados(self):
         """B-1740: el aviso de apertura si hay pasos de un tipo que ya no existe (chapa metálica), o ""."""
         pasos = [o for o in self.operaciones if isinstance(o, OpQuitada)]
@@ -937,6 +959,8 @@ class Documento:
         """Edita un paso: la nueva versión conserva el id (las referencias siguen valiendo). `aparte`: como en `agregar`.
         `confirmar`: la persona vio lo elegido y lo acepta (Aceptar en la ventana; por la API no se confirma)."""
         self.exigir_editable(op_id)
+        if revisar_autointersecciones:      # una vista previa (False) se arma sobre lo que se ve
+            self.actualizar_calculo()
         i = self.indice(op_id)
         nueva.id = op_id
         self._fijar_ocultos(nueva)
@@ -1234,6 +1258,7 @@ class Documento:
         self._notificar()
 
     def suprimir(self, op_id, suprimida=True):
+        self.actualizar_calculo()
         i = self.indice(op_id)
         self.completar_referencias(i)
         calculo = self._prevuelo_cambio({"tipo": "suprimir", "indice": i, "suprimida": suprimida})
@@ -1261,6 +1286,7 @@ class Documento:
         ids = list(dict.fromkeys(ids))
         if not ids:
             raise ErrorDocumento("Indicá al menos un paso para eliminar.")
+        self.actualizar_calculo()
         idx = sorted(self.indice(x) for x in ids)
         elegidos = set(ids)
         deps = [d for x in ids for d in self.dependientes(x) if d.id not in elegidos]
@@ -1369,6 +1395,7 @@ class Documento:
         ok, motivo = self.puede_mover(op_id, nuevo_indice)
         if not ok:
             raise ErrorDocumento(motivo)
+        self.actualizar_calculo()
         i = self.indice(op_id)
         nuevo_indice = max(0, min(nuevo_indice, len(self.operaciones) - 1))
         self.completar_referencias(min(i, nuevo_indice))
@@ -1389,6 +1416,8 @@ class Documento:
         posicion = max(0, min(posicion, len(self.operaciones)))
         if posicion == self.marcador:
             return
+        if posicion > self.marcador:        # retroceder no calcula nada: no hace falta rehacer lo de otra versión
+            self.actualizar_calculo()
         self.completar_referencias(min(self.marcador, posicion))
         receta = dict(self.a_dict(), marcador=posicion)
         calculo = self._prevuelo_receta(receta)
@@ -1625,6 +1654,7 @@ class Documento:
         y recibe su resultado completo: una caída nativa allí no cierra la aplicación ni se repite en el padre.
         """
         tabla.valores()  # valida antes de tocar el documento
+        self.actualizar_calculo()
         perdido = next((p for p in self.parametros if p.op is not None and p.nombre not in tabla), None)
         operaciones = self._cotas_desde_parametros(tabla)
         tabla, _ = self._tabla_cotas(operaciones, parametros=tabla)
@@ -1818,6 +1848,7 @@ class Documento:
                 op.rehechas, op.perdidas, op._textos_parametricos = efectos
         self._memo.clear()
         self._previa = self._ultimo_prevuelo = None
+        self.calculado_con, self.piezas_distintas = None, 0      # B-2470: lo calculó el hijo, con este código
         self._notificar()
         self._avisar_recalculo()
 
@@ -1986,6 +2017,13 @@ class Documento:
 
     @registrar_calculo
     def recalcular(self, desde=0):
+        # B-2470: recalcular una parte de lo que calculó otra versión mezclaría las dos: se rehace entero
+        entero = (self.calculado_con is not None and desde < self.marcador      # retroceder el marcador no calcula nada
+                  and not getattr(self, "_sin_revisar", False))
+        if entero:
+            desde = 0
+            self.olvidar_memoria()
+            self._previa = self._ultimo_prevuelo = None
         self.completar_referencias(desde)
         if not self._solo_primitivas(desde) and self._prevuelo_corresponde(desde=desde):
             self._aplicar_calculo(self._solicitar_calculo("recalcular_documento", {
@@ -2096,6 +2134,8 @@ class Documento:
         vigentes = {id(op) for op in self.operaciones}
         self._memo = {k: m for k, m in self._memo.items() if id(m["op"]) in vigentes}
         self._previa = None
+        if entero:
+            self.calculado_con, self.piezas_distintas = None, 0
         self._notificar()
         self._avisar_recalculo()
 
