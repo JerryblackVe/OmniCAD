@@ -21,7 +21,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 
 | Sesión | Ítems |
 |---|---|
-| 0.5.6, en este orden | P-731 (falta Windows); **Nivel 1 y 2** que salgan de la auditoría de Modificar; B-2469, B-2483, B-2480; B-2569, B-2578 (Organizador 3D); B-2557, B-2558, B-2561 (Cortar y unir); B-2564 (Trazador); P-658 (espera el OK) |
+| 0.5.6, en este orden | **B-2497 (nivel 1)**; P-731 (falta Windows); **Nivel 1 y 2** que salgan de la auditoría de Modificar; B-2469, B-2483, B-2480; B-2569, B-2578 (Organizador 3D); B-2557, B-2558, B-2561 (Cortar y unir); B-2564 (Trazador); B-2498 a B-2500; P-658 (espera el OK) |
 | 0.5.7 | **Nivel 3** de las auditorías del 31/12: B-2493 a B-2495, B-2551 a B-2581 (plugins), B-2522 a B-2530 (Render), B-2466, B-2467, B-2488, B-2489 |
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
 | Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |

@@ -15,7 +15,7 @@ control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de 
      "vista_referencia": "referencia",           vista guardada en el documento con el ángulo de la foto
      "rasgos": [{"cuerpo": "Base*", "rasgo": "4 agujeros en las aletas", "visto": true}],   obligatorio, C12
      "proporciones": [{"a": ["Base", "y"], "b": ["*", "z"], "esperado": 0.8, "tol": 0.15}]} C11: lado a / lado b, "*" = todo
-     "movimientos": [{"union": "Giro", "rotation": -24, "cuerpo": "Punzon", "eje": "z", "recorrido": -20, "tol": 1}]
+     "movimientos": [{"union": "Giro", "rotation": 30, "cuerpo": "Piston", "eje": "z", "recorrido": 10, "tol": 1}]
                                                  C13, obligatorio si hay uniones: mueve la unión ("rotation" o "slide"),
                                                  mide cuánto se corre el centro del cuerpo y busca choques en esa posición
 
