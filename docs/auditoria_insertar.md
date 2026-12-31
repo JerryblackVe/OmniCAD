@@ -70,7 +70,7 @@ El resultado esperado es un sistema INSERTAR robusto, preciso, profesional y com
 Antes de modificar código:
 
 1. Leer `AGENTS.md`, `CLAUDE.md`, `CLAUDE.local.md` y `PROJECT_CONTEXT.md`.
-2. Invocar mediante la herramienta Skill `fable-method` y `ponytail`.
+2. Invocar mediante la herramienta Skill `ponytail`.
 3. Utilizar `plan-then-do`, `tool-calling-guard` y `verify-before-commit`.
 4. Utilizar `ponytail-audit` cuando corresponda.
 5. Invocar `omnicad-test` para pruebas reales de interfaz.

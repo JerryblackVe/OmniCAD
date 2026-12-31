@@ -13,7 +13,7 @@ Guardado el 2026-11-10. Modelo sugerido: Claude Sonnet 5 con esfuerzo bajo, u Op
 ```text
 Sos un agente de código en OmniCAD (D:\PROGRAMA, CAD 3D en Python con PySide6). Tarea: arreglar el bug B-271.
 
-ANTES DE EMPEZAR, invocá con la herramienta Skill (si tu entorno las tiene): `fable-method` y `ponytail`.
+ANTES DE EMPEZAR, invocá con la herramienta Skill (si tu entorno las tiene): `ponytail`.
 Aplicá `plan-then-do` (leé el archivo real antes de editar), `tool-calling-guard` y `verify-before-commit`.
 Antes de terminar, invocá `ponytail-review` y pegá su salida real en el reporte.
 Si tu entorno no tiene skills: hacé el cambio más chico que resuelva el bug, leé antes de editar y no digas

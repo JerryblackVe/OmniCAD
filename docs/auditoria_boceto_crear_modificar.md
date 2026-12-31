@@ -29,7 +29,7 @@ preciso y profesional. No entregues únicamente diagnósticos: ejecutá las corr
 
 2. INSTRUCCIONES DEL PROYECTO
 1. Leer AGENTS.md, CLAUDE.md, CLAUDE.local.md y PROJECT_CONTEXT.md.
-2. Invocar las skills fable-method y ponytail mediante la herramienta Skill.
+2. Invocar las skills ponytail mediante la herramienta Skill.
 3. Utilizar plan-then-do, tool-calling-guard y verify-before-commit.
 4. Utilizar ponytail-audit para el análisis técnico cuando corresponda.
 5. Invocar omnicad-test para las pruebas de interacción real.

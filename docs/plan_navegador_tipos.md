@@ -6,7 +6,7 @@ sólido y cuál superficie. Fusion sí los distingue. Para OpenCode. Este archiv
 ## 0. Antes de empezar (obligatorio)
 
 1. Invocá con la herramienta Skill las skills de [docs/brief.md](brief.md), punto 1: al empezar `plan-then-do`,
-   `tool-calling-guard`, `fable-method` y `ponytail`; antes de cerrar, `ponytail-review`.
+   `tool-calling-guard`, `ponytail`; antes de cerrar, `ponytail-review`.
 2. Leé `AGENTS.md` (receta C) y [docs/protocolo_ux.md](protocolo_ux.md).
 3. **Copiá Fusion (regla 6):** buscá en su ayuda cómo muestra cada tipo de cuerpo en el Navegador.
    - Buscá con `scripts/fusion_docs.py`: `"Bodies folder"`, `"surface body"`, `"mesh body"`, `"browser icon"` y

@@ -6,7 +6,7 @@ Pedido de Gerardo (5/12): el Asistente IA sin nada en Parcial. Para OpenCode, co
 ## 0. Antes de empezar (obligatorio)
 
 1. Invocá con la herramienta Skill las skills de [docs/brief.md](brief.md), punto 1: al empezar `plan-then-do`,
-   `tool-calling-guard`, `fable-method` y `ponytail`; antes de cerrar, `ponytail-review`.
+   `tool-calling-guard`, `ponytail`; antes de cerrar, `ponytail-review`.
 2. Leé `AGENTS.md` y estos archivos enteros (son cortos): `clon/omnicad/asistente/proveedores/base.py`,
    `anthropic.py`, `openai_compat.py` y `clon/omnicad/asistente/bucle.py`. En `clon/omnicad/ui/asistente.py` leé
    solo `_al_evento` (busca `elif tipo == "texto"`) y `_agregar_texto`.

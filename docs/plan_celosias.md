@@ -6,7 +6,7 @@ Fila en `docs/seguimiento/faltantes.md` (P-263). Este archivo es la especificaci
 ## 0. Antes de empezar (obligatorio)
 
 1. Invocá estas skills con la herramienta Skill, no alcanza con nombrarlas:
-   - al empezar: `plan-then-do`, `tool-calling-guard`, `fable-method` y `ponytail`;
+   - al empezar: `plan-then-do`, `tool-calling-guard`, `ponytail`;
    - antes de cerrar: `ponytail-review`.
    La lista vive en [docs/brief.md](brief.md), punto 1.
 2. Leé `AGENTS.md`, sobre todo las recetas A, B y C, y [docs/protocolo_ux.md](protocolo_ux.md).

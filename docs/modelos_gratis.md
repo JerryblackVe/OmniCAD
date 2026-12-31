@@ -76,6 +76,6 @@ Listas de modelos: `opencode models`, `kilo models`, `qodercli --list-models`, `
 ## Reglas para darle trabajo a un gratis
 
 - Tandas de **un ítem**, con informe al cerrar cada uno (los cortes por tiempo no dejan informe).
-- El prompt lleva `/fable-method`, `/ponytail` y `/ponytail-review`. El coordinador comprueba que pegó la salida real.
+- El prompt lleva `/ponytail` y `/ponytail-review`. El coordinador comprueba que pegó la salida real.
 - Nada confidencial: el uso gratis de Cline (y de varias promos) puede usarse para entrenar.
 - Revisión obligatoria del coordinador antes del commit: ninguno de estos commitea.

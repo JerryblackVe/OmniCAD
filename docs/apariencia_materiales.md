@@ -45,7 +45,7 @@ Guardado el 2026-11-09. Modelo sugerido: Claude Opus 5 con esfuerzo alto para la
 partes mecánicas (formatos de importación, tests de persistencia) se pueden repartir con GPT-6.1 Sol en OpenCode.
 
 ```text
-ARRIBA DE TODO, invocá con la herramienta Skill: `fable-method` y `ponytail` al empezar; seguí `plan-then-do`,
+ARRIBA DE TODO, invocá con la herramienta Skill: `ponytail` al empezar; seguí `plan-then-do`,
 `tool-calling-guard`, `verify-before-commit` y `omnicad-test`; e invocá `ponytail-review` antes de cerrar cada fase,
 pegando su salida REAL en el informe. Para la maqueta usá también `impeccable`.
 

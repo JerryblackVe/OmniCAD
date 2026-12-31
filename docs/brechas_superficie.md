@@ -97,7 +97,7 @@ Modelo sugerido el 2026-11-01: Opus 5, esfuerzo alto. Antes de usarlo, revisar q
 
 ```text
 ARRIBA DE TODO, ANTES DE TOCAR NADA
-Invocá con la herramienta Skill: fable-method, ponytail, plan-then-do, tool-calling-guard, verify-before-commit y omnicad-test.
+Invocá con la herramienta Skill: ponytail, plan-then-do, tool-calling-guard, verify-before-commit y omnicad-test.
 Antes de cerrar, invocá ponytail-review con la herramienta Skill y pegá su salida real en el informe.
 
 OBJETIVO

@@ -90,4 +90,4 @@ def test_cada_prompt_guardado_esta_en_la_tabla_y_se_puede_leer():
     guardados = modulo.prompts()
     con_prompt = {p.name for p in (REPO / "docs").glob("*.md") if "\n## Prompt para el agente" in p.read_text(encoding="utf-8")}
     assert {p["archivo"] for p in guardados} == con_prompt, "docs/seguimiento/README.md › «Prompts guardados» quedó vieja"
-    assert all("fable-method" in p["texto"] and "esfuerzo" in p["modelo"] for p in guardados)
+    assert all("ponytail" in p["texto"] and "esfuerzo" in p["modelo"] for p in guardados)
