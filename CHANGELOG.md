@@ -17,6 +17,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Rosca:** una flecha en el borde estira el tamaño hacia afuera o hacia adentro, con el tamaño escrito al lado; tocarla sin moverla ya no cambia la rosca.
 - **Desfasar roscas:** con Cara de desfase o Pulsar/tirar podés darle holgura a una rosca modelada (por ejemplo −0,5 mm): se rehace entera, con la medida exacta, en pocos segundos.
 
+### Cambiado
+- **Bocetos:** un boceto grande se redibuja más rápido usando la placa de video: con 400 curvas, de unos 70 a 41 ms (Windows). Si dibujás sin la placa, sigue como antes.
+
 ### Corregido
 - **Rosca:** la holgura de impresión llega también a la punta del filete de la tuerca, y si la rosca cambia la medida de tu pieza la tarjeta te dice de cuánto a cuánto.
 - **Pulsar/tirar y Desfase:** el clic sobre el filete de una rosca elige la cara y no el borde: ya se puede desfasar con el mouse.

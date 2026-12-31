@@ -4,7 +4,7 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **La 0.5.0 se publicó el 28/12.** La siguiente sale cuando haya condiciones (CLAUDE.md › «Versiones cortas y seguidas»):
-- **0.5.1:** rama `item/V051`, sin sumarle nada nuevo; faltan las pruebas de tiempo, el instalador y el «sí» de Gerardo.
+- **0.5.1:** rama `item/V051`, sin sumarle nada nuevo; faltan el instalador y el «sí» de Gerardo.
 - **0.5.2** (desde el 31/12, en orden): **nivel 1** B-2470, B-2478, B-2479, B-2475, B-2474, B-2476, B-2471, B-2472 · **nivel 2** visor 3D P-629 a P-634 (muestra aprobada), B-2473, B-2477 · después P-635, P-636, P-628.
 - Tanda 28: lo ya hecho en ramas (lista en `~/coordinador/decisiones_14.md`), y lo de nivel 2 de abajo.
 
@@ -14,7 +14,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 |---|---|---|---|
 | Velocidad | 1 | B-2470 | Abrir un diseño de otra versión al instante, con lo guardado |
 | Rosca | 2 | B-2469, B-2465 | Decir para qué tornillo es la rosca de un agujero; Ctrl+Z en la tarjeta |
-| Maestro | 2 | `item/V051` | Probar la tanda junta; medir P-584 en la PC |
+| Maestro | 2 | `item/V051` | Probar la tanda junta; P-584: comparar la imagen en la PC |
 | Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
 
 ## Sigue (en orden, por sesión)

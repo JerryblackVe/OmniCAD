@@ -25,6 +25,18 @@ def test_con_la_placa_un_boceto_modificado_se_ve_igual(lienzo, monkeypatch):
     _parecidas(con, sin)
 
 
+def test_con_la_casilla_sin_la_placa_ni_se_intenta(lienzo, monkeypatch):
+    """B-488: la casilla deja QT_OPENGL=software antes de abrir; el boceto no puede tocar la placa."""
+    sin = _capa(lienzo)
+    monkeypatch.delenv("OMNICAD_BOCETO_PLACA", raising=False)
+    monkeypatch.setenv("QT_OPENGL", "software")
+    monkeypatch.setattr(boceto_placa, "_contexto", None)
+    abiertas = []
+    monkeypatch.setattr(boceto_placa, "QOffscreenSurface", lambda: abiertas.append(1))
+    assert np.array_equal(sin, _capa(lienzo))
+    assert boceto_placa._contexto is False and not abiertas
+
+
 def test_si_la_placa_falla_se_dibuja_como_siempre_y_sin_aviso(lienzo, monkeypatch, ventana):
     sin = _capa(lienzo)
     avisos = []

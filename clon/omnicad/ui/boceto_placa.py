@@ -31,7 +31,7 @@ def _soltar():
 
 def _abrir():
     modo = os.environ.get("OMNICAD_BOCETO_PLACA")
-    if modo == "0":
+    if modo == "0" or (modo != "1" and os.environ.get("QT_OPENGL") == "software"):    # la casilla «sin la placa» (B-488)
         return False
     contexto, superficie = QOpenGLContext(), QOffscreenSurface()
     if not contexto.create():
