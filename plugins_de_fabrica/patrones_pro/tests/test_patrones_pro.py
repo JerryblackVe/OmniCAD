@@ -1909,6 +1909,9 @@ def test_en_trayectoria_el_campo_esta_a_la_vista_y_recibe_el_clic_en_la_curva(ve
     _clic(ventana, (40, 15, 0))
     assert [h["ref"]["tipo"] for h in panel.valores["trayectoria_ref"]] == ["curva_boceto"]
     assert _ids_elegidos(panel) == [caja]
+    QApplication.processEvents()                     # la tarjeta entra sin correrla: la lista mide un renglón
+    assert panel.widgets["trayectoria_ref"].tabla.height() < 40
+    assert panel.desplazador.verticalScrollBar().maximum() == 0
     # y con Objetos activo, el clic en la curva también va a Trayectoria
     panel._limpiar(campo)
     panel._activar(next(c for c in panel.campos if c.clave == "objetos"))
