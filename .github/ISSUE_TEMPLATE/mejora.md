@@ -8,6 +8,6 @@ labels: mejora
 <!-- Contalo desde el uso: "quiero hacer un agujero roscado en una cara curva". -->
 
 **Cómo lo hace hoy otro programa (si aplica)**
-<!-- Fusion 360, Blender, Rhino, FreeCAD… Describí la función; no pegues código ni textos de programas propietarios. -->
+<!-- Describí la función; no pegues código ni textos de programas propietarios. -->
 
 **Ideas de cómo hacerlo en OmniCAD**
