@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · B-2521 (0.5.5).** Render: si la imagen no se puede guardar, un cartel dice el motivo en castellano y la imagen queda en la Galería. Prueba: `test_b2521_guardar_render.py`.
 - **2026-12-31 · P-643 (0.5.5).** Un paso suprimido o después del marcador también declara los parámetros de los radios de un empalme y los límites de una unión: no se borran en uso y se renombran. Pruebas en `test_verificar_diseno.py`.
 - **2026-12-31 · B-2520 y B-2522 (0.5.5).** Render: cada cambio de escena es un paso de deshacer (un arrastre, uno solo) y Ctrl+Z ya no toca la pieza; Brillo, Exposición y Rugosidad aceptan decimales tecleados. Prueba: `test_b2520_deshacer_escena.py`.
 - **2026-12-31 · P-656 (0.5.4).** La tarjeta «Aplicar» y las líneas del Asistente dicen en castellano qué hacen y con qué medidas (`titulo_herramienta`, `resumen_pedido`). Prueba en `test_asistente_ui.py`.
