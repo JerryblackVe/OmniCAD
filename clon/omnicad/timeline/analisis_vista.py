@@ -132,6 +132,15 @@ def _desviacion(params, cuerpos, estado, salida):
     return salida
 
 
+def caja_seccion(params, estado, propiedades=None):
+    """(mínimo, máximo) de todo lo que corta una sección, o None si no corta nada."""
+    cajas = [(f.vertices.min(0), f.vertices.max(0)) if isinstance(f, ml.Malla) else geo.caja_envolvente(f)
+             for f in _cuerpos(params, estado, propiedades, mallas=True).values()
+             if not isinstance(f, ml.Malla) or len(f.vertices)]
+    cajas = [c for c in cajas if c is not None]
+    return (np.min([c[0] for c in cajas], 0), np.max([c[1] for c in cajas], 0)) if cajas else None
+
+
 def pivote_seccion(params, estado, propiedades=None):
     """Punto del plano elegido donde nace la tríada de una sección y alrededor del que gira (B-2343): el centro de la
     cara; con un plano (XY, de construcción), el «pivote» guardado o, al crearla, el centro de lo que corta."""
@@ -142,11 +151,8 @@ def pivote_seccion(params, estado, propiedades=None):
     elif params.get("pivote") is not None:
         p = params["pivote"]
     else:
-        cajas = [(f.vertices.min(0), f.vertices.max(0)) if isinstance(f, ml.Malla) else geo.caja_envolvente(f)
-                 for f in _cuerpos(params, estado, propiedades, mallas=True).values()
-                 if not isinstance(f, ml.Malla) or len(f.vertices)]
-        cajas = [c for c in cajas if c is not None]
-        p = (np.min([c[0] for c in cajas], 0) + np.max([c[1] for c in cajas], 0)) / 2 if cajas else plano.origen
+        caja = caja_seccion(params, estado, propiedades)
+        p = (caja[0] + caja[1]) / 2 if caja is not None else plano.origen
     p = np.asarray(p, float)
     return p - plano.normal * float((p - plano.origen) @ plano.normal)
 

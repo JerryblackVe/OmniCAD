@@ -2868,7 +2868,10 @@ class Visor3D(QOpenGLWidget):
 
     def _dibujar_primitivas(self, prims, color_defecto, alfa_defecto=None, opacidad=1.0):
         """`opacidad` (P-149) multiplica el alfa de todo; un color de 4 valores (r, g, b, a) lleva el suyo propio."""
+        previo = ""
         for prim in prims:
+            # P-651: las rayas de una sección y su contorno (que las sigue) no se ven a través de la pieza
+            tapable, previo = "rayado" in (prim[0], previo), prim[0]
             if prim[0] == "malla_color":
                 self._dibujar_malla_color(prim, opacidad)
                 continue
@@ -2898,10 +2901,14 @@ class Visor3D(QOpenGLWidget):
                 GL.glDepthMask(GL.GL_TRUE)
                 GL.glDisable(GL.GL_POLYGON_OFFSET_FILL)
             elif tipo == "lineas":
-                GL.glDisable(GL.GL_DEPTH_TEST)
+                if tapable:
+                    GL.glDepthRange(0.0, 1.0 - 2e-5)      # apenas adelante: al ras de la tapa no titilan
+                else:
+                    GL.glDisable(GL.GL_DEPTH_TEST)
                 GL.glLineWidth(float(extra))
                 GL.glColor4f(*color[:3], alfa)
                 GL.glDrawArrays(GL.GL_LINES, 0, len(datos) - len(datos) % 2)
+                GL.glDepthRange(0.0, 1.0)
                 GL.glEnable(GL.GL_DEPTH_TEST)
             elif tipo == "puntos":
                 GL.glDisable(GL.GL_DEPTH_TEST)

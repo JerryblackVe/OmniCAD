@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-651 (0.5.3).** «Ver adentro»: el corte nace en el medio de la pieza y se corre con flecha, barra o medida; «Al medio» e «Invertir». Las rayas ya no se ven a través de la pieza. `test_p645_menu_vista.py`; ~21 ms por paso en el servidor.
 - **2026-12-31 · P-648 (0.5.3).** La barra de vista se repliega con la solapa «Vista», como la de Boceto, y lo recuerda (`vista/barra_abierta`, también en Preferencias › Gráficos). Pedido de Gerardo. `test_p672_barra_vista.py`; 23 archivos OK.
 - **2026-12-31 · P-672, P-673, P-674, B-2531 a B-2534 (0.5.3).** Barra de vista de 7 botones con nombre, tres tarjetas y cartel (`ui/barra_vista.py`), modos en las 4 vistas, atajos editables, «Mirar a» del clic derecho. Al integrar se separaron los estilos de los del menú del cubo. `test_p672_barra_vista.py`; 39 archivos OK. Falta Windows.
 - **2026-12-31 · P-645 menú al lado del cubo (0.5.3).** «Ver adentro», «Separar» y «Solo esto», solo vista (`ui/menu_vista.py`, `separar_piezas`); `get_separated_image`. Al integrar, Separar con 30 piezas: 1,2 → 0,3 s. `test_p645_menu_vista.py`; 1000 + 35 archivos OK. Altas P-646 y P-647. Falta Windows.

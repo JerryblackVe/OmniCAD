@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto».
+- **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto». El corte de «Ver adentro» se corre con una flecha, una barra o escribiendo la medida, y «Invertir» muestra la otra mitad.
 
 ### Cambiado
 - **Calibrar lienzo:** un clic pone el primer punto y otro el segundo, con una marca fina, la medida sobre la línea y una lupa; con Mayús o «Línea recta» queda horizontal o vertical.

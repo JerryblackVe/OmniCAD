@@ -5,20 +5,67 @@ alejan) y «Solo esto» (aislar), cada uno con su tarjetita debajo. Los tres cam
 el historial, el archivo ni «cambios sin guardar». Se prende uno por vez; Esc, «Salir» u otro clic lo apagan, y
 cualquier cambio de la pieza, del archivo o un comando también.
 """
+import time
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 import numpy as np
-from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QToolButton, QVBoxLayout
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider, QToolButton, QVBoxLayout
 
 from ..nucleo.animacion import separar_piezas
-from ..timeline.analisis_vista import pivote_seccion
+from ..timeline import entidades as ent
+from ..timeline.analisis_vista import caja_seccion
+from ..timeline.parametros import LONGITUD
+from .campo_expresion import evaluador
+from .campo_medida import en_pantalla, en_unidad
+from .comando import ContextoComando
+from .manipuladores import Flecha, GestorManipuladores
 
 # (modo, clave de la acción, nombre, globo)
 BOTONES = (("adentro", "ver_adentro", "Ver adentro", "Corta la vista para mirar el interior. No cambia tu pieza."),
            ("separar", "separar_vista", "Separar", "Aleja las piezas entre sí para ver cómo encajan. No cambia tu pieza."),
            ("solo", "solo_esto", "Solo esto", "Muestra solo las piezas elegidas y esconde el resto. No cambia tu pieza."))
 PLANOS = (("XZ", "De frente"), ("YZ", "De costado"), ("XY", "Desde arriba"))
+
+
+TAPA_LENTA_S = 0.04      # si la cara del corte tarda más, al correrlo se ve solo el corte y la cara llega al frenar
+
+
+class _FlechaCorte(GestorManipuladores):
+    """La flecha que corre el corte. No se queda con el teclado al soltarla: los atajos de la vista siguen andando."""
+
+    def enfocar_caja(self, forzar=False):
+        if forzar:                       # se tecleó un número
+            super().enfocar_caja(True)
+
+
+class _PanelCorte:
+    """Lo mínimo de un panel de comando que pide `GestorManipuladores`, sobre «Ver adentro»."""
+
+    def __init__(self, menu):
+        self.menu, self.visor, self.comando = menu, menu.v.visor, self
+        self.ctx = ContextoComando(menu.v.doc)
+        self.campos = [SimpleNamespace(clave="corrido", tipo=LONGITUD)]
+
+    CLAVE = "ver_adentro"
+
+    def manipuladores(self, _ctx, _valores):
+        t = self.menu.tramo
+        return [Flecha("corrido", t.inicio, t.normal, minimo=t.minimo, maximo=t.maximo, estricto=False)] if t else []
+
+    @property
+    def valores(self):
+        return {"corrido": self.menu.texto_corrido()}
+
+    def set_valor(self, _clave, texto):
+        self.menu.correr_corte(float(self.ctx.evaluar(str(texto), LONGITUD)))
+
+    def avisar_choque(self):
+        """Al soltar un asa el gestor lo llama (P-460); acá no hay cuerpos que chocar."""
+
+    def cancelar(self):
+        self.menu.salir()
 
 
 class MenuVista:
@@ -32,6 +79,13 @@ class MenuVista:
         self._corridas = {}              # «Separar»: id de cuerpo → corrimiento en mm con la barra al final
         self._firma = None
         self._extras_cortados = False
+        self.tramo = None                # «Ver adentro»: por dónde se corre el corte (inicio, normal, largo y topes)
+        self.corrido = None              # mm desde el inicio de la pieza; None = al medio
+        self.invertido = False           # se ve la otra mitad
+        self.asa = None                  # la flecha, solo con «Ver adentro» prendido
+        self._costo_tapa = 0.0           # s que tardó el último corte
+        self._tapa = QTimer(ventana, singleShot=True, interval=120)
+        self._tapa.timeout.connect(self._cortar)
         area = ventana.area
         self.barra = QFrame(area, objectName="menu_cubo")
         fila = QHBoxLayout(self.barra)
@@ -57,6 +111,31 @@ class MenuVista:
             c.clicked.connect(lambda _=False, r=ref: self.cortar_desde(r))
             planos.addWidget(c)
             self.chips[ref] = c
+        self.correr = QFrame(self.tarjeta)
+        cor = QHBoxLayout(self.correr)
+        cor.setContentsMargins(0, 0, 0, 0)
+        cor.setSpacing(6)
+        self.donde = QSlider(Qt.Horizontal, minimum=0, maximum=1000, focusPolicy=Qt.NoFocus,
+                             accessibleName="Por dónde pasa el corte")
+        self.donde.valueChanged.connect(
+            lambda n: self.correr_corte(self.tramo.minimo + (self.tramo.maximo - self.tramo.minimo) * n / 1000))
+        self.medida = QLineEdit(objectName="medida_cubo", accessibleName="Medida del corte", focusPolicy=Qt.ClickFocus,
+                                toolTip="A cuánto del borde de la pieza pasa el corte")
+        self.medida.setFixedWidth(self.medida.fontMetrics().horizontalAdvance("1234,56 mm") + 16)
+        self.medida.editingFinished.connect(self._leer_medida)
+        medio = QPushButton("Al medio", focusPolicy=Qt.NoFocus, toolTip="Vuelve el corte al medio de la pieza")
+        medio.clicked.connect(lambda _=False: self.cortar_desde(self.plano))
+        for w in (QLabel("Correr"), self.donde, self.medida):
+            cor.addWidget(w)
+        self.lados = QFrame(self.tarjeta)
+        lad = QHBoxLayout(self.lados)
+        lad.setContentsMargins(0, 0, 0, 0)
+        lad.setSpacing(6)
+        self.b_invertir = QPushButton("Invertir", objectName="chip_cubo", checkable=True, focusPolicy=Qt.NoFocus,
+                                      toolTip="Muestra la otra mitad de la pieza")
+        self.b_invertir.clicked.connect(lambda _=False: self.invertir_corte())
+        lad.addWidget(self.b_invertir, 1)
+        lad.addWidget(medio, 1)
         self.separacion = QFrame(self.tarjeta)
         sep = QHBoxLayout(self.separacion)
         sep.setContentsMargins(0, 0, 0, 0)
@@ -76,7 +155,7 @@ class MenuVista:
         salir.clicked.connect(lambda _=False: self.salir())
         pie.addSpacing(8)
         pie.addWidget(salir)
-        for w in (self.opciones, self.separacion, self.texto):
+        for w in (self.opciones, self.correr, self.lados, self.separacion, self.texto):
             col.addWidget(w)
         col.addLayout(pie)
         self.barra.hide()
@@ -121,7 +200,7 @@ class MenuVista:
         self._apagar()
         if modo == "solo":
             self.v._seleccionar([])                   # las piezas se ven como son, sin el resalte de la selección
-        self.modo = modo
+        self.modo, self.corrido, self.invertido = modo, None, False
         if modo is not None:
             self._firma = self._leer_firma()
         if modo == "solo":
@@ -138,10 +217,78 @@ class MenuVista:
         self.poner(None)
 
     def cortar_desde(self, plano):
-        self.plano = plano
+        """Elige el lado del corte, que vuelve al medio de la pieza."""
+        self.plano, self.corrido = plano, None
         self._redibujar()
 
+    def invertir_corte(self):
+        """La otra mitad de la pieza, con el corte en el mismo lugar."""
+        self.invertido = not self.invertido
+        self.b_invertir.setChecked(self.invertido)
+        self._cortar()
+
+    def texto_corrido(self):
+        return f"{round(self.corrido or 0.0, 3):g} mm"
+
+    def correr_corte(self, mm):
+        """Corre el corte a `mm` del borde de la pieza (la flecha, la barra o la medida), sin pasarse de la pieza."""
+        t = self.tramo
+        if self.modo != "adentro" or t is None:
+            return
+        self.corrido = min(max(mm, t.minimo), t.maximo)
+        if self._costo_tapa <= TAPA_LENTA_S:
+            self._cortar()
+            return
+        corte = (-t.normal if self.invertido else t.normal, t.inicio + t.normal * self.corrido)      # pieza pesada: el corte ya, su cara al frenar
+        for visor in self.v.area.visores:
+            visor.cortes = [corte, *visor.cortes[1:]]
+            visor.set_capa("analisis", None)
+            visor.update()
+        self._mostrar_corrido()
+        self._tapa.start()
+
+    def _cortar(self):
+        """El corte con su cara pintada. Solo rehace los análisis: el resto de la ventana no cambió."""
+        if self.modo != "adentro":
+            return
+        antes = time.perf_counter()
+        self.v.aplicar_analisis()
+        self._costo_tapa = time.perf_counter() - antes
+        self.pintar()
+        for visor in self.v.area.visores:
+            visor.update()
+
+    def _leer_medida(self):
+        texto = self.medida.text().strip()
+        if texto and texto != en_pantalla(self.texto_corrido()):
+            ctx = ContextoComando(self.v.doc)
+            try:
+                self.correr_corte(float(ctx.evaluar(en_unidad(texto, evaluador(ctx)), LONGITUD)))
+            except Exception:  # noqa: BLE001 — lo que no se entiende no mueve el corte: vuelve la medida de antes
+                pass
+        self._mostrar_corrido()
+        if self.medida.hasFocus():
+            self.v.visor.setFocus()
+
+    def _mostrar_corrido(self):
+        """La barra, la medida y la flecha, donde está el corte."""
+        t = self.tramo
+        if t is None:
+            return
+        self.donde.blockSignals(True)
+        self.donde.setValue(round(1000 * (self.corrido - t.minimo) / max(t.maximo - t.minimo, 1e-9)))
+        self.donde.blockSignals(False)
+        self.medida.setText(en_pantalla(self.texto_corrido()))
+        self.medida.setCursorPosition(0)
+        if self.asa is not None:
+            self.asa.actualizar()
+
     def _apagar(self):
+        self._tapa.stop()
+        if self.asa is not None:
+            self.asa.cerrar()
+            self.asa = None
+        self.tramo = None
         self.modo, self.escondidos = None, frozenset()
         if self._corridas:
             self._corridas = {}
@@ -157,7 +304,7 @@ class MenuVista:
     @contextmanager
     def sin_vista(self):
         """La pieza entera y en su lugar mientras se saca la miniatura que va dentro del archivo."""
-        modo, cuanto = self.modo, self.cuanto.value()
+        modo, cuanto = self.modo, self.cuanto.value()     # `corrido` no se toca: el corte vuelve donde estaba
         if modo is None:
             yield
             return
@@ -182,6 +329,7 @@ class MenuVista:
 
     def revisar(self):
         """Antes de rehacer la vista: si cambió el archivo o la pieza (deshacer, un agente), se apaga."""
+        self.tramo = None                             # pudo cambiar lo que está a la vista: se vuelve a medir
         if self.modo is not None and self._leer_firma() != self._firma:
             self._apagar()
 
@@ -192,8 +340,28 @@ class MenuVista:
         v = self.v
         estado = v._estado_visible()
         p = {"plano": {"tipo": "plano", "id": self.plano}, "cuerpos": [], "color_modo": "personalizado", "rayado": True}
-        p["pivote"] = [float(x) for x in pivote_seccion(p, estado, v.propiedades_analisis(estado))]
+        if self.tramo is None:
+            self.tramo = self._medir_tramo(p, estado, v.propiedades_analisis(estado))
+        t = self.tramo
+        if t is None:
+            return []
+        self.corrido = min(max(t.largo / 2 if self.corrido is None else self.corrido, t.minimo), t.maximo)
+        p["pivote"] = [float(x) for x in t.inicio + t.normal * (t.largo / 2)]
+        p["desfase_mm"], p["invertir"] = t.desde + self.corrido, self.invertido
         return [("Ver adentro", {"tipo": "seccion", "params": p, "visible": True})]
+
+    @staticmethod
+    def _medir_tramo(p, estado, propiedades):
+        caja = caja_seccion(p, estado, propiedades)
+        if caja is None:
+            return None
+        plano = ent.como_plano(ent.resolver(p["plano"], estado))
+        n = np.asarray(plano.normal, float)
+        largo = float(np.abs(n) @ (caja[1] - caja[0]))
+        margen = min(0.1, largo / 100)             # justo en el borde no queda nada para ver
+        inicio = (caja[0] + caja[1]) / 2 - n * largo / 2
+        return SimpleNamespace(inicio=inicio, desde=float((inicio - plano.origen) @ n), normal=n, largo=largo,
+                               minimo=margen, maximo=largo - margen)
 
     def pintar(self):
         """Después de rehacer la vista: el corte en las otras vistas (4 vistas) y las piezas corridas."""
@@ -203,6 +371,10 @@ class MenuVista:
             for x in extras:
                 x.cortes, x.cortes_de = (list(principal.cortes), list(principal.cortes_de)) if self._extras_cortados else ([], [])
                 x.set_capa("analisis", principal._capas.get("analisis") if self._extras_cortados else None)
+        if self.modo == "adentro":
+            if self.asa is None:
+                self.asa = _FlechaCorte(_PanelCorte(self))
+            self._mostrar_corrido()
         if self.modo == "separar":
             visibles = principal._mallas
             if set(self._corridas) != {m["id"] for m in visibles}:
@@ -275,6 +447,9 @@ class MenuVista:
         if self.modo is None:
             return
         self.opciones.setVisible(self.modo == "adentro")
+        self.correr.setVisible(self.modo == "adentro")
+        self.lados.setVisible(self.modo == "adentro")
+        self.b_invertir.setChecked(self.invertido)
         self.separacion.setVisible(self.modo == "separar")
         self.texto.setVisible(self.modo == "solo")
         for ref, chip in self.chips.items():
