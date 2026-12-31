@@ -90,7 +90,7 @@ def test_la_linea_del_chat_muestra_icono_y_texto_y_sigue_plegandose(app_qt):
     linea = caja.findChild(QToolButton, "herramienta_asistente")
     assert not linea.icon().isNull()
     assert linea.toolButtonStyle() == Qt.ToolButtonTextBesideIcon
-    assert linea.text() == "✓ extrude"
+    assert linea.text() == "✓ Extruye un perfil"        # P-656: en castellano
     detalle = caja.layout().itemAt(1).widget()
     assert detalle.isHidden()
     linea.click()
