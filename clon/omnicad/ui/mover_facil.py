@@ -27,6 +27,7 @@ ARO = ((1, 2, 135), (2, 0, 45), (0, 1, -90))     # por eje X, Y, Z: los dos ejes
 NOMBRE_GIRO = ("Inclinar", "Ladear", "Giro")
 GUIA = ("1 de 2: tocá qué parte de tu pieza", "2 de 2: tocá adónde va (otra pieza o la cama)")
 RADIO_PIVOTE, IMAN_PUNTO_PX, IMAN_LINEA_PX = 8, 12, 8
+LADO_PARA_PIVOTE = 48
 
 
 def numero(x, decimales=3):
@@ -688,7 +689,10 @@ class ControlMoverFacil(QObject):
         dibujo = QRect(int(x0), int(y0), int(x1 - x0) + 1, int(y1 - y0) + 1)
         if self.juntando is None:
             self.asas = {"flecha": (base, punta), "aros": self._aros(mvp, dibujo),
-                         "pivote": v.proyectar(self.centro_giro(), mvp)}
+                         "pivote": None}
+            # en una pieza chica en pantalla la cruz taparía el medio y al querer arrastrarla se correría el punto de giro
+            if self.pivote is not None or min(dibujo.width(), dibujo.height()) >= LADO_PARA_PIVOTE:
+                self.asas["pivote"] = v.proyectar(self.centro_giro(), mvp)
         else:                       # juntando no hay nada que agarrar: solo las partes que se tocan
             self.asas = {"flecha": None, "aros": {}, "pivote": None}
         self._ubicar_widgets(dibujo)
@@ -733,23 +737,20 @@ class ControlMoverFacil(QObject):
         menos posible de `zonas` [(rectángulo, peso)]."""
         v = self.visor
         cx, cy = junto.center().x() - ancho // 2, junto.center().y() - alto // 2
-        mejor, costo_mejor = None, math.inf
+        lugares = []
         for sep in (10, 40, 80, 130):
             der, izq = junto.right() + sep, junto.left() - sep - ancho
             arr, aba = junto.top() - sep - alto, junto.bottom() + sep
-            for x, y in ((der, cy), (izq, cy), (cx, aba), (cx, arr), (der, arr), (der, aba), (izq, arr), (izq, aba),
-                         (der, junto.top()), (izq, junto.top())):
-                r = QRect(int(max(4, min(x, v.width() - ancho - 4))), int(max(4, min(y, v.height() - alto - 4))),
-                          ancho, alto)
-                costo = 0.0
-                for z, peso in (*zonas, (junto, 20)):
-                    i = r.intersected(z)
-                    costo += peso * max(0, i.width()) * max(0, i.height())
-                d = r.center() - junto.center()
-                costo += 4 * math.hypot(d.x(), d.y())
-                if costo < costo_mejor:
-                    mejor, costo_mejor = r, costo
-        return mejor
+            lugares += [(der, cy), (izq, cy), (cx, aba), (cx, arr), (der, arr), (der, aba), (izq, arr), (izq, aba),
+                        (der, junto.top()), (izq, junto.top())]
+        r = np.clip(np.array(lugares, float), 4, np.maximum((v.width() - ancho - 4, v.height() - alto - 4), 4))
+        z = np.array([(q.x(), q.y(), q.x() + q.width(), q.y() + q.height(), peso)
+                      for q, peso in (*zonas, (junto, 20))], float)
+        tapa = np.clip(np.minimum(r[:, None] + (ancho, alto), z[None, :, 2:4]) - np.maximum(r[:, None], z[None, :, :2]),
+                       0, None).prod(2) @ z[:, 4]
+        lejos = np.hypot(*(r + (ancho / 2, alto / 2) - (junto.center().x(), junto.center().y())).T)
+        x, y = r[int(np.argmin(tapa + 4 * lejos))]
+        return QRect(int(x), int(y), ancho, alto)
 
     def _ubicar_widgets(self, dibujo):
         self.boton_vuelta.setVisible(self.union is not None)

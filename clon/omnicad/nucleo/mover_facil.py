@@ -177,7 +177,7 @@ def _paso(a, mn, mx, b):
     return float(np.clip(0.5 * min((mx - mn).min(), (b.mx - b.mn).min()), 0.25, 5.0))
 
 
-def avance(a, desde, hasta, otras, holgura=HOLGURA, precision=0.001):
+def avance(a, desde, hasta, otras, holgura=HOLGURA, precision=0.004):
     """Hasta dónde se puede llevar `a` en línea recta de `desde` a `hasta` (mismos giros) sin meterse en ninguna de
     `otras`: (fracción del camino de 0 a 1, la pieza que frena o None). Mira todo el camino, no solo el final."""
     desde, hasta = np.asarray(desde, float), np.asarray(hasta, float)
@@ -229,7 +229,7 @@ def giro_libre(a, pos, punto, eje, grados, otras):
     return None
 
 
-def frenar(a, desde, hasta, otras, precision=0.001):
+def frenar(a, desde, hasta, otras, precision=0.004):
     """Lleva la posición de `desde` (libre) hacia `hasta` sin atravesar: primero derecho y, lo que no se pueda, eje por
     eje (así la pieza se desliza contra la pared en vez de quedarse pegada). Devuelve (posición, pieza que frenó o None)."""
     r, hasta = np.asarray(desde, float), np.asarray(hasta, float)
