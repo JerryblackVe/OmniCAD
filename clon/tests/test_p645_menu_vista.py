@@ -1,0 +1,250 @@
+# -*- coding: utf-8 -*-
+"""P-645: los tres botones al lado del cubo («Ver adentro», «Separar», «Solo esto») cambian solo la vista."""
+import time
+
+import numpy as np
+import pytest
+from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QToolButton
+
+from omnicad import api
+from omnicad.nucleo.animacion import separar_piezas
+from omnicad.timeline.documento import Documento
+from omnicad.ui.preferencias import Preferencias
+from omnicad.ui.ventana import VentanaPrincipal
+
+
+@pytest.fixture
+def app_qt():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def ventana(app_qt, tmp_path):
+    v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.resize(1100, 750)
+    v.show()
+    app_qt.processEvents()
+    yield v
+    v.doc.modificado = False
+    v.close()
+
+
+def _caja(x, y, z, a=10.0, b=10.0, h=10.0):
+    v = np.array([(x + i * a, y + j * b, z + k * h) for i in (0, 1) for j in (0, 1) for k in (0, 1)], float)
+    c = [(0, 1, 3), (0, 3, 2), (4, 6, 7), (4, 7, 5), (0, 4, 5), (0, 5, 1), (2, 3, 7), (2, 7, 6), (0, 2, 6), (0, 6, 4),
+         (1, 5, 7), (1, 7, 3)]
+    return v, np.array(c)
+
+
+def test_separar_la_tapa_sale_para_arriba_y_la_base_no_se_mueve():
+    base, tapa = _caja(0, 0, 0, 40, 40, 20), _caja(0, 0, 20, 40, 40, 2)
+    quieta, sube = separar_piezas([base, tapa])
+    diagonal = np.linalg.norm([40, 40, 22])
+    assert np.allclose(quieta, 0)
+    assert sube[2] == pytest.approx(0.08 * diagonal, abs=0.01) and np.allclose(sube[:2], 0)
+
+
+def test_separar_una_sola_no_se_mueve_y_con_muchas_se_alejan_del_centro():
+    assert np.allclose(separar_piezas([_caja(0, 0, 0)])[0], 0)
+    muchas = [_caja(20 * i, 20 * j, 0) for i in range(20) for j in range(10)]
+    t = time.perf_counter()
+    corridas = separar_piezas(muchas)
+    assert time.perf_counter() - t < 1.0
+    centros = np.array([v.mean(0) for v, _c in muchas])
+    radial = centros - centros.mean(0)
+    assert all(float(c @ r) > 0 for c, r in zip(corridas, radial, strict=True))
+
+
+def _armar(ventana):
+    s = api.Sesion(ventana.doc)
+    for x in (0, 30):
+        assert api.llamar(s, "create_box", {"length": 20, "width": 20, "height": 10, "x": x,
+                                            "operation": "new_body"})["ok"]
+    ventana._actualizar()
+    ventana.visor.encuadrar()
+    return list(ventana.doc.estado_final.cuerpos)
+
+
+def _boton(ventana, clave):
+    return next(b for b in ventana.menu_vista.barra.findChildren(QToolButton)
+                if b.defaultAction() is ventana.acciones[clave])
+
+
+def _clic(app, w):
+    QTest.mouseClick(w, Qt.LeftButton)
+    app.processEvents()
+
+
+def _huella(ventana):
+    d = ventana.doc
+    return (d.modificado, d.a_dict(), d.pila_deshacer_largo() if hasattr(d, "pila_deshacer_largo") else len(d.operaciones),
+            d.puede_deshacer(), sorted(ventana.ocultos))
+
+
+def test_sin_piezas_los_tres_en_gris_con_motivo(ventana, app_qt):
+    app_qt.processEvents()
+    for clave in ("ver_adentro", "separar_vista", "solo_esto"):
+        a = ventana.acciones[clave]
+        assert not a.isEnabled() and a.toolTip().startswith("No disponible:")
+
+
+def test_los_tres_cambian_solo_la_vista(ventana, app_qt):
+    a, b = _armar(ventana)
+    ventana.doc.modificado = False
+    antes, m = _huella(ventana), ventana.menu_vista
+    assert not ventana.acciones["solo_esto"].isEnabled()
+
+    _clic(app_qt, _boton(ventana, "ver_adentro"))
+    assert m.modo == "adentro" and len(ventana.visor.cortes) == 1 and m.tarjeta.isVisible()
+    assert _huella(ventana) == antes and not ventana.doc.analisis
+    _clic(app_qt, m.chips["XY"])
+    assert np.allclose(ventana.visor.cortes[0][0], (0, 0, 1))
+
+    _clic(app_qt, _boton(ventana, "separar_vista"))       # prender otro apaga el anterior
+    assert m.modo == "separar" and not ventana.visor.cortes and ventana.visor.transformaciones
+    corrido = max(np.linalg.norm(t[:3, 3]) for t in ventana.visor.transformaciones.values())
+    assert corrido > 1
+    m.cuanto.setValue(0)
+    assert max(np.linalg.norm(t[:3, 3]) for t in ventana.visor.transformaciones.values()) == 0
+    assert _huella(ventana) == antes
+
+    QTest.keyClick(ventana.visor, Qt.Key_Escape)
+    app_qt.processEvents()
+    assert m.modo is None and not ventana.visor.transformaciones and not ventana.visor.separado
+    assert not m.tarjeta.isVisible()
+
+    ventana.seleccionar_cuerpos([a])
+    app_qt.processEvents()
+    _clic(app_qt, _boton(ventana, "solo_esto"))
+    assert [x["id"] for x in ventana.visor._mallas] == [a] and "solo la pieza" in m.texto.text()
+    assert _huella(ventana) == antes
+    _clic(app_qt, _boton(ventana, "solo_esto"))            # otro clic apaga
+    assert [x["id"] for x in ventana.visor._mallas] == [a, b]
+    assert _huella(ventana) == antes
+
+
+def test_solo_esto_devuelve_la_visibilidad_de_antes(ventana, app_qt):
+    a, b = _armar(ventana)
+    s = api.Sesion(ventana.doc)
+    assert api.llamar(s, "create_box", {"length": 5, "width": 5, "height": 5, "x": 70, "operation": "new_body"})["ok"]
+    ventana._actualizar()
+    c = list(ventana.doc.estado_final.cuerpos)[-1]
+    ventana._ojo(c)
+    ventana.seleccionar_cuerpos([b])
+    app_qt.processEvents()
+    ventana.menu_vista.poner("solo")
+    assert [x["id"] for x in ventana.visor._mallas] == [b]
+    ventana.menu_vista.salir()
+    assert [x["id"] for x in ventana.visor._mallas] == [a, b] and ventana.ocultos == {c}
+
+
+def test_clic_con_las_piezas_separadas_elige_la_pieza_donde_se_ve(ventana, app_qt):
+    a, b = _armar(ventana)
+    ventana.menu_vista.poner("separar")
+    ventana.visor.vista("arriba") if hasattr(ventana.visor, "vista") else None
+    ventana.visor.terminar_animacion()
+    app_qt.processEvents()
+    movida = max(ventana.visor.transformaciones, key=lambda k: np.linalg.norm(ventana.visor.transformaciones[k][:3, 3]))
+    v = ventana.visor.triangulos_cuerpo(movida)
+    centro = (v.min(0) + v.max(0)) / 2 + ventana.visor.transformaciones[movida][:3, 3]
+    p = ventana.visor.proyectar(centro)
+    hit = ventana.visor.elegir_entidad(p)
+    assert hit is not None and hit["tipo"] == "cuerpo" and hit["cuerpo"] == movida
+    QTest.mouseClick(ventana.visor, Qt.LeftButton, Qt.NoModifier, QPoint(round(p.x()), round(p.y())))
+    app_qt.processEvents()
+    assert ventana.menu_vista.elegidas() == {movida} and ventana.menu_vista.modo == "separar"
+
+
+@pytest.mark.parametrize("accion", ["comando", "deshacer", "pestana", "boceto"])
+def test_nunca_queda_pegado(ventana, app_qt, accion):
+    _armar(ventana)
+    for modo in ("adentro", "separar"):
+        ventana.menu_vista.poner(modo)
+        assert ventana.menu_vista.modo == modo
+        if accion == "comando":
+            ventana.acciones["extruir"].trigger()
+        elif accion == "deshacer":
+            ventana.acciones["deshacer"].trigger()
+        elif accion == "pestana":
+            ventana.acciones["nuevo"].trigger()
+        else:
+            ventana.crear_boceto()
+        app_qt.processEvents()
+        v = ventana.visor
+        assert ventana.menu_vista.modo is None and not v.transformaciones and not v.cortes and not v.separado
+        if accion == "comando":
+            assert not ventana.acciones["separar_vista"].isEnabled()
+            ventana.panel.cancelar()
+        elif accion == "deshacer":
+            ventana.acciones["rehacer"].trigger()
+        elif accion == "boceto":
+            assert not ventana.menu_vista.barra.isVisible()
+            ventana._esc_eleccion()
+        else:
+            ventana.cambiar_pestana(0)
+        app_qt.processEvents()
+
+
+def test_guardar_y_exportar_con_separar_sale_la_pieza_entera(ventana, app_qt, tmp_path):
+    _armar(ventana)
+    ventana.menu_vista.poner("separar")
+    assert ventana._guardar_en(str(tmp_path / "a.omnicad"))
+    assert ventana.menu_vista.modo == "separar" and ventana.visor.transformaciones and not ventana.doc.modificado
+    s = api.Sesion(ventana.doc)
+    r = api.llamar(s, "export", {"path": str(tmp_path / "a.stl")})
+    assert r["ok"], r
+    import struct
+    crudo = (tmp_path / "a.stl").read_bytes()
+    n = struct.unpack_from("<I", crudo, 80)[0]
+    assert n * 50 + 84 == len(crudo)
+    xs = [struct.unpack_from("<f", crudo, 84 + 50 * t + 12 + 12 * k)[0] for t in range(n) for k in range(3)]
+    assert max(xs) - min(xs) == pytest.approx(50, abs=0.1)          # las dos cajas en su lugar
+
+
+def test_mallas_copias_de_un_componente_y_cuatro_vistas(ventana, app_qt, tmp_path):
+    s = api.Sesion(ventana.doc)
+    assert api.llamar(s, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+    assert api.llamar(s, "export", {"path": str(tmp_path / "m.stl")})["ok"]
+    assert api.llamar(s, "insert_file", {"path": str(tmp_path / "m.stl")})["ok"]
+    primero = list(ventana.doc.estado_final.cuerpos)[0]
+    assert api.llamar(s, "rectangular_pattern", {"bodies": [primero], "x_count": 3, "x_spacing": 30})["ok"]
+    ventana._actualizar()
+    ventana.acciones["vistas_multiples"].trigger() if "vistas_multiples" in ventana.acciones else (
+        ventana.area.set_vistas_multiples(True, ventana._preparar_vista), ventana._refrescar_visibilidad())
+    app_qt.processEvents()
+    m, visores = ventana.menu_vista, ventana.area.visores
+    assert len(visores) == 4 and {c.tipo for c in ventana.doc.estado_final.cuerpos.values()} == {"solido", "malla"}
+    m.poner("separar")
+    assert len(m._corridas) == 4 and all(x.transformaciones.keys() == m._corridas.keys() for x in visores)
+    m.poner("adentro")
+    assert all(len(x.cortes) == 1 and not x.transformaciones for x in visores)
+    m.salir()
+    assert not any(x.cortes or x.transformaciones for x in visores)
+
+
+def test_no_se_encima_en_ventana_chica(ventana, app_qt):
+    a, _b = _armar(ventana)
+    ventana.resize(1024, 700)
+    ventana.seleccionar_cuerpos([a])
+    ventana.menu_vista.poner("adentro")
+    app_qt.processEvents()
+    m, area = ventana.menu_vista, ventana.area
+    for w in (m.barra, m.tarjeta):
+        assert w.isVisible() and area.rect().contains(w.geometry())
+        for otro in (area.viewcube, area.barra, *area.arriba_izq):
+            assert not (otro.isVisible() and w.geometry().intersects(otro.geometry())), otro
+    assert not m.barra.geometry().intersects(m.tarjeta.geometry())
+
+
+def test_la_herramienta_separa_sin_tocar_el_modelo():
+    s = api.Sesion()
+    for x in (0, 30):
+        api.llamar(s, "create_box", {"length": 20, "width": 20, "height": 10, "x": x, "operation": "new_body"})
+    antes = s.doc.a_dict()
+    r = api.llamar(s, "get_separated_image", {"width": 64, "height": 48})
+    assert r["ok"], r
+    assert len(r["result"]["bodies"]) == 2 and max(np.linalg.norm(v) for v in r["result"]["offsets"].values()) > 1
+    assert s.doc.a_dict() == antes
+    assert not api.llamar(s, "get_separated_image", {"amount": 2})["ok"]

@@ -29,6 +29,7 @@ SECCIONES = {
                   "plano_tres_puntos", "plano_ruta", "eje_cilindro", "eje_perpendicular", "eje_dos_planos",
                   "eje_dos_puntos", "eje_arista", "punto_vertice", "punto_dos_aristas", "punto_tres_planos",
                   "punto_centro", "punto_arista_plano", "punto_ruta"],
+    "MENU DE VISTA": ["ver_adentro", "separar_vista", "solo_esto"],
     "INSPECCIONAR": ["interferencia", "curvatura_peine", "cebra", "mapa_entorno", "mapa_desviacion", "angulo_desmoldeo",
                      "mapa_curvatura", "isocurva", "accesibilidad", "radio_minimo", "seccion", "centro_masa",
                      "colores_componente", "revisar_geometria", "reparar_cuerpo", "buscar_similares"],

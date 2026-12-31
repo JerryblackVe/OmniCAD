@@ -824,7 +824,7 @@ def aplicar_a_app(app):
         radios = {"panel_comando": RADIO_MEDIANO, "panel_flotante": RADIO_MEDIANO, "cinta": RADIO_GRANDE,
                   "navegador": RADIO_GRANDE, "menu_grupo_flotante": 10,
                   "contenido_preferencias": RADIO_GRANDE, "arbol_preferencias": 10,
-                  "contenedor_arbol_preferencias": 10}
+                  "contenedor_arbol_preferencias": 10, "menu_vista": RADIO_GRANDE, "tarjeta_vista": RADIO_GRANDE}
 
         def _region_redondeada(ancho, alto, radio):
             # Muestreo fino del arco: con pocos puntos la esquina sale en chaflán, no redonda.
