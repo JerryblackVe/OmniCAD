@@ -444,6 +444,17 @@ class OpEmpalme(Operacion):
         return _deps_refs(self.p["aristas"], self.p["caras_a"], self.p["caras_b"], self.p.get("laterales") or [],
                           [self.p["central"]] if self.p.get("central") else [], *extra) - {self.id}
 
+    def expresiones(self):
+        """Suma los radios de `conjuntos` y `puntos_radio`: un paso que no se calcula también usa esos parámetros."""
+        salida = super().expresiones()
+        lista = lambda x: x if isinstance(x, list) else []      # archivo ajeno: un paso sin calcular no se validó
+        for d in [self.p, *(c for c in lista(self.p.get("conjuntos")) if isinstance(c, dict))]:
+            if d is not self.p:
+                salida += [d[k] for k in self.EXPRESIONES if isinstance(d.get(k), str)]
+            salida += [q[k] for q in lista(d.get("puntos_radio")) if isinstance(q, dict)
+                       for k in ("posicion", "radio") if isinstance(q.get(k), str)]
+        return salida
+
     def _completo(self, estado):
         p, sm = self.p, _sm()
         if not p.get("central") or len(p.get("laterales") or []) != 2:

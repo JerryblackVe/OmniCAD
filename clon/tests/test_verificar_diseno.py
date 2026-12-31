@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""P-636: `verify_design`, el aviso de cuerpo partido y `used_by` de los parámetros que un paso lee anidados."""
+"""P-636 y P-643: `verify_design`, el aviso de cuerpo partido y `used_by` de los parámetros que un paso lee anidados."""
+import pytest
+
 from omnicad import api
 from omnicad.api.sesion import Sesion
 
@@ -93,3 +95,52 @@ def test_used_by_y_renombrar_con_radios_por_conjunto():
     from omnicad.nucleo import geometria as geo
     # dos aristas de 20 mm: se saca (1 − π/4)·r² por unidad de largo
     assert abs(geo.volumen(s.doc.estado_final.cuerpos["op1.c1"].forma) - (32000 - 20 * 0.2146018 * (1 + 25))) < 0.01
+
+
+@pytest.mark.parametrize("como", ["suprimido", "marcador"])
+def test_paso_sin_calcular_cuenta_los_radios_anidados(como):
+    """P-643: el paso no se calcula; aun así sus parámetros anidados están en uso y se renombran."""
+    s = Sesion()
+    for nombre, valor in (("r2", "1.5"), ("r3", "2"), ("pos", "0.5")):
+        _ll(s, "create_parameter", name=nombre, expression=valor)
+    _ll(s, "create_box", length=40, width=40, height=20)
+    _ll(s, "fillet", edges=["|Z and >X and >Y"], radius="1", sets=[
+        {"edges": ["|Z and <X and <Y"], "radius": "r2"}])
+    op = s.doc.operaciones[-1]
+    op.p["conjuntos"][0]["puntos_radio"] = [{"posicion": "pos", "radio": "r3"}]
+    if como == "suprimido":
+        s.doc.suprimir(op.id)
+    else:
+        s.doc.mover_marcador(1)
+    s.doc._usados = []                      # como recién abierto: el paso nunca se calculó
+    for nombre in ("r2", "r3", "pos"):
+        assert not api.llamar(s, "delete_parameter", {"name": nombre})["ok"], nombre
+        _ll(s, "set_parameter", name=nombre, new_name=nombre + "_n")
+    conjunto = s.doc.operaciones[-1].p["conjuntos"][0]
+    assert conjunto["radio"] == "r2_n"
+    assert conjunto["puntos_radio"] == [{"posicion": "pos_n", "radio": "r3_n"}]
+
+
+@pytest.mark.parametrize("como", ["suprimido", "marcador"])
+def test_union_sin_calcular_cuenta_sus_limites(como):
+    from omnicad.timeline.ops_ensamblar import OpUnion
+    s = Sesion()
+    for nombre in ("tope", "resto"):
+        _ll(s, "create_parameter", name=nombre, expression="5")
+    op = OpUnion("u1", "Unión1", tipo="deslizante", maximo="tope", limites_dof={"desliz": {"reposo": "resto"}})
+    op.suprimida = como == "suprimido"
+    s.doc.operaciones = [op]
+    s.doc.marcador = 0 if como == "marcador" else 1
+    s.doc._usados = []
+    for nombre in ("tope", "resto"):
+        assert not api.llamar(s, "delete_parameter", {"name": nombre})["ok"], nombre
+        _ll(s, "set_parameter", name=nombre, new_name=nombre + "_n")
+    assert s.doc.operaciones[0].p["maximo"] == "tope_n"
+    assert s.doc.operaciones[0].p["limites_dof"]["desliz"]["reposo"] == "resto_n"
+
+
+def test_expresiones_de_un_paso_mal_formado_no_explota():
+    from omnicad.timeline.ops_ensamblar import OpUnion
+    from omnicad.timeline.ops_modificar import OpEmpalme
+    assert OpEmpalme("e", "e", conjuntos=5, puntos_radio=5).expresiones()
+    assert OpUnion("u", "u", limites_dof=[1]).expresiones()
