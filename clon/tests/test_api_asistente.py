@@ -30,10 +30,10 @@ def falso(monkeypatch, *respuestas):
 def test_config_por_defecto_y_la_clave_nunca_sale(monkeypatch):
     s = api.Sesion()
     r = api.llamar(s, "get_assistant_config")["result"]
-    assert r | {"providers": None} == {"provider": "anthropic", "model": "", "effective_model": "claude-opus-5-5",
+    assert r | {"providers": None} == {"provider": "anthropic", "model": "", "effective_model": "claude-opus-5-6",
                                        "base_url": "", "default_mode": "guiar", "max_usd": 0.5, "send_images": True, "effort": "",
                                        "instructions": "", "permissions": "una_vez", "show_tools": False,
-                                       "key_env_var": "ANTHROPIC_API_KEY", "key_set": False, "providers": None}
+                                       "key_env_var": "ANTHROPIC_API_KEY", "key_set": False, "key_source": None, "providers": None}
     monkeypatch.setenv("ANTHROPIC_API_KEY", CLAVE_FALSA)
     r = api.llamar(s, "get_assistant_config")
     assert r["result"]["key_set"] is True and CLAVE_FALSA not in json.dumps(r)

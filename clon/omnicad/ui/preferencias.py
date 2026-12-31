@@ -579,8 +579,8 @@ PAGINAS = [
         (None, "Unidad de longitud por defecto", "combo", [("mm", "Milímetro (mm)")]),
         (None, "Unidad de ángulo", "combo", [("grado", "Grado (°)")]),
     ]),
-    ("asistente", None, "Asistente IA", "Con qué IA habla el Asistente. La clave de API sale de una variable de "
-     "entorno: OmniCAD nunca la guarda ni la muestra", [
+    ("asistente", None, "Asistente IA", "Con qué IA habla el Asistente. La clave de API se pega en el Asistente "
+     "(va al llavero del sistema) o sale de una variable de entorno: OmniCAD nunca la muestra", [
         (None, "Ayuda", "ayuda_pagina",
          "El Asistente usa una IA instalada en esta PC (OmniCAD la busca sola) o una API con tu clave. "
          "Elegí el proveedor y tocá «Probar conexión»."),
@@ -1430,10 +1430,12 @@ class DialogoPreferencias(QDialog):
                           f"corré «{AGENTES[proveedor][1]}».", "tenue")
         elif variable is None:
             texto, rol = "No hace falta: el servidor local no pide clave.", "tenue"
-        elif config_asistente.clave_definida(proveedor):
+        elif config_asistente.origen_clave(proveedor) == "entorno":
             texto, rol = f"✓ La variable {variable} está definida.", "ok"
+        elif config_asistente.clave_definida(proveedor):
+            texto, rol = "✓ Hay una clave guardada desde el Asistente.", "ok"
         else:
-            texto, rol = f"✗ Falta la variable de entorno {variable}: definila y reabrí OmniCAD.", "error"
+            texto, rol = f"✗ Falta la clave: pegala en el Asistente o definí {variable} y reabrí OmniCAD.", "error"
         self.estado_clave.setText(texto)
         temas.poner_rol(self.estado_clave, rol)
 

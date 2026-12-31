@@ -2,7 +2,7 @@
 
 Grupo `asistente`, FUERA de los grupos por defecto del MCP: `assistant_ask` gasta plata en la API elegida. El panel de
 chat no está acá (un agente externo ya ES el asistente: ver docs/brechas_mcp.md). La clave de API nunca pasa por estas
-herramientas: se lee de la variable de entorno del proveedor y solo se informa si está definida.
+herramientas: se lee del llavero del sistema o de la variable de entorno y solo se informa si la hay.
 """
 import json
 import tempfile
@@ -52,13 +52,15 @@ def _resumen(cfg):
             "send_images": cfg["imagenes"], "effort": cfg["variante"], "instructions": cfg["instrucciones"],
             "permissions": cfg["permisos"], "show_tools": cfg["ver_herramientas"],
             "key_env_var": config.variable_clave(proveedor),
-            "key_set": config.clave_definida(proveedor), "providers": list(config.PROVEEDORES)}
+            "key_set": config.clave_definida(proveedor), "key_source": config.origen_clave(proveedor),
+            "providers": list(config.PROVEEDORES)}
 
 
 @herramienta("get_assistant_config", "asistente", "Configuración del Asistente IA (Preferencias › Asistente IA): "
              "proveedor, modelo, base_url, modo por defecto, tope de gasto, imágenes, instrucciones propias, permisos "
              "y si el chat muestra las herramientas. De la "
-             "clave de API solo dice qué variable de entorno la lleva y si está definida; nunca su valor.")
+             "clave de API solo dice si hay una y de dónde sale (variable de entorno o llavero del sistema); nunca su "
+             "valor.")
 def get_assistant_config(sesion):
     return _resumen(_leer_config(_ajustes()))
 
@@ -258,6 +260,8 @@ def assistant_ask(sesion, prompt: str, mode: Literal["explicar", "mostrar", "gui
     def al_evento(tipo, datos):
         if tipo == "uso":
             uso["costo_usd"] += datos.get("costo_usd") or 0
+            if datos.get("estimado"):
+                uso["estimado"] = True
         elif tipo == "texto":
             textos.append(datos)
         elif tipo == "herramienta":
@@ -277,8 +281,9 @@ def assistant_ask(sesion, prompt: str, mode: Literal["explicar", "mostrar", "gui
                              al_evento, cancelado=lambda: tope > 0 and uso["costo_usd"] > tope,
                              aprobar=lambda pedidos: True)
     if resultado["motivo"] == "cancelado":     # el único que cancela sin ventana es el tope de gasto
+        nota = " Es una cuenta de precaución: de ese modelo no se sabe el precio." if uso.get("estimado") else ""
         raise error("BUDGET_EXCEEDED", f"Se cortó el pedido: el gasto ({uso['costo_usd']:.4f} USD) superó el tope de "
-                    f"{tope:.2f} USD.")
+                    f"{tope:.2f} USD.{nota}")
     return {"text": "\n\n".join(textos), "tools": usadas, "stop_reason": resultado["motivo"],
             "turns": resultado["vueltas"], "usage": {"input_tokens": resultado["uso"]["entrada"],
                                                     "output_tokens": resultado["uso"]["salida"],
@@ -311,6 +316,7 @@ def _pedir_al_cli(sesion, cfg, prompt, mode, bloques):
         try:
             agente = config.crear_proveedor(cfg)     # B-1054: Codex sin modelo elegido usa uno de su cuenta
             agente.documento = str(copia)
+            agente.tope_usd = cfg["tope_usd"]
             r = agente.correr(prompt, armar_sistema(sesion, mode, None, cfg["instrucciones"]), mode, al_evento,
                               cancelado=lambda: time.monotonic() > limite,
                               adjuntos=[b for b in bloques if b["tipo"] in ("imagen", "documento")])
@@ -324,7 +330,8 @@ def _pedir_al_cli(sesion, cfg, prompt, mode, bloques):
             doc._rehacer.clear()
             doc.modificado = True
     return {"text": "\n\n".join(textos), "tools": usadas, "stop_reason": r["motivo"], "turns": 0,
-            "usage": {"input_tokens": r["uso"]["entrada"], "output_tokens": r["uso"]["salida"], "cost_usd": 0.0}}
+            "usage": {"input_tokens": r["uso"]["entrada"], "output_tokens": r["uso"]["salida"],
+                      "cost_usd": r["uso"].get("costo_usd") or 0.0}}
 
 
 @herramienta("list_assistant_chats", "asistente", "Lista los chats guardados del Asistente (el más nuevo primero): "

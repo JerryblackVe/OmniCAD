@@ -2,6 +2,7 @@
 import base64
 import json
 
+from .. import precios
 from .base import ErrorProveedor, PedidoHerramienta, Proveedor, Respuesta, clave_de, pedir_json
 
 OPENAI = "https://api.openai.com/v1"
@@ -48,8 +49,9 @@ def _mensajes(sistema, mensajes):
 
 
 class ProveedorOpenAI(Proveedor):
-    def __init__(self, modelo, base_url=OPENAI, clave=None, timeout=300):
+    def __init__(self, modelo, base_url=OPENAI, clave=None, timeout=300, gratis=False):
         self.modelo, self.timeout = modelo, timeout
+        self.gratis = gratis            # un modelo que corre en esta PC no cuesta
         self.url = base_url.rstrip("/") + "/chat/completions"
         # Local (Ollama, LM Studio) no pide clave: sin ella no se manda Authorization.
         self.clave = clave_de(clave, "OPENROUTER_API_KEY" if "openrouter.ai" in base_url else "OPENAI_API_KEY")
@@ -65,9 +67,9 @@ class ProveedorOpenAI(Proveedor):
     def responder(self, sistema, mensajes, herramientas):
         """Manda la conversación y traduce texto, tool_calls y uso (costo solo si lo informa, p. ej. OpenRouter)."""
         encabezados = {"authorization": f"Bearer {self.clave}"} if self.clave else {}
+        cuerpo = self.cuerpo(sistema, mensajes, herramientas)
         try:
-            datos = pedir_json(self.url, self.cuerpo(sistema, mensajes, herramientas), encabezados, self.timeout,
-                               self.clave)
+            datos = pedir_json(self.url, cuerpo, encabezados, self.timeout, self.clave)
         except ErrorProveedor as e:
             if any(b["tipo"] == "documento" for m in mensajes for b in m["contenido"]):
                 raise ErrorProveedor(f"{e} El chat lleva un PDF adjunto: puede que este proveedor o modelo no acepte "
@@ -87,8 +89,22 @@ class ProveedorOpenAI(Proveedor):
             if not isinstance(args, dict):  # la herramienta rechaza la clave rara y el error vuelve al modelo
                 args = {"_argumentos_invalidos": funcion.get("arguments")}
             pedidos.append(PedidoHerramienta(llamada.get("id") or f"llamada_{i}", funcion.get("name") or "", args))
-        uso = datos.get("usage") or {}
         return Respuesta(texto=mensaje.get("content") or "", herramientas=pedidos,
-                         uso={"entrada": uso.get("prompt_tokens") or 0, "salida": uso.get("completion_tokens") or 0,
-                              "costo_usd": uso.get("cost"),
-                              "cache": (uso.get("prompt_tokens_details") or {}).get("cached_tokens") or 0})
+                         uso=self._uso(datos.get("usage") or {}, cuerpo, mensaje))
+
+    def _uso(self, uso, cuerpo, mensaje):
+        """Tokens y costo: el que informe el servicio; si no, la tabla de OpenAI; si no, el de precaución (B-2537)."""
+        entrada, salida = uso.get("prompt_tokens") or 0, uso.get("completion_tokens") or 0
+        cache = (uso.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+        costo, estimado = uso.get("cost"), False
+        if self.gratis:
+            costo = 0.0
+        elif costo is None:
+            costo = precios.openai(self.modelo, entrada, salida, cache) if entrada or salida else None
+            if costo is None:
+                estimado = True
+                if not (entrada or salida):     # aprox. 3 caracteres por token: de más antes que de menos
+                    entrada, salida = len(json.dumps(cuerpo)) // 3, len(json.dumps(mensaje)) // 3
+                costo = precios.de_precaucion(entrada, salida)
+        return {"entrada": entrada, "salida": salida, "costo_usd": costo, "cache": cache,
+                **({"estimado": True} if estimado else {})}

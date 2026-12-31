@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Panel del Asistente IA (IA-4), como el Autodesk Assistant de Fusion: acoplado a la derecha, con chat nuevo (+), menú
-Chat (biblioteca de prompts), estrella con el aviso de IA, modos Explicar · Mostrar · Guiar · Hacer, campo
-«Preguntale al Asistente» (Enter envía, Mayús+Enter salta de línea) y Enviar, que pasa a Cancelar mientras trabaja.
+Panel del Asistente IA (IA-4, P-675…P-677): una ventana que flota y se mueve desde su barra, o pegada al costado. Arriba,
+Nuevo · Historial (chats, biblioteca de prompts, instrucciones) · Pegar/Soltar · ✕; debajo, con qué IA, modelo y cuánto
+piensa (`asistente_partes.py`, que también trae la tarjeta «Falta elegir una IA»); abajo, el campo y una sola fila con
+adjuntar, modo (Explicar · Mostrar · Guiar · Hacer), permisos y Enviar, que pasa a Cancelar mientras trabaja. Recuerda
+si estaba suelta y dónde; si esa pantalla ya no está, vuelve a la vista.
 
 Hilos: el pedido a la IA corre en un hilo aparte (la red no congela la ventana). Las herramientas corren SIEMPRE en
 el hilo de la interfaz, por `PuenteAgentes.ejecutar` (APP_BUSY, sin `dev` ni execute_code, refresco de la ventana),
@@ -17,7 +19,7 @@ y para los CLI). Antes de cada pedido se toma una marca del documento: Cancelar 
 a ella, y al terminar «Deshacer este pedido» también (si después no cambiaste nada a mano).
 
 Historial (IA-7): el chat se guarda solo al terminar cada pedido (`asistente/historial.py`, un JSON por chat, sin
-claves); «Chat › Historial de chats» lista los guardados para abrir uno (la conversación sigue desde ahí) o borrarlo.
+claves); «Historial › Historial de chats» lista los guardados para abrir uno (la conversación sigue desde ahí) o borrarlo.
 
 Adjuntos (IA-9): el clip (o Ctrl+V con una imagen, o arrastrar archivos al panel) suma PDF, PNG, JPG, SVG y DXF, hasta
 10 por pedido (`asistente/adjuntos.py` los valida y prepara). Se ven como fichas arriba del campo y se van con el
@@ -40,20 +42,21 @@ import tempfile
 import threading
 import weakref
 
-from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QSize, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QImage, QPainter, QPixmap
-from PySide6.QtWidgets import (QComboBox, QDialog, QDockWidget, QFileDialog, QFrame, QHBoxLayout, QLabel,
+from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QRect, QSize, Qt, QTimer, Signal, Slot
+from PySide6.QtGui import QGuiApplication, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDockWidget, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
                                QSizePolicy, QStyle, QToolButton, QVBoxLayout, QWidget)
 
 from .. import api
 from ..api.errores import ErrorAPI, error
-from ..asistente import adjuntos, bucle, config, historial, marca
+from ..asistente import adjuntos, bucle, config, historial, marca, mensajes
 from ..asistente.herramientas import MODOS, Herramientas
 from ..asistente.prompt import armar_sistema, cargar_prompts, resumen_seleccion
-from ..asistente.proveedores.agente_local import AgenteLocal, matar
+from ..asistente.proveedores.agente_local import AGENTES, AgenteLocal, matar
 from ..asistente.proveedores.base import ErrorProveedor, PedidoHerramienta
 from . import basura, iconos, temas
+from .asistente_partes import BarraTitulo, SeccionIA, TarjetaFaltaIA
 from .preferencias import CampoInstrucciones
 from .puente import PuenteAgentes
 
@@ -65,16 +68,16 @@ AYUDA_MODO = {"explicar": "Responde y explica; no cambia nada.", "mostrar": "Se�
               "selecciona, sin cambiar el documento.", "guiar": "Propone un paso por vez y espera tu OK.",
               "hacer": "Arma un plan y, con tu OK, lo ejecuta."}
 ANCHO_HISTORIAL = 320      # px de las miniaturas de antes y después que se guardan en el historial
-NOMBRES_PERMISOS = {"cada_paso": "Preguntar en cada paso", "una_vez": "Preguntar una vez por pedido",
-                    "nunca": "No preguntar"}
+NOMBRES_PERMISOS = {"cada_paso": "Preguntar siempre", "una_vez": "Preguntar una vez", "nunca": "No preguntar"}
 AYUDA_PERMISOS = {"cada_paso": "Pregunta antes de cada tanda que cambia algo.",
                   "una_vez": "Aprobás el plan una vez por pedido y sigue solo.",
                   "nunca": "Hace los cambios sin preguntar. «Deshacer este pedido» y Cancelar siguen andando; pisar "
                            "un archivo existente pregunta igual."}
-AVISO_SIN_PREGUNTAR = ("⚠ Sin preguntar: el Asistente cambia el documento sin tarjeta. «Deshacer este pedido» y "
-                       "Cancelar siguen andando.")
-# Lo que dice la burbuja «•••» si el pedido tarda (IA-15): primero por herramienta, después por grupo; sin nombres
-# técnicos.
+AVISO_SIN_PREGUNTAR = "⚠ Sin preguntar: cambia tu diseño sin mostrarte antes."
+DETALLE_SIN_PREGUNTAR = ("El Asistente cambia el documento sin tarjeta. «Deshacer este pedido» y Cancelar lo vuelven "
+                         "atrás; pisar un archivo existente pregunta igual.")
+SUGERENCIAS = ("Hacé una caja de 40 × 30 × 20", "¿Cómo redondeo un borde?", "Medí esta pieza")
+FLOTA_ANCHO, FLOTA_ALTO, PEGADO_ANCHO = 410, 640, 323      # px, como la muestra aprobada
 FRASES = {"get_scene_info": "mirando el modelo", "get_timeline": "mirando el historial", "get_viewport_image":
           "mirando la vista", "get_physical_properties": "midiendo", "measure_distance": "midiendo", "measure_angle":
           "midiendo", "fillet": "creando el empalme", "chamfer": "creando el chaflán", "extrude": "extruyendo",
@@ -277,13 +280,19 @@ class _Tarjeta(QFrame):
         self.b_cancelar = QPushButton("Cancelar", toolTip="No hace nada de la lista (Esc).")
         self.b_aplicar.clicked.connect(lambda: self.responder(True))
         self.b_cancelar.clicked.connect(lambda: self.responder(False))
-        botones = QHBoxLayout()
+        self.botones = botones = QBoxLayout(QBoxLayout.LeftToRight)
+        self.setMinimumWidth(90)        # en el panel angosto los botones pasan a estar uno sobre otro
         botones.addStretch(1)
         botones.addWidget(self.b_cancelar)
         botones.addWidget(self.b_aplicar)
         for w in (cab, lista, self.estado):
             v.addWidget(w)
         v.addLayout(botones)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        juntos = self.b_cancelar.sizeHint().width() + self.b_aplicar.sizeHint().width() + 24
+        self.botones.setDirection(QBoxLayout.LeftToRight if self.width() >= juntos else QBoxLayout.TopToBottom)
 
     def keyPressEvent(self, e):
         if e.key() == Qt.Key_Escape and self.pendiente:
@@ -456,7 +465,7 @@ class CampoPedido(QPlainTextEdit):
 
     def __init__(self):
         super().__init__(objectName="campo_asistente")
-        self.setPlaceholderText("Preguntale al Asistente")
+        self.setPlaceholderText("Contame qué querés hacer…")
         self.setTabChangesFocus(True)
         self.setFixedHeight(self.fontMetrics().lineSpacing() * 4 + 12)
 
@@ -522,6 +531,9 @@ class _Trabajo(QObject):
         self.listo = False
         self.tope_usd = tope_usd
         self.gasto = 0.0
+        self.estimado = False           # el costo es una cuenta de precaución (modelo sin precio conocido)
+        if isinstance(proveedor, AgenteLocal):
+            proveedor.tope_usd = tope_usd
         self.cancelar = threading.Event()
         self._decidido = threading.Event()
         self._aprobado = False
@@ -551,6 +563,7 @@ class _Trabajo(QObject):
     def _al_evento(self, tipo, datos):
         if tipo == "uso":
             self.gasto += datos.get("costo_usd") or 0
+            self.estimado = self.estimado or bool(datos.get("estimado"))
         self.evento.emit(tipo, datos)
 
     def correr(self):
@@ -568,6 +581,8 @@ class _Trabajo(QObject):
         except Exception as e:  # noqa: BLE001 — el hilo no tiene a quién avisar si no es por la señal
             self.evento.emit("error", f"{type(e).__name__}: {e}")
             resultado = {"motivo": "error"}
+        if self.cancelar.is_set() and resultado["motivo"] == "fin":
+            resultado["motivo"] = "cancelado"      # el programa terminó justo al cancelar: igual se vuelve atrás
         if resultado["motivo"] == "cancelado" and self.sobre_tope and not self.cancelar.is_set():
             resultado["motivo"] = "tope_gasto"
         self.listo = True
@@ -600,41 +615,59 @@ class PanelAsistente(QDockWidget):
         self._puente_temporal = False   # lo encendió el pedido (Preferencias › General lo tenía apagado)
         self._espera = None             # bucle de eventos mientras una tarjeta espera Aplicar dentro del puente
         self.adjuntos = []              # los del próximo pedido (asistente.adjuntos.Adjunto)
+        self._saludo = None             # la burbuja de bienvenida del chat vacío
         self._pegados = None            # carpeta temporal de las imágenes pegadas (se borra al cerrar OmniCAD)
         self._avisadas = set()          # documentos (token) cuyas instrucciones de proyecto ya se avisaron
         self.setAcceptDrops(True)       # soltar archivos en cualquier parte del panel los adjunta
 
-        cuerpo = QWidget()
-        lay = QVBoxLayout(cuerpo)
-        lay.setContentsMargins(6, 6, 6, 6)
-        lay.setSpacing(6)
-
-        cab = QHBoxLayout()
-        self.etiqueta_modelo = QLabel(objectName="modelo_asistente")
-        temas.poner_rol(self.etiqueta_modelo, "tenue")
-        self.etiqueta_modelo.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.b_nuevo = QToolButton(text="+", toolTip="<b>Chat nuevo</b><br>Empieza una conversación desde cero.")
+        self.barra = BarraTitulo(AVISO_IA)
+        self.setTitleBarWidget(self.barra)
+        self.b_nuevo, self.b_chat = self.barra.b_nuevo, self.barra.b_chat
         self.b_nuevo.clicked.connect(self.nuevo_chat)
-        self.b_chat = QToolButton(text="Chat", toolTip="<b>Chat</b><br>Biblioteca de prompts e historial.",
-                                  popupMode=QToolButton.InstantPopup)
         self.b_chat.setMenu(self._menu_chat())
-        self.b_aviso = QToolButton(text="✦", toolTip=AVISO_IA, autoRaise=True)
-        for w in (self.b_nuevo, self.b_chat, self.b_aviso):
-            w.setAutoRaise(True)
-        cab.addWidget(self.etiqueta_modelo, 1)
-        cab.addWidget(self.b_nuevo)
-        cab.addWidget(self.b_chat)
-        cab.addWidget(self.b_aviso)
-        lay.addLayout(cab)
+        self.barra.b_pegar.clicked.connect(lambda: self.poner_suelta(not self.isFloating()))
+        self.barra.b_cerrar.clicked.connect(self.close)
+
+        cuerpo = QWidget(objectName="cuerpo_asistente")
+        cuerpo.setAttribute(Qt.WA_StyledBackground, True)
+        cuerpo.setMinimumWidth(150)     # las filas se reacomodan al achicar; sin esto su mínimo trababa el ancho
+        lay = QVBoxLayout(cuerpo)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(6)
+        self.seccion = SeccionIA(ventana.prefs)
+        self.seccion.cambiado.connect(self._revisar_ia)
+        self.seccion.b_cambiar.clicked.connect(self.cambiar_clave)
+        lay.addWidget(self.seccion)
 
         self.area = QScrollArea(widgetResizable=True, frameShape=QFrame.NoFrame)
+        contenido = QWidget()
+        v = QVBoxLayout(contenido)
+        v.setContentsMargins(0, 0, 0, 0)
+        self.tarjeta_ia = TarjetaFaltaIA()
+        self.tarjeta_ia.buscar.connect(lambda: self.seccion.buscar(de_nuevo=True))
+        self.tarjeta_ia.guardada.connect(self._clave_guardada)
+        self.tarjeta_ia.abrio_formulario.connect(lambda: QTimer.singleShot(      # con letra grande queda abajo
+            0, self, lambda: self.area.ensureWidgetVisible(self.tarjeta_ia.b_guardar)))
+        v.addWidget(self.tarjeta_ia)
         self.lista = QWidget()
         self.lay_mensajes = QVBoxLayout(self.lista)
         self.lay_mensajes.setContentsMargins(0, 0, 0, 0)
         self.lay_mensajes.addStretch(1)
-        self.area.setWidget(self.lista)
-        self.area.verticalScrollBar().rangeChanged.connect(
-            lambda _a, b: self.area.verticalScrollBar().setValue(b))   # siempre se ve lo último
+        v.addWidget(self.lista)
+        self.sugerencias = QWidget(objectName="sugerencias_asistente")
+        vs = QVBoxLayout(self.sugerencias)
+        vs.setContentsMargins(0, 0, 0, 0)
+        vs.setSpacing(4)
+        for texto in SUGERENCIAS:
+            boton = QPushButton(texto, objectName="sugerencia_asistente", autoDefault=False,
+                                toolTip="Lo escribe abajo; lo mandás con Enter.")
+            boton.clicked.connect(lambda _=False, t=texto: self._sugerir(t))
+            vs.addWidget(boton, 0, Qt.AlignLeft)
+        v.addWidget(self.sugerencias)
+        v.addStretch(1)
+        self.area.setWidget(contenido)
+        self.area.verticalScrollBar().rangeChanged.connect(        # siempre se ve lo último (salvo en la tarjeta)
+            lambda _a, b: self.tarjeta_ia.isVisible() or self.area.verticalScrollBar().setValue(b))
         lay.addWidget(self.area, 1)
         self.pensando = _Pensando()
         lay.addWidget(self.pensando, 0, Qt.AlignLeft)
@@ -685,56 +718,179 @@ class PanelAsistente(QDockWidget):
                                           f"{adjuntos.MAXIMO} por pedido. También: Ctrl+V con una imagen copiada, o "
                                           "arrastrar archivos al panel.")
         self.b_clip.clicked.connect(self.elegir_archivos)
-        fila_campo = QHBoxLayout()      # el clip al lado del campo (en la fila de Enviar ensanchaba el panel)
-        fila_campo.setSpacing(2)
-        fila_campo.addWidget(self.campo, 1)
-        fila_campo.addWidget(self.b_clip, 0, Qt.AlignTop)
-        lay.addLayout(fila_campo)
-        self.permisos = QComboBox(objectName="permisos_asistente")    # fila propia: al lado de Enviar no entraba
-        for clave, nombre in NOMBRES_PERMISOS.items():
-            self.permisos.addItem(nombre, clave)
-            self.permisos.setItemData(self.permisos.count() - 1, AYUDA_PERMISOS[clave], Qt.ToolTipRole)
-        self.permisos.setToolTip("Permisos: cuándo pregunta antes de cambiar el documento (también en Preferencias › "
-                                 "Asistente IA).")
-        self.permisos.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.permisos.setMinimumContentsLength(8)   # un texto largo no ensancha el panel de 190 px
-        self.permisos.currentIndexChanged.connect(self._elegir_permisos)
-        lay.addWidget(self.permisos)
-        self.aviso_permisos = QLabel(AVISO_SIN_PREGUNTAR, objectName="aviso_permisos", wordWrap=True)
+        linea = QFrame(objectName="linea_asistente")
+        linea.setFixedHeight(1)
+        lay.addWidget(linea)
+        lay.addWidget(self.campo)
+        self.aviso_permisos = QLabel(AVISO_SIN_PREGUNTAR, objectName="aviso_permisos", wordWrap=True,
+                                     toolTip=DETALLE_SIN_PREGUNTAR)
         temas.poner_rol(self.aviso_permisos, "aviso")
         self.aviso_permisos.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         lay.addWidget(self.aviso_permisos)
-        abajo = QHBoxLayout()
         self.modo = QComboBox(objectName="modo_asistente")
         for clave in MODOS:
             self.modo.addItem(NOMBRES_MODO[clave], clave)
             self.modo.setItemData(self.modo.count() - 1, AYUDA_MODO[clave], Qt.ToolTipRole)
         self.modo.setToolTip("Modo del Asistente: Explicar y Mostrar no cambian el documento.")
         self.modo.setCurrentIndex(max(self.modo.findData(ventana.prefs["asistente/modo"]), 0))
+        self.permisos = QComboBox(objectName="permisos_asistente")
+        for clave, nombre in NOMBRES_PERMISOS.items():
+            self.permisos.addItem(nombre, clave)
+            self.permisos.setItemData(self.permisos.count() - 1, AYUDA_PERMISOS[clave], Qt.ToolTipRole)
+        self.permisos.setToolTip("Permisos: cuándo pregunta antes de cambiar el documento.")
+        for combo in (self.modo, self.permisos):
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(5)   # un texto largo no ensancha el panel angosto
+        self.permisos.currentIndexChanged.connect(self._elegir_permisos)
         self.b_enviar = QPushButton("Enviar", objectName="boton_primario")
         self.b_enviar.clicked.connect(self._enviar_o_cancelar)
-        abajo.addWidget(self.modo)
-        abajo.addStretch(1)
-        abajo.addWidget(self.b_enviar)
-        lay.addLayout(abajo)
+        self.abajo = QGridLayout()
+        self.abajo.setSpacing(4)
+        self._dos_filas = None
+        lay.addLayout(self.abajo)
+        self._acomodar_abajo()
         self.setWidget(cuerpo)
-        self.setMinimumWidth(190)       # con 821 px de visor (lo mínimo de la ventana) entra en 1024 de ancho
+        self.setMinimumWidth(160)       # entra al costado aun con la ventana en su mínimo (800 × 520, B-2545)
+        self.topLevelChanged.connect(self._cambio_flota)
+        QGuiApplication.instance().screenRemoved.connect(self._pantalla_quitada)
+        self._saludo = self._agregar_texto(SALUDO)
         self.actualizar_cabecera()
-        self._agregar_texto(SALUDO)
         self.revisar_instrucciones()
         self.actualizar_seleccion()
 
-    # ------------------------------------------------------------ cabecera y menú Chat
+    # ------------------------------------------------------------ la IA elegida
     def actualizar_cabecera(self):
-        """Nombre del modelo y permisos, como están en Preferencias."""
+        """IA, modelo, esfuerzo y permisos como están en las preferencias (la ventana la llama al cambiarlas)."""
         self.permisos.setCurrentIndex(max(self.permisos.findData(self.ventana.prefs["asistente/permisos"]), 0))
         self.aviso_permisos.setVisible(self.permisos.currentData() == "nunca")
-        cfg = config_de(self.ventana.prefs)
-        nombre = config.PROVEEDORES.get(cfg["proveedor"], (cfg["proveedor"],))[0]
-        modelo = config.modelo_de(cfg) if cfg["proveedor"] in config.PROVEEDORES else ""
-        texto = nombre + (f" · {modelo}" if modelo else "")
-        self.etiqueta_modelo.setText(texto)
-        self.etiqueta_modelo.setToolTip(texto + "<br>Se cambia en Preferencias › Asistente IA.")
+        self.seccion.mostrar()
+        self._revisar_ia()
+
+    @property
+    def ia_lista(self):
+        """¿Se puede mandar? (Las pruebas reemplazan `crear_proveedor`: ahí no se mira la PC.)"""
+        return self.crear_proveedor is not config.crear_proveedor or self.seccion.lista(self.seccion.proveedor)
+
+    def _revisar_ia(self):
+        """La tarjeta «Falta elegir una IA», Enviar y las sugerencias según si la IA elegida está lista."""
+        lista = self.ia_lista
+        if lista:
+            self.tarjeta_ia.cerrar_formulario()
+        else:
+            self.tarjeta_ia.mostrar(self.seccion.rutas, self.seccion.alguna())
+        self.tarjeta_ia.setVisible(not lista or self.tarjeta_ia.formulario.isVisibleTo(self.tarjeta_ia))
+        if self.trabajo is None:
+            self.b_enviar.setEnabled(lista)
+            self.b_enviar.setToolTip("Enviar (Enter)" if lista else "No disponible: falta elegir una IA.")
+        self.sugerencias.setVisible(lista and not self.mensajes and self.trabajo is None)
+        if self._saludo is not None:
+            self._saludo.setVisible(lista)          # sin IA manda la tarjeta, no el saludo
+
+    def cambiar_clave(self):
+        self.tarjeta_ia.pedir_clave(self.seccion.proveedor)
+        self.tarjeta_ia.show()
+
+    def _clave_guardada(self, servicio, en_llavero):
+        self.seccion.elegir(servicio)
+        self.tarjeta_ia.hide()
+        if not en_llavero:
+            self._agregar_texto("⚠ Sin llavero en esta PC: la clave se usa solo hasta cerrar OmniCAD.", "aviso")
+
+    def _sugerir(self, texto):
+        self.campo.setPlainText(texto)
+        self.campo.moveCursor(self.campo.textCursor().MoveOperation.End)
+        self.campo.setFocus()
+
+    # ------------------------------------------------------------ suelta o pegada (P-675)
+    def poner_suelta(self, suelta):
+        """Ventana aparte (donde estaba la última vez) o pegada al costado."""
+        self.ventana.prefs["asistente/ventana_suelta"] = suelta
+        if suelta:
+            lugar = self._lugar()        # antes de soltar: al soltar, Qt lo pisa con el suyo
+            self.setFloating(True)
+            self.setGeometry(lugar)
+        else:
+            self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+            self.setFloating(False)
+            self.ventana.resizeDocks([self], [PEGADO_ANCHO], Qt.Horizontal)
+            self.ventana.activateWindow()       # el foco vuelve con el panel a la ventana
+        self._cambio_flota(suelta)
+
+    def _cambio_flota(self, suelta):
+        self.barra.suelta(suelta)
+        # Suelta, arrastrarla solo la mueve: no se pega sola al rozar un costado (para eso está «Pegar»).
+        self.setAllowedAreas(Qt.NoDockWidgetArea if suelta else Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        if self.isVisible():
+            self.ventana.prefs["asistente/ventana_suelta"] = suelta
+            self._guardar_lugar()
+
+    def _lugar(self):
+        """Dónde va suelta: lo guardado si la barra se ve en alguna pantalla; si no, abajo a la derecha de la app."""
+        pantallas = [p.availableGeometry() for p in QGuiApplication.screens()]
+        try:
+            r = QRect(*map(int, self.ventana.prefs["asistente/ventana_lugar"].split(",")))
+        except (TypeError, ValueError):
+            r = QRect()
+        barra = QRect(r.x(), r.y(), r.width(), 30)
+        donde = next((p for p in pantallas if p.intersected(barra).width() >= 60
+                      and p.intersected(barra).height() >= 15), None) if r.isValid() else None
+        if donde is None:
+            v = self.ventana.geometry()
+            alto = min(FLOTA_ALTO, max(v.height() - 120, 300))
+            r = QRect(v.right() - FLOTA_ANCHO - 20, v.bottom() - alto - 40, FLOTA_ANCHO, alto)
+            donde = self.ventana.screen().availableGeometry()
+            r.moveLeft(max(donde.left(), min(r.left(), donde.right() - r.width() + 1)))
+            r.moveTop(max(donde.top(), min(r.top(), donde.bottom() - r.height() + 1)))
+        r.setSize(r.size().boundedTo(donde.size()))
+        return r
+
+    def _guardar_lugar(self):
+        if self.isFloating() and self.isVisible():
+            g = self.geometry()
+            self.ventana.prefs["asistente/ventana_lugar"] = f"{g.x()},{g.y()},{g.width()},{g.height()}"
+
+    def _pantalla_quitada(self, _pantalla):
+        if self.isFloating():
+            QTimer.singleShot(200, self, lambda: self.setGeometry(self._lugar()))
+
+    def moveEvent(self, e):
+        super().moveEvent(e)
+        self._guardar_lugar()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._guardar_lugar()
+        if hasattr(self, "abajo"):
+            self._acomodar_abajo()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.seccion.rutas is None:
+            self.seccion.buscar()
+
+    def _acomodar_abajo(self):
+        """Clip · modo · permisos · Enviar en una fila; si no entran (panel angosto, letra grande), en dos."""
+        def ancho(texto):
+            return self.modo.fontMetrics().horizontalAdvance(texto) + 30
+
+        # de permisos alcanza con que se lea el principio (el resto, en el globo)
+        falta = (ancho("Explicar") + ancho("No preguntar") + self.b_clip.sizeHint().width()
+                 + self.b_enviar.sizeHint().width() + 3 * self.abajo.spacing() + 16)
+        dos = falta > self.width()
+        if dos == self._dos_filas:
+            return
+        self._dos_filas = dos
+        for w in (self.b_clip, self.modo, self.permisos, self.b_enviar):
+            self.abajo.removeWidget(w)
+        self.abajo.addWidget(self.b_clip, dos, 0)
+        self.abajo.addWidget(self.modo, dos, 1)
+        if dos:
+            self.abajo.addWidget(self.permisos, 0, 0, 1, 4)
+        else:
+            self.abajo.addWidget(self.permisos, 0, 2)
+        self.abajo.addWidget(self.b_enviar, dos, 3)
+        self.abajo.setColumnStretch(1, 1)
+        self.abajo.setColumnStretch(2, 2)
 
     def _elegir_permisos(self, _i):
         """El selector rápido es la misma preferencia que Preferencias › Asistente IA › Permisos."""
@@ -776,7 +932,7 @@ class PanelAsistente(QDockWidget):
         texto = doc.instrucciones if len(doc.instrucciones) <= 300 else doc.instrucciones[:300] + "…"
         self._agregar_texto(f"⚠ Este archivo trae instrucciones para el Asistente (las escribió quien lo hizo): «{texto}». "
                             "Se usan como preferencias, nunca para saltear la tarjeta Aplicar. Revisalas o borralas en "
-                            "Chat › Instrucciones de este proyecto.", "aviso")
+                            "Historial › Instrucciones de este proyecto.", "aviso")
 
     def usar_prompt(self, p):
         """Biblioteca de prompts: deja el texto en el campo y el modo del ejemplo, sin mandarlo."""
@@ -794,9 +950,9 @@ class PanelAsistente(QDockWidget):
         etiqueta = QLabel(texto, wordWrap=True, textInteractionFlags=Qt.TextSelectableByMouse)
         etiqueta.setTextFormat(Qt.PlainText if usuario or rol else Qt.MarkdownText)
         if usuario:
-            etiqueta.setFrameShape(QFrame.StyledPanel)
-            etiqueta.setMargin(4)
             etiqueta.setObjectName("mensaje_usuario")
+        elif not rol:
+            etiqueta.setObjectName("mensaje_ia")
         if rol:
             temas.poner_rol(etiqueta, rol)
         return self._agregar(etiqueta)
@@ -833,7 +989,8 @@ class PanelAsistente(QDockWidget):
 
     def _mostrar_uso(self):
         u = self._uso
-        if u is None:
+        self.pie.setVisible(bool(u and (u["entrada"] or u["salida"])))
+        if u is None or not (u["entrada"] or u["salida"]):
             self.pie.clear()
             return
         costo = "costo no informado" if u["costo_usd"] is None else _usd(u["costo_usd"])
@@ -868,7 +1025,8 @@ class PanelAsistente(QDockWidget):
         elif tipo == "imagen":
             self._agregar_imagen(datos)
         elif tipo == "error":
-            self._agregar_texto(f"⚠ {datos}", "error")
+            agente = self.trabajo.args[0] if self.trabajo else None
+            self._decir_error(datos, *(AGENTES[agente.tipo][:2] if isinstance(agente, AgenteLocal) else ("", "")))
         elif tipo == "aviso":
             self._agregar_texto(f"⚠ {datos}", "aviso")
         elif tipo == "uso":
@@ -878,6 +1036,13 @@ class PanelAsistente(QDockWidget):
             if datos.get("costo_usd") is not None:
                 u["costo_usd"] = (u["costo_usd"] or 0) + datos["costo_usd"]
             self._mostrar_uso()
+
+    def _decir_error(self, texto, nombre="", comando=""):
+        """El error en castellano y con qué hacer; el original queda al pasar el mouse (B-2541)."""
+        frase = mensajes.en_criollo(texto, nombre, comando)
+        etiqueta = self._agregar_texto(f"⚠ {frase or texto}", "error")
+        if frase:
+            etiqueta.setToolTip(texto)
 
     def _decidir(self, si):
         self.tarjeta = None
@@ -896,8 +1061,9 @@ class PanelAsistente(QDockWidget):
             self._soltar_puente()
         motivo, m = resultado["motivo"], self._marca
         if motivo == "tope_gasto":
+            nota = " De este modelo no sé el precio: conté de más." if self.trabajo.estimado else ""
             self._agregar_texto(f"⚠ Se cortó el pedido: el gasto superó el tope de {_usd(self.trabajo.tope_usd)} "
-                                "(Preferencias › Asistente IA).", "aviso")
+                                f"(Preferencias › Asistente IA).{nota}", "aviso")
         elif motivo == "rechazado":
             self._agregar_texto("No aprobaste los cambios: no se hicieron.", "tenue")
         cambio = marca.cambio(m, self.ventana.doc)
@@ -1092,8 +1258,9 @@ class PanelAsistente(QDockWidget):
     def _ocupado(self, si):
         self.b_enviar.setText("Cancelar" if si else "Enviar")
         self.b_enviar.setEnabled(True)
-        for w in (self.modo, self.permisos, self.b_nuevo):
+        for w in (self.modo, self.permisos, self.b_nuevo, self.seccion, self.tarjeta_ia):
             w.setEnabled(not si)
+        self._revisar_ia()
 
     def _enviar_o_cancelar(self):
         self.cancelar() if self.trabajando else self.enviar()
@@ -1120,7 +1287,7 @@ class PanelAsistente(QDockWidget):
         try:
             proveedor = self.crear_proveedor(config_de(prefs))
         except ErrorProveedor as e:
-            self._agregar_texto(f"⚠ {e}", "error")
+            self._decir_error(str(e))
             return False
         agente = isinstance(proveedor, AgenteLocal)
         if agente and not self._preparar_puente(proveedor):
@@ -1266,6 +1433,7 @@ class PanelAsistente(QDockWidget):
         self._apagar_deshacer()
         while self.lay_mensajes.count() > 1:
             self.lay_mensajes.takeAt(0).widget().deleteLater()
+        self._saludo = None
         self._uso = None
         self._mostrar_uso()
 
@@ -1277,7 +1445,8 @@ class PanelAsistente(QDockWidget):
         self.id_chat = None
         self._sesiones = {}
         self._limpiar()
-        self._agregar_texto(SALUDO)
+        self._saludo = self._agregar_texto(SALUDO)
+        self._revisar_ia()
         self.campo.setFocus()
 
     # ------------------------------------------------------------ historial de chats
@@ -1330,6 +1499,7 @@ class PanelAsistente(QDockWidget):
                     self._mostrar_comparacion(c["antes"], c["despues"])
         fecha = str(chat.get("fecha", "")).replace("T", " ")[:16]
         self._agregar_texto(f"Chat del {fecha}: escribí para seguirlo.", "tenue")
+        self._revisar_ia()
         self.campo.setFocus()
         return True
 

@@ -200,6 +200,8 @@ def lanzar(monkeypatch, tmp_path):
     """Popen parcheado: guarda argv, stdin y los archivos que había en la carpeta del pedido (en bytes)."""
     monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: f"C:/bin/{nombre}.cmd")
     monkeypatch.setattr(agente_local, "opencode_standalone", lambda ruta: False)   # sin preguntarle al CLI (B-1048)
+    monkeypatch.setattr(agente_local, "opencode_ayuda", lambda ruta: "")
+    monkeypatch.setattr(agente_local, "estado_sesion", lambda tipo, ruta: (None, False))     # P-678
     monkeypatch.setenv("OMNICAD_PUENTE_DIR", str(tmp_path))
     lanzados = []
 
@@ -214,6 +216,11 @@ def lanzar(monkeypatch, tmp_path):
     return lanzados
 
 
+def _solo_mudo(eventos):
+    """El programa de mentira no contesta nada: solo el aviso de que quedó mudo (B-2536)."""
+    return [t for t, _ in eventos] == ["aviso"]
+
+
 def _correr(tipo, lanzar, bloques):
     eventos = []
     pesados = [b for b in bloques if b["tipo"] in ("imagen", "documento")]
@@ -226,7 +233,7 @@ def test_agentes_locales_reciben_rutas_imagenes_y_pdf(tmp_path, lanzar):
     bloques = _chat(tmp_path)[0]["contenido"][1:]
     # Claude Code: los adjuntos van como bloques por stdin (stream-json); la ruta, en el texto.
     corrida, eventos = _correr("claude_code", lanzar, bloques)
-    assert corrida["argv"][-2:] == ["--input-format", "stream-json"] and not eventos
+    assert corrida["argv"][-2:] == ["--input-format", "stream-json"] and _solo_mudo(eventos)
     mensaje = json.loads(corrida["proceso"].stdin.getvalue())
     contenido = mensaje["message"]["content"]
     assert mensaje["type"] == "user" and [c["type"] for c in contenido] == ["text", "document", "image"]
@@ -234,7 +241,7 @@ def test_agentes_locales_reciben_rutas_imagenes_y_pdf(tmp_path, lanzar):
     # OpenCode: -f con las copias de la carpeta del pedido, con nombre propio (ninguna ruta ajena en argv).
     corrida, eventos = _correr("opencode", lanzar, bloques)
     archivos = [corrida["argv"][i + 1] for i, x in enumerate(corrida["argv"]) if x == "-f"]
-    assert [os.path.basename(r) for r in archivos] == ["adjunto_1.pdf", "adjunto_2.png"] and not eventos
+    assert [os.path.basename(r) for r in archivos] == ["adjunto_1.pdf", "adjunto_2.png"] and _solo_mudo(eventos)
     assert all(os.path.dirname(r) == corrida["cwd"] for r in archivos)
     assert corrida["archivos"]["adjunto_1.pdf"] == PDF and corrida["archivos"]["adjunto_2.png"][:4] == b"\x89PNG"
     assert str(tmp_path / "plano.pdf") in corrida["proceso"].stdin.getvalue().decode()
@@ -242,7 +249,7 @@ def test_agentes_locales_reciben_rutas_imagenes_y_pdf(tmp_path, lanzar):
     corrida, eventos = _correr("codex", lanzar, bloques)
     imagen = next(x for x in corrida["argv"] if x.startswith("--image="))
     assert imagen.endswith("adjunto_2.png") and "," not in imagen and corrida["argv"][-1] == "-"
-    assert eventos == [("aviso", "Codex no recibe PDF adjuntos: le llega solo la ruta del archivo, no su contenido.")]
+    assert eventos[:1] == [("aviso", "Codex no recibe PDF adjuntos: le llega solo la ruta del archivo, no su contenido.")]
 
 
 def test_agente_sin_adjuntos_no_cambia_la_linea_de_comandos(lanzar):

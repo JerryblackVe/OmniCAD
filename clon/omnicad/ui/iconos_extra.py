@@ -1589,6 +1589,42 @@ def _reportar_problema(p):
     p.drawPoint(QPointF(16, 21))
 
 
+def _trazo_asistente(p):
+    """Trazo de la barra del Asistente (iconos_tema lo aclara en los temas oscuros)."""
+    p.setPen(QPen(GRIS_OSCURO, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(Qt.NoBrush)
+
+
+def _chat_nuevo(p):
+    """Chat nuevo: un globo con un +."""
+    _trazo_asistente(p)
+    p.drawRoundedRect(QRectF(5, 6, 22, 17), 4, 4)
+    p.drawPolyline([QPointF(10, 23), QPointF(9, 27), QPointF(15, 23)])
+    p.drawLine(QPointF(16, 10), QPointF(16, 19))
+    p.drawLine(QPointF(11.5, 14.5), QPointF(20.5, 14.5))
+
+
+def _chat_historial(p):
+    """Historial: un reloj."""
+    _trazo_asistente(p)
+    p.drawEllipse(QRectF(5, 5, 22, 22))
+    p.drawPolyline([QPointF(16, 10), QPointF(16, 16), QPointF(21, 19)])
+
+
+def _pegar_costado(p):
+    """Pegar al costado: la ventana con su columna derecha llena."""
+    _trazo_asistente(p)
+    p.drawRoundedRect(QRectF(4, 6, 24, 20), 3, 3)
+    p.fillRect(QRectF(19, 7, 8, 18), GRIS_OSCURO)
+
+
+def _soltar_ventana(p):
+    """Soltar: una ventana por encima de otra."""
+    _trazo_asistente(p)
+    p.drawPolyline([QPointF(9, 11), QPointF(5, 11), QPointF(5, 27), QPointF(21, 27), QPointF(21, 23)])
+    p.drawRoundedRect(QRectF(11, 5, 16, 16), 3, 3)
+
+
 def _clip(p):
     """Adjuntar (IA-9): clip de papel inclinado, solo trazo (iconos_tema lo aclara en temas oscuros)."""
     c = QPainterPath(QPointF(19, 10))
@@ -2617,7 +2653,8 @@ DIBUJOS_EXTRA = {
     # espacios de trabajo / varios
     "dibujo": _dibujo, "render": _render, "animacion": _animacion, "configuracion_tabla": _configuracion_tabla,
     "parametros_exportar": _parametros_exportar, "parametros_importar": _parametros_importar,
-    "secuencias": _secuencias, "asistente": _asistente, "clip": _clip, "reportar_problema": _reportar_problema,
+    "secuencias": _secuencias, "asistente": _asistente, "clip": _clip, "chat_nuevo": _chat_nuevo, "chat_historial": _chat_historial,
+    "pegar_costado": _pegar_costado, "soltar_ventana": _soltar_ventana, "reportar_problema": _reportar_problema,
     "plugins": _plugins, "macro_grabar": _macro_grabar,
     # pasos sin comando propio
     "grafo": _grafo, "insertar_diseno": _insertar_diseno, "importar_iges": _importar_iges,

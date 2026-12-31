@@ -36,6 +36,9 @@ from omnicad import api
 from omnicad.api import protocolo_puente
 from omnicad.cli.cmd_setup import ARGS_MCP, _comando_mcp
 
+from .. import precios
+from ..bucle import SIN_RESPUESTA
+from ..mensajes import MODELO_NO_VA, SIN_CUPO, SIN_MEMORIA, pedir_sesion
 from .. import herramientas  # el módulo y no la clase: herramientas → api → config → acá (ciclo)
 from .anthropic import _bloque
 from .base import ErrorProveedor
@@ -56,12 +59,7 @@ def _mcp(documento=None):
 ESPERA_HERRAMIENTA = 300   # s: la persona puede tardar en apretar Aplicar en la tarjeta de plan
 ESPERA_SERVIDOR = 60       # s: lo más que se espera a que escuche el omnicad-mcp por HTTP
 NO_LOGUEADO = re.compile(r"log ?in|logged|authenticat|unauthori[sz]ed|\b401\b|api key|credential", re.I)
-SIN_CUPO = re.compile(r"capacity|rate.?limit|usage.?limit|quota|too many requests|\b429\b|overloaded", re.I)
-# Windows sin memoria: el CLI no arranca (CreateProcess) o node no puede reservar (B-1053, 5/12)
-SIN_MEMORIA = re.compile(r"memory allocation|out of memory|not enough memory|no puede ejecutar el programa|"
-                         r"memoria insuficiente|insufficient (system )?resources", re.I)
-# p. ej. Codex: «The 'x' model is not supported when using Codex with a ChatGPT account» (su config pide otro)
-MODELO_NO_VA = re.compile(r"model.{0,40}not supported|model_not_found|unknown model|model.{0,40}does not exist", re.I)
+CLAUDE_MINIMO = (2, 1, 259)      # --permission-prompts (https://code.claude.com/docs/en/headless)
 if os.name == "nt":
     # sin ventana de consola (OmniCAD es una app de ventanas) y en su propio grupo, para matar el árbol entero
     LANZAR = {"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -165,15 +163,53 @@ def correr_corto(argv, espera):
 
 
 @functools.cache
-def opencode_standalone(ruta):
-    """True si `opencode run` acepta `--standalone` (OpenCode ≥ 2.3, B-1048): sin esa opción `run` se conecta al
-    servicio de fondo (`opencode serve --service`), que no lee OPENCODE_CONFIG_CONTENT y no conoce el agente
-    «omnicad». Las versiones viejas no tienen la opción y la rechazan. Se pregunta una vez por ruta."""
+def opencode_ayuda(ruta):
+    """Lo que dice `opencode run --help` (se pregunta una vez por ruta); "" si no contesta."""
     try:
         r = correr_corto([ruta, "run", "--help"], 60)
     except (OSError, subprocess.SubprocessError):
-        return False
-    return b"--standalone" in r.stdout + r.stderr
+        return ""
+    return (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+def opencode_standalone(ruta):
+    """True si `opencode run` acepta `--standalone` (OpenCode ≥ 2.3, B-1048): sin esa opción `run` se conecta al
+    servicio de fondo (`opencode serve --service`), que no lee OPENCODE_CONFIG_CONTENT y no conoce el agente
+    «omnicad». Las versiones viejas no tienen la opción y la rechazan."""
+    return "--standalone" in opencode_ayuda(ruta)
+
+
+def estado_sesion(tipo, ruta):
+    """(problema o None, se paga por pedido) antes de mandar (P-678). Solo frena lo que el programa dice seguro: si no
+    contesta o no entiende la pregunta, se sigue y habla el pedido."""
+    def preguntar(*args):
+        try:
+            r = correr_corto([ruta, *args], 30)
+        except (OSError, subprocess.SubprocessError):
+            return None, ""
+        return r.returncode, (r.stdout + b"\n" + r.stderr).decode("utf-8", "replace")
+
+    nombre, comando, _ = AGENTES[tipo]
+    if tipo == "claude_code":         # https://code.claude.com/docs/en/cli-reference (auth status: 0 o 1)
+        codigo, texto = preguntar("--version")
+        version = re.match(r"\s*(\d+)\.(\d+)\.(\d+)", texto) if codigo == 0 else None
+        if version and tuple(map(int, version.groups())) < CLAUDE_MINIMO:
+            return f"{nombre} es una versión vieja ({version.group(0).strip()}). Actualizalo y probá de nuevo.", True
+        codigo, texto = preguntar("auth", "status")
+        try:
+            datos = json.JSONDecoder().raw_decode(texto, max(texto.find("{"), 0))[0]
+        except ValueError:
+            datos = {}
+        datos = datos if isinstance(datos, dict) else {}
+        if codigo == 1 and datos.get("loggedIn") is False:
+            return pedir_sesion(nombre, comando), True
+        return None, datos.get("authMethod") not in ("claude.ai", "oauth_token")
+    if tipo == "codex":               # https://learn.chatgpt.com/docs/developer-commands (login status)
+        codigo, texto = preguntar("login", "status")
+        if codigo not in (None, 0) and "not logged in" in texto.lower():
+            return pedir_sesion(nombre, comando), False
+        return None, "api key" in texto.lower() or bool(os.environ.get("CODEX_API_KEY"))
+    return None, False                # OpenCode anda sin cuenta (modelos gratis) e informa el costo él
 
 
 @functools.cache
@@ -303,6 +339,8 @@ def _respuesta(contenido, es_error):
 class AgenteLocal:
     """Un CLI instalado. `sesion` es el id de su conversación: el panel lo guarda para seguir el chat."""
 
+    tope_usd = 0.0     # gasto máximo del pedido (B-2537); 0 = sin tope
+    de_pago = True     # lo dice estado_sesion antes de lanzar
     documento = None   # sin ventana (assistant_ask): el .omnicad sobre el que trabaja, en vez de la app abierta
 
     def __init__(self, tipo, ruta="", modelo="", variante=""):
@@ -354,6 +392,8 @@ class AgenteLocal:
                     "--permission-prompts", "none", "--append-system-prompt-file", sistema]
             argv += ["--model", self.modelo] if self.modelo else []
             argv += ["--effort", self.variante] if self.variante else []
+            if self.tope_usd > 0 and self.de_pago:     # con clave de API, el propio Claude Code corta
+                argv += ["--max-budget-usd", f"{self.tope_usd:g}"]
             argv += ["--resume", self.sesion] if self.sesion else []
             argv += ["--input-format", "stream-json"] if archivos else []   # los adjuntos van como bloques por stdin
             return argv, {"MCP_TOOL_TIMEOUT": str(ESPERA_HERRAMIENTA * 1000)}
@@ -370,12 +410,18 @@ class AgenteLocal:
                                             "permission": {"*": "deny", "omnicad_*": "allow"},
                                             # solo las de OmniCAD en el contexto: los MCP del usuario no gastan tokens
                                             "tools": {"*": False, "omnicad_*": True}}}}
-            argv = [self.ruta, "run", "--format", "json", "--agent", "omnicad", "--title", "OmniCAD"]
+            ayuda = opencode_ayuda(self.ruta)
+
+            def admite(opcion):      # B-2546: si la ayuda no nombra una opción (OpenCode 2), no se manda
+                return "--format" not in ayuda or opcion in ayuda
+
+            argv = [self.ruta, "run", "--format", "json", "--agent", "omnicad"]
+            argv += ["--title", "OmniCAD"] if admite("--title") else []
             argv += ["--standalone"] if standalone else []                        # B-1048: la config en línea
-            argv += ["-m", self.modelo] if self.modelo else []
-            argv += ["--variant", self.variante] if self.variante else []
-            argv += ["-s", self.sesion] if self.sesion else []
-            argv += [x for ruta, _tipo in archivos for x in ("-f", ruta)]
+            argv += ["-m", self.modelo] if self.modelo and admite("--model") else []
+            argv += ["--variant", self.variante] if self.variante and admite("--variant") else []
+            argv += ["-s", self.sesion] if self.sesion and admite("--session") else []
+            argv += [x for ruta, _tipo in archivos for x in ("-f", ruta)] if admite("--file") else []
             # config en línea (encima de la del usuario, sin tocar su archivo global)
             return argv, {"OPENCODE_CONFIG_CONTENT": json.dumps(config, ensure_ascii=False)}
         # `exec resume` no acepta --sandbox: el sandbox va por -c y las opciones después del subcomando
@@ -441,7 +487,9 @@ class AgenteLocal:
                                                                          "cache_read_input_tokens")),
                                "salida": u.get("output_tokens") or 0, "costo_usd": None,
                                "cache": u.get("cache_read_input_tokens") or 0})
-                if evento.get("is_error") or evento.get("subtype") != "success":
+                if evento.get("subtype") == "error_max_budget_usd":
+                    estado["tope"] = True
+                elif evento.get("is_error") or evento.get("subtype") != "success":
                     error(f"Claude Code terminó con error: {evento.get('result') or evento.get('subtype')}")
         elif self.tipo == "opencode":
             self.sesion = evento.get("sessionID") or self.sesion
@@ -459,9 +507,13 @@ class AgenteLocal:
             elif tipo == "step_finish":
                 t = parte.get("tokens") or {}
                 cache = t.get("cache") or {}
-                emitir("uso", {"entrada": (t.get("input") or 0) + (cache.get("read") or 0) + (cache.get("write") or 0),
-                               "salida": (t.get("output") or 0) + (t.get("reasoning") or 0), "costo_usd": None,
-                               "cache": cache.get("read") or 0})
+                entrada = (t.get("input") or 0) + (cache.get("read") or 0) + (cache.get("write") or 0)
+                salida = (t.get("output") or 0) + (t.get("reasoning") or 0)
+                costo, estimado = parte.get("cost"), {}
+                if costo is None and self.tope_usd > 0:     # B-2537: no informa el costo: cuenta de precaución
+                    costo, estimado = precios.de_precaucion(entrada, salida), {"estimado": True}
+                emitir("uso", {"entrada": entrada, "salida": salida, "costo_usd": costo,
+                               "cache": cache.get("read") or 0, **estimado})
             elif tipo == "error":
                 e = evento.get("error") or {}
                 error("OpenCode: " + str((e.get("data") or {}).get("message") or e.get("message") or e.get("name")
@@ -494,26 +546,36 @@ class AgenteLocal:
         """
         # «cache»: la parte de la entrada que el modelo relee de su caché (cuesta ~10 %; IA-11)
         resultado = {"motivo": "fin", "uso": {"entrada": 0, "salida": 0, "cache": 0, "costo_usd": None}}
-        estado = {"pendientes": {}, "error": "", "errores": set(), "ayuda_cupo": False}
+        estado = {"pendientes": {}, "error": "", "errores": set(), "ayuda_cupo": False, "dijo": False, "tope": False}
+        problema, self.de_pago = estado_sesion(self.tipo, self.ruta)
+        if problema:
+            raise ErrorProveedor(problema)
+        if self.tipo == "codex" and self.de_pago and self.tope_usd > 0:     # B-2537: nunca a ciegas
+            raise ErrorProveedor("Codex con clave de API no avisa cuánto gasta y no puedo cortar en el tope. Entrá "
+                                 "con tu cuenta de ChatGPT o poné el tope en 0 en Preferencias › Asistente IA.")
+        cortado = threading.Event()
 
         def emitir(tipo, datos):
             if tipo == "error":
                 if datos in estado["errores"]:   # Codex manda el mismo error en «error» y en «turn.failed»
                     return
                 estado["errores"].add(datos)
+            if tipo in ("texto", "herramienta", "imagen", "error"):
+                estado["dijo"] = True
             if tipo == "uso":
                 for k in ("entrada", "salida", "cache"):
                     resultado["uso"][k] += datos.get(k) or 0
+                if datos.get("costo_usd") is not None:
+                    resultado["uso"]["costo_usd"] = (resultado["uso"]["costo_usd"] or 0) + datos["costo_usd"]
             if al_evento is not None:
                 al_evento(tipo, datos)
             if tipo == "error" and SIN_CUPO.search(datos) and not estado["ayuda_cupo"]:
                 estado["ayuda_cupo"] = True
-                emitir("aviso", "El modelo está saturado o sin cupo: probá otro modelo en Preferencias › Asistente IA "
-                                "› Modelo, o esperá unos minutos.")
+                emitir("aviso", "El modelo está saturado o sin cupo: elegí otro en «Modelo», arriba, o esperá unos "
+                                "minutos.")
             elif tipo == "error" and MODELO_NO_VA.search(datos) and not estado["ayuda_cupo"]:     # B-1052
                 estado["ayuda_cupo"] = True
-                emitir("aviso", "Ese modelo no anda con tu cuenta: elegí otro de la lista en Preferencias › "
-                                "Asistente IA › Modelo.")
+                emitir("aviso", "Ese modelo no anda con tu cuenta: elegí otro en «Modelo», arriba.")
             elif tipo == "error" and SIN_MEMORIA.search(datos) and not estado["ayuda_cupo"]:      # B-1053
                 estado["ayuda_cupo"] = True
                 emitir("aviso", "A la PC le falta memoria: cerrá programas o sesiones que no uses y probá de nuevo.")
@@ -553,6 +615,7 @@ class AgenteLocal:
             def vigilar():
                 while proceso.poll() is None:
                     if cancelado is not None and cancelado():
+                        cortado.set()
                         matar(proceso)
                         return
                     time.sleep(0.1)
@@ -582,16 +645,23 @@ class AgenteLocal:
             proceso.wait()
             escritor.join(5)
             lector.join(5)
+            for tubo, libre in ((proceso.stdout, True), (proceso.stderr, not lector.is_alive())):
+                if libre and hasattr(tubo, "close"):
+                    tubo.close()
         if self.documento is not None:
             apagar_servidor()      # tiene el documento en memoria: no sirve para el pedido siguiente
-        if cancelado is not None and cancelado():
+        # un pedido que terminó solo no se deshace aunque el último paso haya pasado el tope
+        if cancelado is not None and cancelado() and (cortado.is_set() or proceso.returncode != 0):
             resultado["motivo"] = "cancelado"
+        elif estado["tope"]:
+            resultado["motivo"] = "tope_gasto"
         elif estado["error"] or proceso.returncode != 0:
             if not estado["error"]:
                 detalle = " ".join(errores)[-500:] or f"código de salida {proceso.returncode}"
                 emitir("error", f"{self.nombre} terminó con error: {detalle}")
             if NO_LOGUEADO.search(" ".join(errores) + estado["error"]):
-                emitir("error", f"¿{self.nombre} está logueado? Abrí una terminal, corré «{AGENTES[self.tipo][1]}» "
-                                "y entrá con tu cuenta.")
+                emitir("error", pedir_sesion(self.nombre, AGENTES[self.tipo][1]))
             resultado["motivo"] = "error"
+        elif not estado["dijo"]:                       # B-2536: que no quede mudo
+            emitir("aviso", SIN_RESPUESTA)
         return resultado

@@ -25,7 +25,9 @@ from pathlib import Path
 from . import config
 from .proveedores.agente_local import AGENTES, SEGURO, correr_corto, ejecutable
 
-CLAUDE_CODE = ["fable", "opus", "sonnet", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5",
+# Alias y nombres: https://code.claude.com/docs/en/model-config y
+# https://platform.claude.com/docs/en/models/overview (2026-12-31)
+CLAUDE_CODE = ["fable", "opus", "sonnet", "haiku", "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6",
                "claude-haiku-5-5"]
 ESFUERZOS_CLAUDE = ["low", "medium", "high", "xhigh", "max"]
 SIN_ESFUERZO = re.compile(r"claude-3-|claude-(opus-4-[01]|sonnet-4-[05]|haiku-4-5)\b")
@@ -131,10 +133,11 @@ def _claude():
 
 def _api(proveedor, base_url):
     """Los modelos de `GET /models` (Anthropic u OpenAI compatible)."""
-    variable = config.variable_clave(proveedor)
-    clave = os.environ.get(variable) if variable else None
+    clave = config.clave_de_api(proveedor, "" if proveedor == "anthropic" else base_url)
     if proveedor in ("anthropic", "openai") and not clave:
-        raise RuntimeError(f"falta la variable {variable}")
+        raise RuntimeError(f"falta la clave (o la variable {config.variable_clave(proveedor)})")
+    if clave and not all("!" <= c <= "~" for c in clave):     # urllib la repetiría en su mensaje de error
+        raise RuntimeError("la clave tiene espacios o caracteres raros: pegala de nuevo")
     if proveedor == "anthropic":
         url, encabezados = "https://api.anthropic.com/v1/models?limit=100", {"x-api-key": clave,
                                                                             "anthropic-version": "2023-06-01"}
@@ -144,7 +147,10 @@ def _api(proveedor, base_url):
         encabezados = {"authorization": f"Bearer {clave}"} if clave and proveedor != "local" else {}
     with urllib.request.urlopen(urllib.request.Request(url, headers=encabezados), timeout=ESPERA) as r:
         datos = json.loads(r.read().decode("utf-8"))
-    return [m["id"] for m in datos.get("data") or [] if isinstance(m, dict) and m.get("id")]
+    ids = [m["id"] for m in datos.get("data") or [] if isinstance(m, dict) and m.get("id")]
+    if not ids and proveedor == "local":
+        raise RuntimeError("el servidor no tiene ningún modelo: descargá uno en Ollama o LM Studio")
+    return ids
 
 
 def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):

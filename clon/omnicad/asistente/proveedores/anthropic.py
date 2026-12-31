@@ -1,36 +1,22 @@
 """Proveedor de Claude por clave de API (Anthropic Messages API), con urllib y sin SDK."""
 import base64
+import json
+import re
 
+from .. import precios
 from .base import ErrorProveedor, PedidoHerramienta, Proveedor, Respuesta, clave_de, pedir_json
 
 URL = "https://api.anthropic.com/v1/messages"
 VERSION_API = "2023-06-01"
-# USD por millón de tokens (entrada, salida). Fuente: skill claude-api, tabla «Current Models» del 2026-10-06.
-# shortcut: Haiku 5.5 cobra 0,50/2,50 con más de 100K de entrada; ajustar si se usa con contextos tan largos.
-PRECIOS = {
-    "claude-fable-5-1": (10.0, 50.0),
-    "claude-fable-5": (10.0, 50.0),
-    "claude-opus-5-5": (4.0, 20.0),
-    "claude-opus-5": (5.0, 25.0),
-    "claude-opus-4-8": (5.0, 25.0),
-    "claude-sonnet-5-5": (2.0, 10.0),
-    "claude-sonnet-5": (2.0, 10.0),
-    "claude-haiku-5-5": (0.10, 0.50),
-    "claude-haiku-4-5": (1.0, 5.0),
-}
-
-
 CACHE = {"type": "ephemeral"}
-ESCRIBIR_CACHE, LEER_CACHE = 1.25, 0.1    # × el precio de entrada (skill claude-api, caché de 5 min)
+ESFUERZOS = ("low", "medium", "high", "xhigh", "max")
+# Los que aceptan `output_config.effort` (https://platform.claude.com/docs/en/build-with-claude/effort, 2026-12-31)
+CON_ESFUERZO = re.compile(r"claude-(fable|mythos|opus-5|opus-4-[5-8]|sonnet-5|sonnet-4-6|haiku-5)")
 
 
 def costo_usd(modelo, entrada, salida, cache_escrita=0, cache_leida=0):
-    """Costo del pedido según PRECIOS; None si el modelo no está en la tabla. `entrada` es la NO cacheada."""
-    if modelo not in PRECIOS:
-        return None
-    precio_entrada, precio_salida = PRECIOS[modelo]
-    return ((entrada + cache_escrita * ESCRIBIR_CACHE + cache_leida * LEER_CACHE) * precio_entrada
-            + salida * precio_salida) / 1_000_000
+    """Costo del pedido (precios.py); None si no se conoce el del modelo. `entrada` es la NO cacheada."""
+    return precios.claude(modelo, entrada, salida, cache_escrita, cache_leida)
 
 
 def _bloque(bloque):
@@ -49,8 +35,9 @@ def _bloque(bloque):
 
 
 class ProveedorAnthropic(Proveedor):
-    def __init__(self, modelo="claude-opus-5-5", clave=None, timeout=300, max_tokens=16000):
+    def __init__(self, modelo="claude-opus-5-6", clave=None, timeout=300, max_tokens=16000, esfuerzo=""):
         self.modelo, self.timeout, self.max_tokens = modelo, timeout, max_tokens
+        self.esfuerzo = esfuerzo if esfuerzo in ESFUERZOS and CON_ESFUERZO.match(modelo or "") else ""
         self.clave = clave_de(clave, "ANTHROPIC_API_KEY")
         if not self.clave:
             raise ErrorProveedor("Falta la clave de API de Anthropic: definí la variable ANTHROPIC_API_KEY.")
@@ -66,6 +53,8 @@ class ProveedorAnthropic(Proveedor):
             "messages": [{"role": "user" if m["rol"] == "usuario" else "assistant",
                           "content": [_bloque(b) for b in m["contenido"]]} for m in mensajes],
         }
+        if self.esfuerzo:
+            cuerpo["output_config"] = {"effort": self.esfuerzo}
         if herramientas:
             cuerpo["tools"] = [{"name": h["nombre"], "description": h["descripcion"], "input_schema": h["esquema"]}
                                for h in herramientas]
@@ -76,8 +65,9 @@ class ProveedorAnthropic(Proveedor):
 
     def responder(self, sistema, mensajes, herramientas):
         """Manda la conversación y traduce texto, pedidos de herramientas y uso."""
-        datos = pedir_json(URL, self.cuerpo(sistema, mensajes, herramientas),
-                           {"x-api-key": self.clave, "anthropic-version": VERSION_API}, self.timeout, self.clave)
+        cuerpo = self.cuerpo(sistema, mensajes, herramientas)
+        datos = pedir_json(URL, cuerpo, {"x-api-key": self.clave, "anthropic-version": VERSION_API}, self.timeout,
+                           self.clave)
         if datos.get("stop_reason") == "refusal":
             categoria = (datos.get("stop_details") or {}).get("category") or "sin categoría"
             raise ErrorProveedor(f"El modelo se negó a responder (filtro de seguridad: {categoria}).")
@@ -85,10 +75,17 @@ class ProveedorAnthropic(Proveedor):
         uso = datos.get("usage") or {}
         entrada, salida = uso.get("input_tokens") or 0, uso.get("output_tokens") or 0
         escrita, leida = uso.get("cache_creation_input_tokens") or 0, uso.get("cache_read_input_tokens") or 0
+        texto = "\n".join(b["text"] for b in contenido if b.get("type") == "text")
+        costo = costo_usd(self.modelo, entrada, salida, escrita, leida) if uso else None
+        estimado = costo is None
+        if estimado:            # B-2537: sin precio o sin tokens, se cuenta como caro
+            if not uso:         # aprox. 3 caracteres por token: de más antes que de menos
+                entrada, salida = len(json.dumps(cuerpo)) // 3, len(json.dumps(contenido)) // 3
+            costo = precios.de_precaucion(entrada + escrita + leida, salida)
         return Respuesta(
-            texto="\n".join(b["text"] for b in contenido if b.get("type") == "text"),
+            texto=texto,
             herramientas=[PedidoHerramienta(b["id"], b["name"], b.get("input") or {})
                           for b in contenido if b.get("type") == "tool_use"],
-            uso={"entrada": entrada + escrita + leida, "salida": salida,
-                 "costo_usd": costo_usd(self.modelo, entrada, salida, escrita, leida), "cache": leida},
+            uso={"entrada": entrada + escrita + leida, "salida": salida, "costo_usd": costo, "cache": leida,
+                 **({"estimado": True} if estimado else {})},
         )

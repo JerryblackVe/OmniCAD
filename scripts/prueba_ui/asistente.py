@@ -263,7 +263,11 @@ def modelos_en_preferencias():
     try:
         dlg = abrir()
         proveedor, modelo, variante = (dlg.controles[f"asistente/{k}"] for k in ("proveedor", "modelo", "variante"))
+        hay = modelos.detectar_clis()                    # los que no estén en esta PC salen en gris: no se eligen
+        con_lista = "codex" if hay["codex"] else "claude_code"
         for tipo, minimo in (("claude_code", 7), ("codex", 2), ("opencode", 2)):
+            if not hay[tipo]:
+                continue
             elegido = elegir_con_teclado(proveedor, tipo)
             listo = esperar_lista(dlg)
             items = [modelo.itemText(i) for i in range(modelo.count())]
@@ -273,7 +277,7 @@ def modelos_en_preferencias():
                   f"{dlg.estado_modelos.text()} · {items[:4]}")
             A.foto(dlg, f"asistente_pref_modelos_{tipo}")
         # Codex de nuevo, para elegir modelo y esfuerzo con el teclado (la lista ya está en memoria).
-        elegir_con_teclado(proveedor, "codex")
+        elegir_con_teclado(proveedor, con_lista)
         esperar_lista(dlg)
         modelo.setFocus()
         QTest.keyClick(modelo, Qt.Key_Down)                  # del «de fábrica» al primer modelo de la lista
@@ -282,15 +286,18 @@ def modelos_en_preferencias():
         A.reg(AR, "Codex: flecha abajo en Modelo elige el primero y Esfuerzo ofrece sus niveles",
               modelo.currentIndex() == 1 and "high" in esfuerzos, f"{modelo.currentText()} · {esfuerzos}")
         variante.setFocus()
-        QTest.keyClick(variante.lineEdit(), Qt.Key_A, Qt.ControlModifier)
-        QTest.keyClicks(variante.lineEdit(), "high")
+        if variante.lineEdit() is None:                      # sin Codex en esta PC: se elige, no se escribe
+            elegir_con_teclado(variante, "high")
+        else:
+            QTest.keyClick(variante.lineEdit(), Qt.Key_A, Qt.ControlModifier)
+            QTest.keyClicks(variante.lineEdit(), "high")
         A.reg(AR, "Esfuerzo: escribir «high» a mano", variante.currentText() == "high", variante.currentText())
         elegido = modelo.currentText()
         QTest.mouseClick(dlg.b_aceptar, Qt.LeftButton)
         A.esperar(150)
         A.reg(AR, "Aceptar guarda Codex con el modelo elegido y el esfuerzo",
               (v.prefs["asistente/proveedor"], v.prefs["asistente/modelo"], v.prefs["asistente/variante"])
-              == ("codex", elegido, "high"), (v.prefs["asistente/modelo"], v.prefs["asistente/variante"]))
+              == (con_lista, elegido, "high"), (v.prefs["asistente/modelo"], v.prefs["asistente/variante"]))
         dlg = abrir()
         modelo = dlg.controles["asistente/modelo"]
         esperar_lista(dlg)
@@ -350,10 +357,9 @@ def suscripcion(p):
     A.foto(dlg, "asistente_pref_suscripcion")
     QTest.mouseClick(dlg.b_aceptar, Qt.LeftButton)
     A.esperar(200)
-    A.reg(AR, "Aceptar guarda proveedor y ruta, y la cabecera del panel muestra Claude Code sin modelo",
+    A.reg(AR, "Aceptar guarda proveedor y ruta, y el panel muestra Claude Code",
           v.prefs["asistente/proveedor"] == "claude_code" and v.prefs["asistente/ruta_claude_code"] ==
-          "D:/no/existe/claude.exe" and p.etiqueta_modelo.text() == "Claude Code (tu suscripción)",
-          p.etiqueta_modelo.text())
+          "D:/no/existe/claude.exe" and p.seccion.ia.currentData() == "claude_code", p.seccion.ia.currentText())
     p.crear_proveedor = config.crear_proveedor
     escribir(p, "caja", Qt.Key_Return)
     A.reg(AR, "con una ruta que no existe, el chat dice claro que no está instalado y dónde lo buscó",
@@ -938,8 +944,14 @@ def pedido():
     A.esperar(200)
     p = v.asistente
     A.reg(AR, "clic en el botón Asistente abre el panel", p is not None and p.isVisible() and boton.isVisible())
+    A.reg(AR, "de fábrica el panel flota", p.isFloating())
     A.reg(AR, "el foco queda en el campo", QApplication.focusWidget() is p.campo, f"foco={QApplication.focusWidget()}")
-    A.reg(AR, "cabecera con proveedor y modelo", "·" in p.etiqueta_modelo.text(), p.etiqueta_modelo.text())
+    if hasattr(p, "barra"):                     # (OMNICAD_CODIGO puede ser una versión sin ventana suelta)
+        QTest.mouseClick(p.barra.b_pegar, Qt.LeftButton)      # lo que sigue mide el panel pegado al costado
+        A.esperar(200)
+        A.reg(AR, "«Pegar» lo deja al costado", not p.isFloating())
+        A.reg(AR, "arriba se eligen la IA y el modelo", p.seccion.ia.isVisible() and p.seccion.modelo.isVisible()
+              and bool(p.seccion.ia.currentText()), p.seccion.ia.currentText())
     A.foto(v, "asistente_abierto")
     A.reg(AR, "IA-15: de fábrica las herramientas no se muestran y los permisos son «una vez por pedido»",
           not v.prefs["asistente/ver_herramientas"] and p.permisos.currentData() == "una_vez"
@@ -1164,7 +1176,7 @@ def pedido():
     A.esperar(50)                              # los mensajes viejos se borran con deleteLater
     A.reg(AR, "+ empieza un chat nuevo", p.mensajes == [] and lineas(p) == [] and p.pie.text() == ""
           and p.id_chat is None)
-    A.reg(AR, "la estrella avisa que es IA", "puede equivocarse" in p.b_aviso.toolTip())
+    A.reg(AR, "el título avisa que es IA", "puede equivocarse" in p.barra.titulo.toolTip())
     historial_chats(p, guardado, n_lineas)
     rutas = adjuntos_ui(p)
 

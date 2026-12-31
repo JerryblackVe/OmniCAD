@@ -7,6 +7,9 @@ from omnicad.api.errores import error
 from .herramientas import Herramientas, recortar
 
 
+SIN_RESPUESTA = "La IA no contestó nada. Probá de nuevo o elegí otro modelo."
+
+
 def sin_imagenes(valor):
     """Respuesta de una herramienta sin las imágenes (Preferencias › «mandar imágenes del visor» apagado)."""
     if isinstance(valor, api.Imagen):
@@ -68,6 +71,8 @@ def correr(proveedor, mensajes, ejecutar, herramientas=None, sistema="", al_even
         contenido += [{"tipo": "pedido_herramienta", "id": p.id, "nombre": p.nombre, "args": p.args}
                       for p in respuesta.herramientas]
         if not contenido:  # la API de Claude rechaza un mensaje de asistente vacío
+            if vuelta == 0:  # B-2536: que no quede mudo
+                emitir("aviso", SIN_RESPUESTA)
             resultado["motivo"] = "fin"
             return resultado
         mensajes.append({"rol": "asistente", "contenido": contenido})

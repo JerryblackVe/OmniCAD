@@ -7435,7 +7435,7 @@ Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el his
 
 ### `get_assistant_config`
 
-Configuración del Asistente IA (Preferencias › Asistente IA): proveedor, modelo, base_url, modo por defecto, tope de gasto, imágenes, instrucciones propias, permisos y si el chat muestra las herramientas. De la clave de API solo dice qué variable de entorno la lleva y si está definida; nunca su valor.
+Configuración del Asistente IA (Preferencias › Asistente IA): proveedor, modelo, base_url, modo por defecto, tope de gasto, imágenes, instrucciones propias, permisos y si el chat muestra las herramientas. De la clave de API solo dice si hay una y de dónde sale (variable de entorno o llavero del sistema); nunca su valor.
 
 - Modifica el documento: no.
 - Parámetros: ninguno.
