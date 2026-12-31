@@ -30,7 +30,7 @@
 - Resorte que se comprime: varios resortes de distinta altura alternados con `visibility`.
 - `export_animation_video`: `fps: 8`, 480×360. Más de 15 cuerpos: `fps: 4`, 320×240. Comprobá que el archivo exista.
 
-## Palanca que empuja un vástago
-- El vástago tiene que ASOMAR donde pasa la palanca y tocarla. Nunca quede justo debajo del pivote: ahí la palanca no lo mueve.
-- Separá en horizontal el eje del vástago del pivote una distancia r (30 mm o más), del lado del mango.
-- Recorrido ≈ r × sen(ángulo de giro). Poné en el vínculo ese recorrido, medilo, y declarálo en `transmisiones`.
+## Piezas que se empujan (leva, palanca, tope, engranaje)
+- La que empuja y la empujada se tocan en reposo y durante el recorrido. Un vínculo solo no alcanza.
+- El punto de contacto va lejos del eje de giro: justo sobre el eje, girar no empuja nada.
+- Recorrido ≈ distancia al eje × sen(ángulo). Poné ese valor en el vínculo, medilo y declaralo en `transmisiones`.

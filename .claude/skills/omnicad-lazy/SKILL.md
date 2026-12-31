@@ -92,7 +92,8 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
 corre, en qué eje y cuánto). Sin uniones, borralo. `cuerpo` de un rasgo: un nombre; un patrón solo para copias iguales.
 `transmisiones`: obligatorio si hay vínculos de movimiento. Pares [el que empuja, el empujado] (correa: cada polea
 con la correa). Tienen que tocarse (0,5 mm) en reposo y en cada movimiento: un vínculo mueve piezas aunque haya
-aire entre ellas, y eso no es un mecanismo (C14). Sin vínculos, borralo.
+aire entre ellas, y eso no es un mecanismo (C14). Sin vínculos, borralo. Si de verdad no se tocan (cable o
+correa que no modelaste), poné el motivo como texto: queda AVISO y va en el reporte.
 `prueba`: TODAS las medidas que el usuario podría cambiar. `pared_exceptuada` acepta `*`: solo para relieves a propósito, y decilo.
 
 3. Corré `scripts/control.py`, que está en la carpeta de esta skill (trabaja sobre una copia, no toca tu archivo):

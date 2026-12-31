@@ -76,7 +76,8 @@ def centro(nombre, eje):
     raise RuntimeError("no existe el cuerpo " + nombre)
 
 def huecos():
-    return [pedir("measure_distance", {"a": a, "b": b})["distance"] for a, b in CFG.get("transmisiones", [])]
+    t = CFG.get("transmisiones", [])
+    return [pedir("measure_distance", {"a": a, "b": b})["distance"] for a, b in (t if isinstance(t, list) else [])]
 
 ensamble = pedir("get_assembly")
 salida["uniones"] = len(ensamble.get("joints", []))
@@ -269,7 +270,10 @@ def main():
             ver("C13 movimiento", ok, f"{nombre}: {detalle}")
 
         trans = cfg.get("transmisiones", [])
-        if d["vinculos"] and not trans:
+        if isinstance(trans, str) and trans.strip():
+            aviso(f"C14 vínculos sin contacto, según el agente: {trans.strip()}")
+            trans = []
+        elif d["vinculos"] and not trans:
             ver("C14 transmisión", False, f"hay {d['vinculos']} vínculos y no hay «transmisiones»: un vínculo mueve "
                 "aunque nada se toque; declará [empuja, empujada]")
         if isinstance(d["huecos"], str):

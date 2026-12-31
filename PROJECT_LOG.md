@@ -1,5 +1,5 @@
 ## Registro
-- **2026-12-31 · P-635, omnicad-lazy.** C14 (con vínculos, las piezas declaradas en `transmisiones` se tocan) y paso final del visor 3D; `test_p635_control_lazy.py` (10 passed). De la copia nueva se pasó solo lo nuevo: venía de una base vieja.
+- **2026-12-31 · P-635, omnicad-lazy.** C14 (con vínculos, las piezas de `transmisiones` se tocan; un motivo escrito queda en aviso) y paso final del visor 3D; `test_p635_control_lazy.py` (10 passed). De la copia nueva se pasó solo lo nuevo: venía de una base vieja.
 - **2026-12-31 · 0.5.6, Cortar y unir 2.1.7.** B-2557 (secciones redondas), B-2558 (pared de 1,2 mm medida contra el sólido) y B-2561 (texto de soportes); pruebas en `plugins_de_fabrica/cortar_unir/tests` (215 passed). Un diseño guardado con pared menor cambia al recalcular.
 - **2026-12-31 · 0.5.6, Empalme.** B-2596: la caída del kernel por regla se prueba en un proceso aparte (`_rechazar_caida`). B-2588 Parcial: menos costo por clic (`_firma_elegidas`). B-2585 no era falla: el volumen es el exacto del empalme que desborda, aceptado en B-460 (`test_b460_empalme_desborda.py`).
 - **2026-12-31 · 0.5.6, Organizador 3D 0.5.9.** B-2569: menos memoria al separar piezas (`test_organizador.py`, no lo corre la suite). B-2578: volver atrás nunca se difiere en `Sesion.transaccion`; Aceptar queda en un solo deshacer (`test_b893_sin_op_aparte.py`).

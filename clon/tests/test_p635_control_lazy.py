@@ -164,3 +164,6 @@ def test_c14_un_vinculo_exige_que_las_piezas_se_toquen(cli, tmp_path, x, sale):
     assert "FAIL C14 transmisión" in _control(cli, ruta).stdout       # hay un vínculo y no se declaró
     _cfg(ruta, dict(movimiento, transmisiones=[["empuja", "sigue"]]))
     assert f"{sale} C14 transmisión" in _control(cli, ruta).stdout
+    _cfg(ruta, dict(movimiento, transmisiones="cable sin modelar"))
+    salida = _control(cli, ruta).stdout                               # con el motivo escrito avisa, no falla
+    assert "C14 vínculos sin contacto, según el agente: cable sin modelar" in salida and "FAIL C14" not in salida
