@@ -2440,6 +2440,7 @@ class VentanaPrincipal(QMainWindow):
     def _guardar_espacio(self, clave, ventana):
         self.doc.espacios[clave] = ventana.a_dict()
         self.doc.modificado = True
+        self._actualizar_deshacer()       # B-2520: un archivo recién abierto tenía Deshacer apagado
 
     def releer_espacios(self):
         """Cada espacio abierto vuelve a leer `doc.espacios` si cambió por fuera (una herramienta del agente,
