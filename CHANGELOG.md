@@ -8,6 +8,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+### Agregado
+- **Agentes de IA:** `omnicad setup` instala una ayuda para modelos chicos o gratis, con un control que dice PASS o FAIL antes de dar la pieza por lista.
+
 ## [0.5.1] — 2026-12-31
 
 ### Agregado
