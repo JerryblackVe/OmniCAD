@@ -1345,7 +1345,8 @@ def test_tarjeta_en_dos_pasos_5_visibles_y_describir(activar):
     r = _llamar(sesion, "describe_plugin_card", command=TIPO)
     assert r["visible_per_step"] == 5
     assert [s["name"] for s in r["steps"]] == ["Patrón", "Segundo patrón"]   # el 2º patrón va en su paso (tope de 15)
-    assert [f["key"] for f in r["fields"][:5]] == ["patron", "objetos", "referencia", "cantidad", "distancia"]
+    assert [f["key"] for f in r["fields"][:6]] == ["patron", "objetos", "referencia", "trayectoria_ref", "cantidad",
+                                                   "distancia"]        # 3 y 4 no se ven a la vez: 5 a la vista
     assert len(r["fields"]) == 22                              # 14 + 7 del segundo + suprimidas (oculto)
 
 
@@ -1364,8 +1365,8 @@ def test_tarjeta_real_del_framework_cinco_visibles_sin_pasos(activar):
     comando = crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO])()
     campos = comando.campos(ContextoComando(Documento()))
     assert campos[0].clave == "_paso"                        # selector de paso del framework
-    assert [c.clave for c in campos if not c.avanzado][:6] == ["_paso", "patron", "objetos", "referencia",
-                                                               "cantidad", "distancia"]
+    assert [c.clave for c in campos if not c.avanzado][:7] == ["_paso", "patron", "objetos", "referencia",
+                                                               "trayectoria_ref", "cantidad", "distancia"]
     visibles = [c.clave for c in campos if c.visible_si is None or c.visible_si({"patron": "circular"})]
     assert "angulo" in visibles and "trayectoria_ref" not in visibles and "cantidad2" not in visibles
     visibles_tray = [c.clave for c in campos if c.visible_si is None
@@ -1539,7 +1540,7 @@ def test_ventana_clic_en_el_modelo_previa_y_aceptar(ventana):
     QApplication.processEvents()
     panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
     QApplication.processEvents()
-    visibles = [c.clave for c in panel.campos[:6]]
+    visibles = [c.clave for c in panel.campos if not c.avanzado and panel._visible(c)]
     assert visibles == ["_paso", "patron", "objetos", "referencia", "cantidad", "distancia"]
     # tocar el paso de la caja en el timeline lo carga en Objetos como operación (SDK 1.66)
     ventana.timeline.tocado.emit(sesion.doc.operaciones[-1].id)
@@ -1881,3 +1882,33 @@ def test_un_clic_en_la_pieza_elige_el_cuerpo_y_la_cara_se_ofrece_manteniendo_apr
     _aceptar(ventana, panel)
     assert [c.tipo for c in ventana.doc.estado_final.cuerpos.values()] == ["solido"] * 3
     assert _volumen(api.Sesion(ventana.doc)) == pytest.approx(3000)
+
+
+def test_en_trayectoria_el_campo_esta_a_la_vista_y_recibe_el_clic_en_la_curva(ventana):
+    """B-2575: el campo estaba en «Más opciones» y el clic en la curva iba a Objetos («No sé repetir lo elegido»)."""
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comando import hits_cuerpos
+    from omnicad.ui.comandos import CATALOGO
+    sesion = api.Sesion(ventana.doc)
+    caja = _primitiva(sesion)
+    _llamar(sesion, "create_sketch", plane="XY")
+    _llamar(sesion, "draw_spline_3d", points=[[20, 0, 0], [40, 15, 0], [60, 0, 0]])
+    ventana.visor.encuadrar()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.set_valor("objetos", hits_cuerpos(caja, panel.ctx.estado))
+    panel.set_valor("patron", "trayectoria")
+    QApplication.processEvents()
+    campo = next(c for c in panel.campos if c.clave == "trayectoria_ref")
+    assert not campo.avanzado and panel.widgets["trayectoria_ref"].isVisible() and panel.activa is campo
+    assert [c.clave for c in panel.campos if not c.avanzado and panel._visible(c)][1:] == [
+        "patron", "objetos", "trayectoria_ref", "cantidad", "distancia"]
+    _clic(ventana, (40, 15, 0))
+    assert [h["ref"]["tipo"] for h in panel.valores["trayectoria_ref"]] == ["curva_boceto"]
+    assert _ids_elegidos(panel) == [caja]
+    # y con Objetos activo, el clic en la curva también va a Trayectoria
+    panel._limpiar(campo)
+    panel._activar(next(c for c in panel.campos if c.clave == "objetos"))
+    _clic(ventana, (40, 15, 0))
+    assert len(panel.valores["trayectoria_ref"]) == 1 and _ids_elegidos(panel) == [caja]

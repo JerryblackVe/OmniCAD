@@ -160,6 +160,7 @@ class Seleccion(Campo):
 
     lazo = False      # varios de aristas, vértices o caras planas: la ventana y el lazo también los toman (plugins)
     cuerpo_primero = False   # B-2576: admite cuerpos y caras, y un clic toma el cuerpo (la cara: mantener apretado)
+    toma_clics = False   # B-2575: optativo que define la operación: se activa al aparecer y recibe el clic de su tipo
     destino = None    # SDK 1.86: función(hit) de una fila de un «repetible»; lo tocado va ahí y no a `valores`
 
     def __init__(self, clave, etiqueta, filtros, minimo=1, maximo=1, texto_boton="", oculta=False, sin_resalte=False,
@@ -1968,8 +1969,9 @@ class PanelComando(QFrame):
         if visibles == anteriores:
             return
         # P-138: un campo obligatorio que aparece vacío (Extensión «Hasta objeto», Inicio «Objeto») se activa, como Agujero
-        nuevo = next((self._por_clave[k] for k in visibles if k not in anteriores and self._por_clave[k].minimo > 0
-                      and not self.valores.get(k) and self._a_la_vista(self._por_clave[k])), None)
+        nuevo = next((c for k in visibles if k not in anteriores and not self.valores.get(k)
+                      and self._a_la_vista(c := self._por_clave[k])
+                      and (c.minimo > 0 or c.toma_clics and self._seleccion_faltante() is None)), None)
         if nuevo is not None:
             self._activar(nuevo)
         elif self.activa is not None and self.activa.clave not in visibles:
@@ -2399,7 +2401,7 @@ class PanelComando(QFrame):
         if campo not in sels or pos is None or not self.isVisible() or getattr(self.visor, "_sin_capturar", False):
             return
         for c in sels[sels.index(campo) + 1:]:
-            hit = None if self.valores.get(c.clave) or c.minimo < 1 else self.visor.elegir_entidad(pos, self._filtros(c))
+            hit = None if self.valores.get(c.clave) or c.minimo < 1 and not c.toma_clics else self.visor.elegir_entidad(pos, self._filtros(c))
             if hit is not None:
                 self._activar(c)
                 self._elegida(hit)

@@ -1927,6 +1927,10 @@ _CAMPOS = [
                  "Sin elegir, el rectangular va hacia +X. En rectangular, una cara elegida acá (plana, cilindro, cono, esfera o libre) es "
                  "el destino «En cara»; en el circular, una cara redonda marca el eje de giro. "
                  "En trayectoria este campo no va: la curva se elige en Trayectoria."}),
+    ("trayectoria_ref", "Trayectoria", TIPO_TRAY, {"paso": "Patrón", 
+        "visible_si": {"patron": ["trayectoria"]}, "opcional": True, "ampliar": "cadena", "lista": True, "a_la_vista": True,
+        "ayuda": "Curvas o aristas de una cadena tangente; con un clic puede tomarse la cadena completa. "
+                 "Se reparte por el largo real."}),
     ("cantidad", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": _grupo_dir1, "etiqueta_arriba": True, "al_lado": True,
         "minimo": 1, "maximo": 500, "asa": _asa(_asa_cuenta("cantidad", "distancia", _dir_de_ref), _dibujos_cuenta(_dir_de_ref),
@@ -1950,10 +1954,6 @@ _CAMPOS = [
                  "Arrastrá el anillo en el modelo para ajustar el ángulo."}),
     ("simetrico", "Simétrico", "casilla", {"paso": "Patrón", 
         "ayuda": "Reparte a ambos lados del original (con 5: 2 a cada lado)."}),
-    ("trayectoria_ref", "Trayectoria", TIPO_TRAY, {"paso": "Patrón", 
-        "visible_si": {"patron": ["trayectoria"]}, "opcional": True, "ampliar": "cadena", "lista": True,
-        "ayuda": "Curvas o aristas de una cadena tangente; con un clic puede tomarse la cadena completa. "
-                 "Se reparte por el largo real."}),
     ("bordes", "Bordes", "opciones", {"paso": "Patrón", 
         "visible_si": _bordes_visible,
         "opciones": {"dentro": "Dentro", "recortar": "Recortar", "libre": "Libre"},
