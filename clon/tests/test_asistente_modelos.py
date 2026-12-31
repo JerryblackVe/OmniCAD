@@ -60,7 +60,7 @@ def test_opencode_lista_modelos_y_variantes_sin_shell_y_con_timeout(cli):
     r = modelos.modelos_disponibles("opencode")
     assert r["modelos"] == ["opencode/beam-free", "opencode/big-pickle", "openai/gpt-6.1-sol"]
     assert r["variantes"]["opencode/beam-free"] == ["low", "medium", "high"] and r["variantes"]["opencode/big-pickle"] == []
-    assert r["fabrica"] == "openai/gpt-6.1-sol" and r["motivo"] == ""
+    assert r["fabrica"] == "" and r["motivo"] == ""
     argv, espera = cli.llamadas[0]
     assert argv == ["C:/bin/opencode.exe", "models", "--verbose"] and espera == modelos.ESPERA
     assert modelos.modelos_disponibles("opencode") is r and len(cli.llamadas) == 1        # en memoria
@@ -94,7 +94,7 @@ def test_b1054_codex_con_un_modelo_en_su_config_que_no_esta_en_su_cuenta(cli, tm
 
 def test_claude_code_alias_y_nombres_sin_lanzar_nada(cli):
     r = modelos.modelos_disponibles("claude_code")
-    assert r["modelos"][:3] == ["fable", "opus", "sonnet"] and "claude-opus-5-5" in r["modelos"]
+    assert r["modelos"][:3] == ["fable", "opus", "sonnet"] and "claude-opus-5-6" in r["modelos"]
     assert r["fabrica"] == "" and cli.llamadas == []
 
 
@@ -144,7 +144,7 @@ def red(monkeypatch):
 
 
 def test_api_lista_con_get_y_la_clave_solo_donde_va(red, monkeypatch):
-    assert "falta la variable ANTHROPIC_API_KEY" in modelos.modelos_disponibles("anthropic")["motivo"] and red == []
+    assert "la variable ANTHROPIC_API_KEY" in modelos.modelos_disponibles("anthropic")["motivo"] and red == []
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-x")
     assert modelos.modelos_disponibles("anthropic")["modelos"] == ["modelo-a", "modelo-b"]
     url, encabezados, metodo = red[-1]

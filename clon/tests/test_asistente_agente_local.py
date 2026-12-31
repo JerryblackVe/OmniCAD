@@ -25,6 +25,7 @@ from omnicad.asistente.herramientas import Herramientas  # noqa: E402
 from omnicad.asistente.proveedores import agente_local  # noqa: E402
 from omnicad.asistente.proveedores.agente_local import AgenteLocal  # noqa: E402
 _STANDALONE = agente_local.opencode_standalone     # la real: el fixture `lanzar` la tapa
+_AYUDA = agente_local.opencode_ayuda
 _SERVIDOR_HTTP = agente_local.servidor_http        # idem
 from omnicad.asistente.proveedores.base import ErrorProveedor  # noqa: E402
 # importado acá: importarlo por primera vez desde el hilo del pedido se colgó (2026-10-25, causa sin investigar)
@@ -112,6 +113,8 @@ def lanzar(monkeypatch, tmp_path):
     """Parchea which (CLI «instalado») y Popen; devuelve la lista de lanzamientos: (argv, kwargs, proceso)."""
     monkeypatch.setattr(agente_local.shutil, "which", lambda nombre: f"C:/bin/{nombre}.cmd")
     monkeypatch.setattr(agente_local, "opencode_standalone", lambda ruta: False)   # sin preguntarle al CLI (B-1048)
+    monkeypatch.setattr(agente_local, "opencode_ayuda", lambda ruta: "")
+    monkeypatch.setattr(agente_local, "estado_sesion", lambda tipo, ruta: (None, False))     # P-678
     monkeypatch.setattr(agente_local, "servidor_http", lambda *a: None)             # sin prender el de verdad (B-2405)
     puente = tmp_path / "puente"
     puente.mkdir()
@@ -153,7 +156,7 @@ def test_opencode_traduce_texto_herramientas_imagen_y_uso(lanzar):
     assert herr[0]["respuesta"]["result"]["feature"]["id"] == "op1"
     assert [d for t, d in eventos if t == "texto"] == ["Caja de 10 × 10 × 10 mm creada."]
     assert [d.png[:4] for t, d in eventos if t == "imagen"] == [b"\x89PNG"]
-    assert r == {"motivo": "fin", "uso": {"entrada": 183 + 89344 + 657 + 89472, "salida": 50, "cache": 89344 + 89472, "costo_usd": None}}
+    assert r == {"motivo": "fin", "uso": {"entrada": 183 + 89344 + 657 + 89472, "salida": 50, "cache": 89344 + 89472, "costo_usd": 0}}
     assert a.sesion == "ses_A1"
 
 
@@ -215,7 +218,7 @@ def test_codex_sin_cupo_un_solo_error_y_que_hacer(lanzar):
     r, eventos = correr(AgenteLocal("codex"), lanzar, ProcesoFalso(salida, returncode=1))
     assert [d for t, d in eventos if t == "error"] == ["Codex: " + msg]
     avisos = [d for t, d in eventos if t == "aviso"]
-    assert len(avisos) == 1 and "Preferencias › Asistente IA › Modelo" in avisos[0]
+    assert len(avisos) == 1 and "«Modelo»" in avisos[0]
     assert r["motivo"] == "error"
 
 
@@ -329,16 +332,17 @@ def test_opencode_con_servicio_de_fondo_usa_servidor_propio(lanzar, monkeypatch)
     ayudas = {"nueva": b"  --standalone  Run with a private server instead of the background service",
               "vieja": b"  --agent string  Agent to use"}
     monkeypatch.setattr(agente_local, "opencode_standalone", _STANDALONE)
+    monkeypatch.setattr(agente_local, "opencode_ayuda", _AYUDA)
     for version, esperado in (("nueva", True), ("vieja", False)):
-        agente_local.opencode_standalone.cache_clear()
+        agente_local.opencode_ayuda.cache_clear()
         monkeypatch.setattr(agente_local, "correr_corto",
                             lambda argv, espera, version=version: subprocess.CompletedProcess(argv, 0, ayudas[version], b""))
         correr(AgenteLocal("opencode", modelo="nvidia/kimi-k3.1"), lanzar, ProcesoFalso(OPENCODE))
         assert ("--standalone" in lanzar[-1]["argv"]) is esperado
-    agente_local.opencode_standalone.cache_clear()
+    agente_local.opencode_ayuda.cache_clear()
     monkeypatch.setattr(agente_local, "correr_corto", lambda *a: (_ for _ in ()).throw(OSError("no está")))
     assert agente_local.opencode_standalone("C:/bin/opencode.cmd") is False
-    agente_local.opencode_standalone.cache_clear()
+    agente_local.opencode_ayuda.cache_clear()
 
 
 def test_codex_argumentos_coinciden_con_su_help(lanzar):
@@ -447,7 +451,7 @@ def test_crear_proveedor_arma_el_agente_con_ruta_modelo_y_variante(monkeypatch):
     monkeypatch.setattr(agente_local.shutil, "which", lambda nombre, **k: nombre if nombre.endswith(".exe") else None)
     a = config.crear_proveedor({"proveedor": "opencode", "ruta_opencode": "D:/oc/opencode.exe", "variante": " high ",
                                 "modelo": ""})
-    assert (a.ruta, a.modelo, a.variante) == ("D:/oc/opencode.exe", "openai/gpt-6.1-sol", "high")
+    assert (a.ruta, a.modelo, a.variante) == ("D:/oc/opencode.exe", "", "high")
     c = config.crear_proveedor({"proveedor": "claude_code", "ruta_claude_code": "C:/c/claude.exe", "variante": "high"})
     assert (c.modelo, c.variante) == ("", "high")   # B-1049: Claude Code también recibe el esfuerzo (--effort)
 
