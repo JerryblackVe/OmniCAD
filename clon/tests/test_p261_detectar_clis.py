@@ -284,7 +284,7 @@ def test_preferencias_detecta_solo_y_deja_en_gris_lo_que_no_esta(app, tmp_path, 
     monkeypatch.setattr(config.agente_local, "ejecutable", lambda t, *a, **k: rutas[t])
     prefs, dlg = _dialogo(app, tmp_path, rutas, monkeypatch)
     combo = dlg.controles["asistente/proveedor"]
-    assert combo.currentData() == "opencode" and dlg.estado_modelos.text() == "1 modelos"
+    assert combo.currentData() == "opencode" and dlg.estado_modelos.text() == "1 modelo"
     i = combo.findData("codex")
     assert combo.itemText(i) == "Codex — No disponible: no instalado" and not combo.model().item(i).isEnabled()
     assert combo.model().item(combo.findData("opencode")).isEnabled()
@@ -311,6 +311,15 @@ def test_preferencias_detecta_solo_y_deja_en_gris_lo_que_no_esta(app, tmp_path, 
     dlg._modelos_listos(dlg._pedido_modelos, largo)                   # ruta mal escrita: no dice «no respondió»
     assert dlg.estado_modelos.text() == "✗ No disponible: Codex no está en la ruta escrita"
     assert dlg.estado_modelos.toolTip() == largo["motivo"]
+    gratis = {**largo, "modelos": ["opencode/x-free"], "no_van": ["opencode/x-free"], "motivo": ""}
+    dlg._modelos_listos(("opencode", *dlg._pedido_modelos[1:]), gratis)                       # de otro proveedor: no cambia
+    pedido, dlg._pedido_modelos = dlg._pedido_modelos, ("opencode", *dlg._pedido_modelos[1:])
+    dlg._modelos_listos(dlg._pedido_modelos, gratis)                  # P-655: usuario nuevo de OpenCode
+    assert dlg.estado_modelos.text() == "✗ No disponible: conectá una cuenta en OpenCode"
+    assert "/connect" in dlg.estado_modelos.toolTip()
+    dlg._modelos_listos(dlg._pedido_modelos, {**gratis, "modelos": ["openai/y", "opencode/x-free"]})
+    assert dlg.estado_modelos.text() == "1 modelo"
+    dlg._pedido_modelos = pedido
     for motivo in ("El sistema no puede ejecutar el programa especificado.", "memory allocation of 196604 bytes failed"):
         dlg._modelos_listos(dlg._pedido_modelos, {**largo, "motivo": motivo})      # B-1053: Windows sin memoria
         assert dlg.estado_modelos.text() == "✗ No disponible: falta memoria, cerrá programas y tocá ↻"

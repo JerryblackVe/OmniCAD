@@ -27,7 +27,7 @@ from .. import NOMBRE_APP
 from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
-from ..asistente.mensajes import para_mostrar
+from ..asistente.mensajes import AVISO_SOLO_OPENCODE, para_mostrar
 from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
 from ..api import espacio_trabajo as espacio
 from ..api.errores import ErrorAPI
@@ -1428,6 +1428,9 @@ class DialogoPreferencias(QDialog):
             texto, rol = (f"No hace falta: {AGENTES[proveedor][0]} usa tu suscripción con su propio inicio de sesión. "
                           "OmniCAD no ve ni guarda tu cuenta; si no está logueado, abrí una terminal y "
                           f"corré «{AGENTES[proveedor][1]}».", "tenue")
+            if proveedor == "opencode":        # P-655: sin cuenta solo hay gratis, que no se pueden usar desde acá
+                texto = ("No hace falta: OpenCode usa las cuentas que conectaste en él. Para sumar una, abrí una terminal, "
+                         "corré «opencode» y escribí /connect. OmniCAD no ve ni guarda tu cuenta.")
         elif variable is None:
             texto, rol = "No hace falta: el servidor local no pide clave.", "tenue"
         elif config_asistente.origen_clave(proveedor) == "entorno":
@@ -1557,9 +1560,10 @@ class DialogoPreferencias(QDialog):
         poner_en_gris(c, resultado.get("no_van") or [])
         c.setEditText(texto)
         c.blockSignals(False)
-        n = len(resultado["modelos"])
-        motivo = "" if n else resultado["motivo"]
-        texto = f"✗ {para_mostrar(motivo)}" if motivo else f"{n} modelos"
+        no_van = len(resultado.get("no_van") or [])
+        n = len(resultado["modelos"]) - no_van
+        motivo = "" if n else "conectá una cuenta en OpenCode" if no_van else resultado["motivo"]
+        texto = f"✗ {para_mostrar(motivo)}" if motivo else f"{n} modelo{'s' * (n != 1)}"
         if motivo and pedido[0] in config_asistente.AGENTES_LOCALES:    # 1 renglón; el detalle, al pasar el mouse
             if SIN_MEMORIA.search(motivo):          # B-1053: Windows no pudo lanzar el CLI
                 motivo = "falta memoria, cerrá programas y tocá ↻"
@@ -1568,7 +1572,8 @@ class DialogoPreferencias(QDialog):
                                                   else " no respondió bien")
             texto = f"✗ No disponible: {motivo}"
         self.estado_modelos.setText(texto)
-        self.estado_modelos.setToolTip(para_mostrar(resultado["motivo"]))
+        self.estado_modelos.setToolTip(para_mostrar(resultado["motivo"]) or
+                                       (AVISO_SOLO_OPENCODE if no_van and not n else ""))
         temas.poner_rol(self.estado_modelos, "error" if motivo else "tenue")
         self._llenar_variantes()
 
