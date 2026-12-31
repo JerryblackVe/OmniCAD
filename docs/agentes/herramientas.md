@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-512 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+513 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -20,7 +20,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
 | [material](#grupo-material) | 14 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
-| [inspeccion](#grupo-inspeccion) | 36 | Ver y medir el resultado. |
+| [inspeccion](#grupo-inspeccion) | 37 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
@@ -5508,6 +5508,7 @@ Ver y medir el resultado.
 | [`check_geometry`](#check_geometry) | no | Revisa la geometría de un cuerpo (o de todos), como Check Geometry de FreeCAD: si es válido (el kernel lo acepta y no se autointersecta) y qué falla si no, si es estanco, aristas libres (abiertas) y no manifold, autointersecciones, caras degeneradas, aristas diminutas y tolerancias máximas; en mallas, bordes abiertos, no manifold, normales invertidas y triángulos degenerados. |
 | [`check_printability`](#check_printability) | no | Revisión de impresión 3D de un cuerpo (o de todos), como la caja de herramientas de impresión 3D de Blender: si es estanco, espesor mínimo de pared (rayos hacia adentro desde la superficie; zonas más finas que min_thickness), zonas en voladizo que necesitan soportes (más de overhang_angle desde la vertical, sin contar la cara apoyada en la cama: el plano Z más bajo del cuerpo) y aristas filosas (ángulo interior menor que sharp_angle). printable = estanco y sin paredes finas. |
 | [`repair_body`](#repair_body) | sí | Repara un cuerpo y deja un paso «Reparar cuerpo» en el timeline (editable; un paso de deshacer): cose las aristas abiertas (si queda estanco pasa a sólido), baja las tolerancias mayores que tolerance, corrige con ShapeFix (orientación de caras, contornos) y refina (une caras coplanares). |
+| [`verify_design`](#verify_design) | no | Control final de una pieza, con pass/fail y números: pasos con error o aviso, cada cuerpo un solo sólido cerrado y válido, choques entre cuerpos, cambiar parámetros (de a uno, acumulados) y ver que la pieza cambia y sigue sana, pared mínima, que entre en la cama de la impresora y que la malla de exportación salga cerrada. |
 | [`find_similar_components`](#find_similar_components) | no | Busca componentes con geometría parecida (INSPECCIONAR › Buscar componentes similares). |
 | [`set_view`](#set_view) | sí | Guarda la cámara del visor: vista, órbita, proyección, zoom y objetivo. |
 | [`manage_named_views`](#manage_named_views) | sí | Lista, guarda, aplica, renombra o elimina vistas con nombre compatibles con el navegador de la ventana. |
@@ -5891,6 +5892,19 @@ Repara un cuerpo y deja un paso «Reparar cuerpo» en el timeline (editable; un 
   - `refine` (true/false; opcional, por defecto `true`): true une las caras coplanares y las aristas colineales (Refine Shape).
   - `fix` (true/false; opcional, por defecto `true`): true corrige con ShapeFix (orientación de caras, contornos, curvas sobre las caras).
 - CLI: `omnicad call repair_body --doc pieza.omnicad body=…`
+
+### `verify_design`
+
+Control final de una pieza, con pass/fail y números: pasos con error o aviso, cada cuerpo un solo sólido cerrado y válido, choques entre cuerpos, cambiar parámetros (de a uno, acumulados) y ver que la pieza cambia y sigue sana, pared mínima, que entre en la cama de la impresora y que la malla de exportación salga cerrada. Trabaja sobre una copia: no cambia el documento.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `parameter_tests` (objeto de número o expresión o null; opcional, por defecto `null`): {parámetro: valor o expresión} a probar, de a uno y acumulados, en el orden dado; vacío = no se prueba.
+  - `min_wall` (número; opcional, por defecto `1.2`): pared mínima en mm; 0 no revisa paredes.
+  - `wall_exceptions` (lista de texto o null; opcional, por defecto `null`): cuerpos finos a propósito (nombres; acepta * y ?).
+  - `allowed_collisions` (lista de lista de texto o null; opcional, por defecto `null`): pares de nombres de cuerpos que pueden superponerse, p. ej. [["Esfera", "Marca"]].
+  - `bed` (lista de número o null; opcional, por defecto `null`): [x, y, z] de la impresora en mm, en cualquier orientación; vacío = [256, 256, 256].
+- CLI: `omnicad call verify_design --doc pieza.omnicad`
 
 ### `find_similar_components`
 

@@ -5,17 +5,24 @@
 
 El cálculo está en `nucleo.revision`; acá se traduce el informe a claves en inglés. Unidades: mm, mm², mm³ y grados.
 """
+import fnmatch
+import json
 import math
 import time
 
+from ..io_archivos import exportar as ex
+from ..nucleo import geometria as geo
 from ..nucleo import revision as rv
+from ..nucleo.malla import Malla
+from ..timeline.documento import Documento
 from ..timeline.ops_revision import OpReparar
 from .errores import error
 from .herramientas_boceto import nombre_nuevo, texto_expr
 from .herramientas_documento import _r_chico
-from .herramientas_inspeccion import _cuerpos
+from .herramientas_inspeccion import _cuerpos, check_interference
 from .herramientas_solido import _agregar
-from .registro import Expr, herramienta
+from .registro import Expr, herramienta, llamar
+from .sesion import Sesion
 
 # Tipos de problema del núcleo → kind estable del resultado.
 _TIPOS = {"invalido": "invalid_shape", "cara_invalida": "invalid_face", "cascara_invalida": "invalid_shell",
@@ -66,6 +73,13 @@ def _exigir_max_issues(max_issues):
         raise error("INVALID_ARGUMENTS", f"max_issues no puede ser negativo (recibió {max_issues}).")
 
 
+def avisar_partidos(sesion, cuerpos):
+    """P-636: aviso (no error: puede ser a propósito) por cada cuerpo sólido hecho de varios sólidos sueltos."""
+    for c in cuerpos:
+        if getattr(c, "tipo", "solido") == "solido" and not isinstance(c.forma, Malla) and (n := len(geo.solidos(c.forma))) > 1:
+            sesion.avisar(f"«{sesion.nombre_cuerpo(c)}» tiene {n} sólidos sueltos: si no es a propósito, revisalo.")
+
+
 # ---------------------------------------------------------------- revisar geometría
 def _informe_geometria(sesion, c, informe):
     tol = informe["tolerancias"]
@@ -111,7 +125,9 @@ def check_geometry(sesion, body: str | None = None, self_intersection: bool = Tr
                     f"{tolerance_limit}).")
     informes = []
     hasta = time.monotonic() + rv.PRESUPUESTO_AUTOINTERSECCION      # un tope para todos los cuerpos juntos
-    for c in _elegidos(sesion, body):
+    elegidos = _elegidos(sesion, body)
+    avisar_partidos(sesion, elegidos)
+    for c in elegidos:
         informe = rv.revisar(c.forma, autointersecciones=self_intersection, tolerancia_maxima=tolerance_limit,
                              max_problemas=max_issues, hasta=hasta)
         informes.append(_informe_geometria(sesion, c, informe))
@@ -197,3 +213,91 @@ def repair_body(sesion, body: str, tolerance: Expr = "0.01 mm", sew: bool = True
     resultado = _agregar(sesion, op)
     resultado.update(before=antes, after=_estado(sesion.cuerpo(c.id).forma))
     return resultado
+
+
+# ---------------------------------------------------------------- verificar el diseño entero (P-636)
+def _control(controles, nombre, etapa, malos, **numeros):
+    controles.append({"check": nombre, "stage": etapa, "passed": not malos, "problems": malos, **numeros})
+
+
+def _revisar_etapa(copia, etapa, permitidos, controles):
+    """Pasos, un solo sólido cerrado y choques. Devuelve la huella de los cuerpos (volumen y caja)."""
+    doc = copia.doc
+    malos = [{"id": o.id, "name": o.nombre, "status": r.estado, "message": r.mensaje}
+             for o, r in zip(doc.operaciones[:doc.marcador], doc.resultados, strict=False)
+             if not o.suprimida and r.estado != "ok"]
+    _control(controles, "steps", etapa, malos, steps=doc.marcador)
+    cuerpos = list(doc.estado_final.cuerpos.values())
+    informes = check_geometry(copia)["bodies"] if cuerpos else []
+    rotos = [{"name": g["name"], "solids": g["solids"], "closed": g["closed"], "valid": g["valid"]} for g in informes
+             if g["solids"] not in (None, 1) or g["valid"] is False or g["closed"] is False]
+    if not cuerpos:
+        rotos = [{"name": None, "message": "El diseño no tiene cuerpos."}]
+    _control(controles, "single_solid", etapa, rotos, bodies=len(cuerpos))
+    choques = []
+    if len(cuerpos) > 1:
+        for par in check_interference(copia)["pairs"]:
+            nombres = {par["a"]["name"], par["b"]["name"]}
+            if nombres not in permitidos:
+                choques.append({"bodies": sorted(nombres), "volume": par["volume"]})
+    _control(controles, "collisions", etapa, choques, count=len(choques))
+    return [(g["name"], g["volume"], g["bounding_box"]) for g in informes]
+
+
+@herramienta("verify_design", "inspeccion", "Control final de una pieza, con pass/fail y números: pasos con error o "
+             "aviso, cada cuerpo un solo sólido cerrado y válido, choques entre cuerpos, cambiar parámetros (de a uno, "
+             "acumulados) y ver que la pieza cambia y sigue sana, pared mínima, que entre en la cama de la impresora y "
+             "que la malla de exportación salga cerrada. Trabaja sobre una copia: no cambia el documento.")
+def verify_design(sesion, parameter_tests: dict[str, Expr] | None = None, min_wall: float = 1.2,
+                  wall_exceptions: list[str] | None = None, allowed_collisions: list[list[str]] | None = None,
+                  bed: list[float] | None = None):
+    """
+    parameter_tests: {parámetro: valor o expresión} a probar, de a uno y acumulados, en el orden dado; vacío = no se prueba.
+    min_wall: pared mínima en mm; 0 no revisa paredes.
+    wall_exceptions: cuerpos finos a propósito (nombres; acepta * y ?).
+    allowed_collisions: pares de nombres de cuerpos que pueden superponerse, p. ej. [["Esfera", "Marca"]].
+    bed: [x, y, z] de la impresora en mm, en cualquier orientación; vacío = [256, 256, 256].
+    """
+    cama = bed or [256.0, 256.0, 256.0]
+    if len(cama) != 3 or not all(0 < x < math.inf for x in cama):
+        raise error("INVALID_ARGUMENTS", "bed son tres medidas mayores que cero en mm: [x, y, z].")
+    if not 0 <= min_wall < math.inf:
+        raise error("INVALID_ARGUMENTS", f"min_wall tiene que ser un número mayor o igual que cero (recibió {min_wall}).")
+    # la copia: un documento aparte desde la receta, así ni un fallo a mitad toca el abierto
+    copia = Sesion(Documento.desde_dict(json.loads(json.dumps(sesion.doc.a_dict()))))
+    permitidos = [set(p) for p in allowed_collisions or []]
+    controles = []
+    huella = _revisar_etapa(copia, "base", permitidos, controles)
+    cuerpos = list(copia.doc.estado_final.cuerpos.values())
+
+    finos, grandes, abiertas = [], [], []
+    for c in cuerpos:
+        nombre = copia.nombre_cuerpo(c)
+        i = rv.revisar_impresion(c.forma, espesor_minimo=max(min_wall - 0.01, 0.0))
+        if min_wall and i["zonas_finas"] and not any(fnmatch.fnmatchcase(nombre, p) for p in wall_exceptions or []):
+            finos.append({"name": nombre, "min_thickness": _r(i["espesor_minimo"]), "thin_regions": i["zonas_finas"]})
+        caja = _caja(i["caja"])
+        if caja and any(s > m + 1e-6 for s, m in zip(sorted(caja["size"]), sorted(cama), strict=True)):
+            grandes.append({"name": nombre, "size": caja["size"]})
+        v, t = ex._indexados(c.forma, 0.02)
+        if not len(t) or not Malla(v, t).es_cerrada():
+            abiertas.append({"name": nombre, "triangles": len(t)})
+    _control(controles, "min_wall", "base", finos, min_wall=min_wall)
+    _control(controles, "bed_size", "base", grandes, bed=cama)
+    _control(controles, "export_mesh", "base", abiertas, bodies=len(cuerpos))
+
+    for nombre, valor in (parameter_tests or {}).items():
+        etapa = f"{nombre}={valor}" if isinstance(valor, str) else f"{nombre}={valor:g}"
+        r = llamar(copia, "set_parameter", {"name": nombre, "expression": valor})
+        if not r["ok"]:
+            _control(controles, "parameter_change", etapa, [{"name": nombre, "message": r["mensaje"]}])
+            continue
+        nueva = _revisar_etapa(copia, etapa, permitidos, controles)
+        _control(controles, "parameter_change", etapa,
+                 [] if nueva != huella else [{"name": nombre, "message": "La pieza no cambió."}])
+        huella = nueva
+    if not parameter_tests:
+        sesion.avisar("No se probó cambiar ninguna medida: pasá parameter_tests.")
+    fallidos = sum(not c["passed"] for c in controles)
+    return {"passed": not fallidos, "failed": fallidos, "parameters_tested": len(parameter_tests or {}),
+            "checks": controles}
