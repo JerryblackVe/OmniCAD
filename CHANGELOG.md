@@ -8,7 +8,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-## [0.5.5] — 2026-12-31
+## [0.5.5] — 2027-01-01
 
 ### Agregado
 - **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto». El corte de «Ver adentro» se corre con una flecha, una barra o escribiendo la medida, y «Invertir» muestra la otra mitad. La barra se esconde con su solapa «Explorar».
@@ -29,6 +29,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir diseños de una versión anterior:** se abren enseguida tal como se guardaron; OmniCAD avisa y los recalcula cuando los editás o con «Calcular todo».
 
 ### Corregido
+- **Solevación con rieles:** un tubo guardado con la pared en cero ya no da error al abrirlo en algunas computadoras.
 - **Patrones PRO:** arrastrar la flecha de Cantidad ya no rompe la tarjeta.
 - **Cortar y unir:** en piezas que quedan en varios pedazos (una U cortada por las patas), cada pedazo lleva su unión y los conectores ya no se pisan con la pieza.
 - **Patrones PRO:** «En cara» con Bordes «Dentro» o «Recortar» deja todas las copias que entran en la cara, en cualquier cara y lugar; antes las borraba. Un diseño guardado así suma, al recalcular, las copias que le faltaban.

@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · B-2507 (0.5.5).** Solevación con rieles y pared en 0 mm: según el procesador el corte volvía sin cortar; se repite con tolerancia 1e-6 (`test_b2507_si_el_kernel_devuelve_la_pieza_sin_cortar_se_reintenta`). Lo encontró la CI de Windows.
 - **2026-12-31 · B-2574 (0.5.5).** Si la vista previa falla al arrastrar un entero, el freno (B-345) escribía 6.0 en la tarjeta; `Panel.set_valor` guarda ahora el entero que se ve. `test_b2574_arrastrar_la_flecha_de_cantidad_deja_un_entero`.
 - **2026-12-31 · Prueba omnicad-test: plugins con mouse real en Windows.** VM 2223, 59e0f4372, perfil limpio. Andan B-2568, B-2548 y B-2556; siguen B-2547 y B-2576; B-2572 a Sin verificar; altas B-2493 a B-2495. Capturas en ~/coordinador/plugins/windows/.
 - **2026-12-31 · B-2556 (0.5.5).** Cortar y unir 2.1.6: con la parte A partida en varios cuerpos, los conectores iban solo al primero; ahora cada pedazo recibe los que lo tocan (`motor.lo_que_toca`). U y peine de 3 patas en las pruebas del plugin (198 OK).
