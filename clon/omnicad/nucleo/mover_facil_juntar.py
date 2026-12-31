@@ -140,7 +140,9 @@ def juntar(a, b):
         if ca == "plano":
             traslados.append(falta)
     elif cb == "linea":
-        traslados = [falta if ca == "linea" else falta - eje * float(falta @ eje)]
+        traslados = [falta - eje * float(falta @ eje)]
+        if ca == "linea":          # los medios juntos; si ahí no entra (un perno en su agujero), sin correrlo a lo largo
+            traslados.insert(0, falta)
     elif ca == "plano":
         eje = a["d"]
         traslados = [eje * float(falta @ eje)]

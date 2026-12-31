@@ -28,10 +28,12 @@ def abrir(tmp_path, monkeypatch):
     monkeypatch.setattr(VentanaPrincipal, "_preguntar", lambda *_a, **_k: 1)      # al cerrar, «No guardar»
     abiertas = []
 
-    def hacer(**pieza):
+    def hacer(extra=None, **pieza):
         s = api.Sesion()
         assert api.llamar(s, "create_box", {"length": 40, "width": 30, "height": 10})["ok"]
         assert api.llamar(s, "create_box", {"length": 20, "width": 20, "height": 15, "x": 80} | pieza)["ok"]
+        if extra:
+            extra(s)
         v = VentanaPrincipal(s.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
         v.resize(1366, 768)
         v.show()
@@ -567,3 +569,19 @@ def test_punto_de_giro_se_arrastra_a_una_esquina_y_doble_clic_lo_devuelve(abrir)
         _mouse(v, tipo, pos)
     assert c.pivote is None and np.allclose(c.centro_giro(), (100, 0, 37.5))
 
+
+
+def test_juntar_un_perno_con_su_agujero_queda_concentrico(abrir):
+    def agujero(s):
+        assert api.llamar(s, "create_cylinder", {"diameter": 8, "height": 10, "name": "broca"})["ok"]
+        assert api.llamar(s, "boolean_operation", {"target": "op1.c1", "tools": ["broca"], "operation": "cut"})["ok"]
+        assert api.llamar(s, "create_cylinder", {"diameter": 8, "height": 20, "x": -80, "name": "perno"})["ok"]
+    _v, _p, c = abrir(extra=agujero)
+    perno = next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "perno")
+    c.elegir(perno)
+    a = next(r for r in c.rasgos_de(perno)[2] if r["texto"] == "Este redondo")
+    b = next(r for r in c.rasgos_de(BASE)[2] if r["texto"] == "Este redondo")
+    pos, _union, motivo = c.resultado_de_juntar(a, b)
+    assert pos is not None, motivo
+    mn, mx = mf.caja(c.pieza, pos)
+    assert np.allclose((mn + mx)[:2] / 2, 0, atol=1e-4)
