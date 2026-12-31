@@ -10,20 +10,30 @@ from .sesion import borrar_carpetas, crear_carpeta
 
 
 @herramienta("export_viewer", "documento", "Vista previa 3D para el usuario: escribe UN .html sin internet con los "
-             "cuerpos visibles (girar, acercar, mover, 6 vistas y medidas en mm) y devuelve la ruta y las medidas, nunca "
-             "la malla. No hace falta exportar antes. Tras cambiar una medida, llamala de nuevo con overwrite=true.")
+             "cuerpos visibles y su color. En la página se gira, se mide, se toca un punto para copiar el pedido de un "
+             "cambio, se corta, se separan las piezas, se anima el armado y se ve si cada una se puede imprimir (capa "
+             "por capa: islas, voladizos, estabilidad, paredes finas y la cama). Devuelve la ruta, las medidas, el orden "
+             "de armado y las piezas a revisar, nunca la malla. No hace falta exportar antes. Tras cambiar una medida, "
+             "llamala de nuevo con overwrite=true.")
 def export_viewer(sesion, path: str, bodies: list[str] | None = None, overwrite: bool = False,
-                  create_folders: bool = True, include_hidden: bool = False):
+                  create_folders: bool = True, include_hidden: bool = False, print_check: bool = True,
+                  bed_size: int = 220, min_thickness: float = 0.8, time_limit: float = 60.0):
     """
     path: archivo .html a escribir.
     bodies: ids o nombres de los cuerpos (también los ocultos); vacío = los visibles.
     overwrite: true para reemplazar el archivo si ya existe.
     create_folders: true (por defecto) crea las carpetas de la ruta que no existen; false = FILE_NOT_FOUND.
     include_hidden: con bodies vacío, true muestra también los cuerpos ocultos en el navegador.
+    print_check: true (por defecto) simula la impresión de cada pieza; false arma la página más rápido sin eso.
+    bed_size: lado de la cama de la impresora en mm, elegida al abrir la página (se puede cambiar ahí).
+    min_thickness: espesor de pared en mm por debajo del cual se pinta la zona como pared fina.
+    time_limit: segundos como máximo para la revisión de impresión; lo que no llegue queda dicho en la página.
     """
     ruta = Path(path)
     if ruta.suffix.lower() not in (".html", ".htm") or ruta.is_dir():
         raise error("INVALID_ARGUMENTS", "path tiene que ser un archivo .html, p. ej. C:/piezas/soporte.html.")
+    if not (bed_size > 0 and min_thickness >= 0 and time_limit >= 0):
+        raise error("INVALID_ARGUMENTS", "bed_size tiene que ser mayor que 0; min_thickness y time_limit, 0 o más.")
     cuerpos = ([sesion.cuerpo(b) for b in dict.fromkeys(bodies)] if bodies
                else cuerpos_a_exportar(sesion, include_hidden))
     if ruta.exists() and not overwrite:
@@ -32,10 +42,13 @@ def export_viewer(sesion, path: str, bodies: list[str] | None = None, overwrite:
     if not ruta.parent.is_dir():
         raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}")
     try:
-        datos = escribir_visor(cuerpos, ruta, sesion.doc.nombre)
+        datos = escribir_visor(cuerpos, ruta, sesion.doc.nombre, sesion.doc.propiedades, simular=print_check,
+                               cama=bed_size, espesor_minimo=min_thickness, tope_s=time_limit)
     except BaseException:
         borrar_carpetas(nuevas)
         raise
+    if not datos.pop("print_complete"):
+        sesion.avisar("La revisión de impresión quedó incompleta por time_limit: la página dice qué faltó.")
     if nuevas:
         sesion.avisar(f"Se creó la carpeta {ruta.parent}.")
     return {"path": str(ruta.resolve()), "bodies": [c.id for c in cuerpos], **datos,
