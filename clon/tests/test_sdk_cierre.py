@@ -91,11 +91,11 @@ def test_la_skill_no_promete_lo_que_la_persona_decide():
 # ---------------------------------------------------------------- omnicad setup la instala
 @pytest.mark.parametrize("cliente, carpeta", [("claude-code", ".claude/skills"), ("cline", ".cline/skills"),
                                               ("opencode", ".config/opencode/skills")])
-def test_setup_copia_las_dos_skills(cliente, carpeta, tmp_path, capsys):
+def test_setup_copia_las_tres_skills(cliente, carpeta, tmp_path, capsys):
     assert main(["setup", "--inicio", str(tmp_path), "--cliente", cliente, "--aplicar", "--json"]) == 0
     acciones = json.loads(capsys.readouterr().out)["result"]["actions"]
-    assert [a["status"] for a in acciones if a["kind"] == "skill"] == ["done", "done"]
-    for nombre in ("omnicad", "omnicad-plugins"):
+    assert [a["status"] for a in acciones if a["kind"] == "skill"] == ["done"] * 3
+    for nombre in ("omnicad", "omnicad-plugins", "omnicad-lazy"):
         copia = tmp_path / carpeta / nombre / "SKILL.md"
         assert copia.read_bytes() == (REPO / ".claude" / "skills" / nombre / "SKILL.md").read_bytes()
     assert main(["setup", "--inicio", str(tmp_path), "--cliente", cliente, "--aplicar", "--json"]) == 0
@@ -103,9 +103,9 @@ def test_setup_copia_las_dos_skills(cliente, carpeta, tmp_path, capsys):
     assert {a["status"] for a in otra if a["kind"] == "skill"} == {"unchanged"}      # idempotente
 
 
-def test_la_app_instalada_lleva_las_dos_skills():
+def test_la_app_instalada_lleva_las_tres_skills():
     spec = (REPO / "instalador" / "omnicad.spec").read_text(encoding="utf-8")
-    assert '"skill_omnicad"' in spec and '"skill_omnicad_plugins"' in spec
+    assert '"skill_omnicad"' in spec and '"skill_omnicad_plugins"' in spec and '"skill_omnicad_lazy"' in spec
 
 
 # ---------------------------------------------------------------- auditoría de MCP y CLI

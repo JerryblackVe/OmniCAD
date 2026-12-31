@@ -32,7 +32,8 @@ ICONO = str(RECURSOS / ("omnicad.ico" if WINDOWS else "omnicad_256.png"))
 OCULTOS = collect_submodules("omnicad")
 DATOS = collect_data_files("omnicad", excludes=["**/*.pdb"]) + [  # el `.pdb` de maturin no se reparte
     (str(REPO / ".claude" / "skills" / "omnicad"), "skill_omnicad"),      # la copia `omnicad setup` (cmd_setup._origen_skill)
-    (str(REPO / ".claude" / "skills" / "omnicad-plugins"), "skill_omnicad_plugins"),   # y la de plugins (cmd_setup._origen_skill_plugins)
+    (str(REPO / ".claude" / "skills" / "omnicad-plugins"), "skill_omnicad_plugins"),   # y la de plugins (cmd_setup._origen_hermana)
+    (str(REPO / ".claude" / "skills" / "omnicad-lazy"), "skill_omnicad_lazy"),
 ]
 for paquete in PAQUETES_CON_LICENCIA:      # B-2110: el `.dist-info` entero, con sus licencias
     DATOS += copy_metadata(paquete)

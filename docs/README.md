@@ -64,6 +64,7 @@ Al agregar, mover o borrar un documento se actualiza este índice en el mismo co
 | [plugins/SDK_2.1_plan.md](plugins/SDK_2.1_plan.md) | SDK 2.1: auditoría, 16 ítems en orden, reparto ChatGPT/Claude y encargo de P-273 |
 | [plugins/P-268_plan.md](plugins/P-268_plan.md) | Plan por etapas del SDK 2.0 (`.omplugin` con motores nativos); [plugins/P-268_avance.md](plugins/P-268_avance.md), avance previo de ChatGPT |
 | [../.claude/skills/omnicad-plugins/SKILL.md](../.claude/skills/omnicad-plugins/SKILL.md) | Skill `omnicad-plugins` que instala `omnicad setup`: hacer, empaquetar, instalar y correr plugins |
+| [../.claude/skills/omnicad-lazy/SKILL.md](../.claude/skills/omnicad-lazy/SKILL.md) | Skill `omnicad-lazy` que instala `omnicad setup`: trampas comunes y `control.py` (PASS/FAIL) para modelos chicos o gratis |
 | [../.claude/skills/omnicad-test/SKILL.md](../.claude/skills/omnicad-test/SKILL.md) | Skill `omnicad-test`: probar el programa y anotar lo que falla en `seguimiento/` (Claude Code y OpenCode la leen del repo) |
 
 ## Documentación externa local
