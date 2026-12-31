@@ -84,6 +84,8 @@ def _botones_sin_tapar(v, p):
 
 def test_arrastrar_la_cabecera_mueve_el_panel_y_lo_deja_dentro_de_la_vista(ventana):
     v = ventana
+    v.resize(1024, 740)          # con 640 de alto y la letra de Windows, la tarjeta se achica para no tapar la barra «Vista»
+    QTest.qWait(1)
     p = _abrir(v)
     base, tamano = p.pos(), p.size()
     _arrastrar(p, -300, 40)
