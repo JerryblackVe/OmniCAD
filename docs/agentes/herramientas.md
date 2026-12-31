@@ -3373,6 +3373,7 @@ Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la medi
   - `point_a` (lista de número; obligatorio): primer punto [x, y] en mm sobre el plano del lienzo (en su sistema local, como dx y dy).
   - `point_b` (lista de número; obligatorio): segundo punto [x, y] en mm, en el mismo sistema.
   - `distance` (número o expresión; obligatorio): medida real entre los dos puntos, en mm o expresión; positiva.
+  - `straight` (true/false; opcional, por defecto `false`): endereza point_b (horizontal o vertical de la imagen).
 - CLI: `omnicad call calibrate_canvas --doc pieza.omnicad canvas=… point_a=… point_b=… distance=…`
 
 ### `create_base_feature`

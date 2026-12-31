@@ -3,13 +3,15 @@
 import io
 from pathlib import Path
 
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QPushButton
 
 from ...nucleo.calcomanias import cubrir, superficie, texto_mm
 from ...timeline.operaciones import ErrorOperacion, OpBoceto
 from ...timeline.ops_insertar import OpLienzo
-from ...timeline.parametros import ANGULO, ESCALAR
-from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Opciones,
+from ...timeline.parametros import ANGULO, ESCALAR, ErrorExpresion
+from ..calibrar import CapaCalibrar
+from ..comando import (Casilla, Comando, Deslizador, Entero, ErrorArchivo, ErrorComando, Expresion, Info, Opciones,
                        Personalizado, Porcentaje, Seleccion, Texto, exigir)
 from ..visor3d import AVISO_IMAGEN, IMAGEN_GRANDE
 from . import registrar
@@ -217,6 +219,19 @@ def _calibrando(v):
     return bool(v.get("calibrar"))
 
 
+def _normal(v):
+    return not _calibrando(v)
+
+
+AYUDA_CALIBRAR = "Marcá dos puntos de la imagen que sepas cuánto miden y escribí esa medida."
+
+
+def _paso_de_calibracion(v, ctx):
+    if not v.get("ax"):
+        return "1. Hacé clic en el primer punto"
+    return "2. Hacé clic en el segundo punto" if not v.get("bx") else "3. Escribí cuánto miden de verdad"
+
+
 
 class Lienzo(Comando):
     """INSERTAR › Lienzo [SLD-INSERT-CANVAS]: imagen de referencia sobre un plano o una cara. El ancho es la
@@ -231,50 +246,87 @@ class Lienzo(Comando):
     aceptando = False
 
     def campos(self, ctx):
-        return [Expresion("distancia_real", "Medida real", "100 mm", grupo="Calibrar", visible_si=_calibrando),
-                Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}, grupo="Imagen", solo_contorno=True),
-                Texto("archivo", "Imagen", "", grupo="Imagen"),
-                Entero("opacidad", "Opacidad (%)", 50, 0, 100, grupo="Imagen"),
-                Expresion("ancho", "Ancho real", "100 mm", grupo="Tamaño"),
-                Expresion("alto", "Altura", "0 mm", grupo="Tamaño"),
-                Casilla("mantener_proporcion", "Mantener proporción", True, avanzado=True),
-                Expresion("dx", "Desplazamiento X", "0 mm", avanzado=True),
-                Expresion("dy", "Desplazamiento Y", "0 mm", avanzado=True),
-                Expresion("angulo", "Ángulo", "0 deg", ANGULO, avanzado=True),
+        nuevo = ctx.op is None
+        return [Info("paso", "", _paso_de_calibracion, visible_si=_calibrando),
+                Expresion("distancia_real", "Medida real", "", vacio_ok=True, visible_si=_calibrando),
+                Personalizado("recta", "", self._casilla_recta, False, ancho_completo=True, visible_si=_calibrando),
+                Personalizado("otra", "", self._boton_otra, ancho_completo=True, es_accion=True, visible_si=_calibrando),
+                Seleccion("plano", "Plano o cara", {"plano", "cara_plana"}, grupo="Imagen", solo_contorno=True,
+                          visible_si=_normal),
+                Texto("archivo", "Imagen", "", grupo="Imagen", visible_si=_normal),
+                Entero("opacidad", "Opacidad (%)", 50, 0, 100, grupo="Imagen", visible_si=_normal),
+                Expresion("ancho", "Ancho real", "100 mm", grupo="Tamaño", visible_si=_normal),
+                Expresion("alto", "Altura", "0 mm", grupo="Tamaño", visible_si=_normal),
+                Casilla("mantener_proporcion", "Mantener proporción", True, avanzado=True, visible_si=_normal),
+                Expresion("dx", "Desplazamiento X", "0 mm", avanzado=True, visible_si=_normal),
+                Expresion("dy", "Desplazamiento Y", "0 mm", avanzado=True, visible_si=_normal),
+                Expresion("angulo", "Ángulo", "0 deg", ANGULO, avanzado=True, visible_si=_normal),
                 # Más opciones (sin grupo: ver el comentario de Engranaje.campos)
-                Expresion("escala", "Factor de escala", "1.00", ESCALAR, avanzado=True),
-                Casilla("voltear", "Voltear horizontal", avanzado=True),
-                Casilla("voltear_v", "Voltear vertical", avanzado=True),
-                Casilla("a_traves", "Mostrar a través", avanzado=True,
+                Expresion("escala", "Factor de escala", "1.00", ESCALAR, avanzado=True, visible_si=_normal),
+                Casilla("voltear", "Voltear horizontal", avanzado=True, visible_si=_normal),
+                Casilla("voltear_v", "Voltear vertical", avanzado=True, visible_si=_normal),
+                Casilla("a_traves", "Mostrar a través", avanzado=True, visible_si=_normal,
                         ayuda="La imagen se ve aunque un cuerpo la tape."),
-                Casilla("calibrar", "Calibrar con dos puntos", avanzado=True,
-                        ayuda="Arrastrá los puntos A y B a dos lugares de la imagen y escribí cuánto miden de verdad."),
-                Expresion("ax", "Punto A, X", "0 mm", avanzado=True, visible_si=_calibrando),
-                Expresion("ay", "Punto A, Y", "0 mm", avanzado=True, visible_si=_calibrando),
-                Expresion("bx", "Punto B, X", "0 mm", avanzado=True, visible_si=_calibrando),
-                Expresion("by", "Punto B, Y", "0 mm", avanzado=True, visible_si=_calibrando)]
+                # al insertar, queda a la vista para volver atrás; al editar, la tarjeta es solo la de calibrar
+                Casilla("calibrar", "Calibrar con dos puntos", avanzado=True, visible_si=lambda v: nuevo or _normal(v),
+                        motivo_si=lambda v: "Elegí antes la imagen y el plano." if nuevo and not v.get("calibrar")
+                        and not (v.get("plano") and v.get("archivo")) else None,
+                        ayuda="Hacé clic en dos puntos de la imagen y escribí cuánto miden de verdad."),
+                # A y B los pone `CapaCalibrar` con el mouse: se guardan acá sin fila a la vista
+                *(Expresion(k, k, "", vacio_ok=True, visible_si=lambda v: False) for k in ("ax", "ay", "bx", "by"))]
 
-    def _puntos_de_calibracion(self, ctx, v):
-        """Los puntos A y B de partida: el medio de los bordes izquierdo y derecho de la imagen, y lo que miden hoy."""
-        import math
-        ancho = ctx.evaluar(v["ancho"]) * ctx.evaluar(v["escala"], ESCALAR)
-        a = math.radians(ctx.evaluar(v["angulo"], ANGULO))
-        cx, cy = ctx.evaluar(v["dx"]), ctx.evaluar(v["dy"])
-        px, py = ancho / 2 * math.cos(a), ancho / 2 * math.sin(a)
-        return {"ax": f"{cx - px:.6g} mm", "ay": f"{cy - py:.6g} mm", "bx": f"{cx + px:.6g} mm",
-                "by": f"{cy + py:.6g} mm", "distancia_real": f"{ancho:.6g} mm"}
+    def _casilla_recta(self, panel):
+        casilla = QCheckBox("Línea recta (Mayús)")
+        casilla.setToolTip("También con la tecla Mayús")
+        casilla.setChecked(bool(panel.valores.get("recta")))
+        casilla.toggled.connect(lambda b: panel._cambiar("recta", b))
+        casilla.poner = casilla.setChecked
+        return casilla
+
+    def _boton_otra(self, panel):
+        boton = QPushButton("Marcar de nuevo")
+        boton.setToolTip("Borra A y B para marcarlos otra vez.")
+        boton.clicked.connect(lambda: self._capa.marcar_de_nuevo() if self._capa else None)
+        return boton
+
+    def titulo_icono(self, valores):
+        return ("Calibrar lienzo", self.ICONO) if valores.get("calibrar") else (self.TITULO, self.ICONO)
+
+    def titulo_de_edicion(self, titulo, valores):
+        return titulo.upper() if valores.get("calibrar") else super().titulo_de_edicion(titulo, valores)
+
+    def al_cambiar(self, panel, clave):
+        if clave == "recta" and self._capa:
+            self._capa.al_recta()
+        elif clave == "distancia_real" and self._capa:
+            self._capa.update()
 
     def _al_calibrar(self, activa):
-        """Al marcar «Calibrar» los puntos A y B arrancan en los bordes de la imagen y la medida real, en la de hoy."""
+        """Al marcar «Calibrar» no hay puntos ni medida: el primer clic pone A y el segundo, B."""
         p = self._panel
+        if self._capa:
+            self._capa.cerrar()
+            self._capa = None
+        self.falta = None
+        texto = AYUDA_CALIBRAR if activa else self.AYUDA
+        p.ayuda.setText(texto)
+        p.boton_ayuda.setToolTip(texto if activa else "Qué hace este comando")
         if not activa:
             return
-        try:
-            nuevos = self._puntos_de_calibracion(p.ctx, p.valores)
-        except ValueError:
-            return
-        for clave, valor in nuevos.items():
-            p.set_valor(clave, valor)
+        p.set_valores({"ax": "", "ay": "", "bx": "", "by": "", "distancia_real": ""})
+        paso = p.widgets["paso"]
+        paso.setStyleSheet("font-weight: 600;")
+        paso.ensurePolished()           # con letra grande ocupa dos renglones: sin reservarlos la tarjeta se desplaza
+        paso.setMinimumHeight(paso.fontMetrics().boundingRect(0, 0, p.ancho_panel - 20, 1000, Qt.TextWordWrap,
+                                                              "3. Escribí cuánto miden de verdad").height())
+        p.widgets["distancia_real"].setPlaceholderText("80 mm")
+        self._capa = CapaCalibrar(p, self)
+        p.visor.setFocus()
+
+    def al_cerrar(self, ctx):
+        if self._capa:
+            self._capa.cerrar()
+            self._capa = None
 
     def _cargar(self, ruta):
         """Lee la imagen y la deja lista para guardar en el paso (tal cual está en el disco)."""
@@ -312,6 +364,7 @@ class Lienzo(Comando):
         """Ancho y altura se corrigen entre sí mientras se mantiene la relación de aspecto."""
         self._panel = panel
         self._sincronizando = False
+        self._capa = None
         if panel.ctx.op is not None:
             panel.widgets["archivo"].setPlaceholderText(panel.ctx.op.p["archivo"])
             panel.widgets["archivo"].setToolTip("Imagen embebida; escribí una ruta para reemplazarla.")
@@ -321,6 +374,8 @@ class Lienzo(Comando):
         panel.widgets["mantener_proporcion"].toggled.connect(lambda activa: self._proporcion("ancho") if activa else None)
         if "calibrar" in panel.widgets:
             panel.widgets["calibrar"].toggled.connect(self._al_calibrar)
+            if panel.valores.get("calibrar"):
+                self._al_calibrar(True)
 
     def _proporcion(self, clave):
         p = self._panel
@@ -336,6 +391,25 @@ class Lienzo(Comando):
                         texto_mm(valor * self._prop) if clave == "ancho" else texto_mm(valor / self._prop, 4))
         finally:
             self._sincronizando = False
+
+    def _factor(self, v, ctx):
+        """Por cuánto se multiplica la imagen; lanza con lo que falta o está mal."""
+        import math
+
+        from ...timeline.ops_insertar import factor_de_calibracion, lado_mayor_lienzo
+        if not (v.get("ax") and v.get("bx")):
+            raise ErrorComando("")                          # el paso de la tarjeta ya dice qué hacer
+        medida = math.dist((ctx.evaluar(v["ax"]), ctx.evaluar(v["ay"])), (ctx.evaluar(v["bx"]), ctx.evaluar(v["by"])))
+        if medida <= 1e-9:
+            raise ErrorExpresion("A y B están en el mismo lugar.")
+        if not str(v.get("distancia_real") or "").strip():
+            raise ErrorComando("Escribí la medida real para aceptar.")
+        real = ctx.evaluar(v["distancia_real"])
+        if real <= 0:
+            raise ErrorExpresion("La medida tiene que ser mayor que 0.")
+        lado = lado_mayor_lienzo({"ancho": v["ancho"], "alto": v["alto"], "escala": v["escala"],
+                                  "mantener_proporcion": v["mantener_proporcion"], "proporcion": self._prop}, ctx)
+        return factor_de_calibracion(medida, real, lado)
 
     def construir(self, v, ctx):
         from ...timeline.ops_insertar import OpLienzo
@@ -354,19 +428,17 @@ class Lienzo(Comando):
             raise ErrorComando(AVISO_IMAGEN)        # B-2381: sin poder verla no se acepta
         ctx.evaluar(v["ancho"])
         escala = v["escala"]
+        self.falta = None
         if v.get("calibrar"):           # Fusion «Calibrar»: el tamaño crece o se achica hasta que A y B midan lo real
-            import math
-
-            from ...timeline.ops_insertar import factor_de_calibracion, lado_mayor_lienzo
             try:
-                lado = lado_mayor_lienzo({"ancho": v["ancho"], "alto": v["alto"], "escala": escala,
-                                          "mantener_proporcion": v["mantener_proporcion"], "proporcion": self._prop}, ctx)
-                factor = factor_de_calibracion(math.dist((ctx.evaluar(v["ax"]), ctx.evaluar(v["ay"])),
-                                                         (ctx.evaluar(v["bx"]), ctx.evaluar(v["by"]))),
-                                               ctx.evaluar(v["distancia_real"]), lado)
-            except ErrorOperacion as e:
-                raise ErrorComando(str(e)) from None
+                factor = self._factor(v, ctx)
+            except ErrorComando as e:
+                self.falta = str(e), "instruccion"
+            except (ErrorOperacion, ErrorExpresion) as e:
+                self.falta = str(e), "invalido"
             if self.aceptando:          # la previa NO reescala (A y B se ponen sobre la imagen que se ve); recién Aceptar
+                if self.falta:
+                    raise ErrorComando(self.falta[0])
                 escala = f"{ctx.evaluar(escala, ESCALAR) * factor:.12g}"
         params = {"plano": hit["ref"], "archivo": Path(ruta).name if ruta else (ctx.op.p["archivo"] if ctx.op else ""),
                   "imagen": self._b64, "proporcion": self._prop, "calcomania": self.CALCOMANIA,
@@ -396,14 +468,8 @@ class Lienzo(Comando):
         from .. import manipuladores as mp
         if not v.get("plano"):
             return []
-        if v.get("calibrar"):           # solo los puntos A y B: lo demás estorbaría para señalar la imagen
-            pl = self.plano_gizmo(v, ctx)
-            try:
-                return [mp.Posicion(f"calibrar_{n}", pl.a_3d(ctx.evaluar(v[n + "x"]), ctx.evaluar(v[n + "y"])), pl.normal,
-                                    lambda q, n=n: {n + "x": float((q - pl.origen) @ pl.u),
-                                                    n + "y": float((q - pl.origen) @ pl.v)}) for n in "ab"]
-            except ValueError:
-                return []
+        if v.get("calibrar"):           # sin asas: estorbarían para señalar la imagen (A y B son de `CapaCalibrar`)
+            return []
         return mp.asas_imagen(self.plano_gizmo(v, ctx), ctx.evaluar(v["dx"]), ctx.evaluar(v["dy"]))
 
     def nombre_nuevo(self, ctx):

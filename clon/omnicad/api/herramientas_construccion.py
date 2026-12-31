@@ -426,23 +426,27 @@ def edit_canvas(sesion, canvas: str, image: str | None = None, display_through: 
 
 @herramienta("calibrate_canvas", "solido", "Calibra un lienzo como «Calibrar» de Fusion: dos puntos de la imagen y la "
              "medida real entre ellos; la imagen se escala sola para que esos puntos midan esa distancia.", modifica=True)
-def calibrate_canvas(sesion, canvas: str, point_a: list[float], point_b: list[float], distance: Expr):
+def calibrate_canvas(sesion, canvas: str, point_a: list[float], point_b: list[float], distance: Expr,
+                     straight: bool = False):
     """
     canvas: id o nombre del lienzo.
     point_a: primer punto [x, y] en mm sobre el plano del lienzo (en su sistema local, como dx y dy).
     point_b: segundo punto [x, y] en mm, en el mismo sistema.
     distance: medida real entre los dos puntos, en mm o expresión; positiva.
+    straight: endereza point_b (horizontal o vertical de la imagen).
     """
     import math
 
     from ..timeline.operaciones import Contexto
-    from ..timeline.ops_insertar import factor_de_calibracion, lado_mayor_lienzo
-    from ..timeline.parametros import ESCALAR
+    from ..timeline.ops_insertar import enderezar_en_imagen, factor_de_calibracion, lado_mayor_lienzo
+    from ..timeline.parametros import ANGULO, ESCALAR
     op = _lienzo(sesion, canvas)
     if len(point_a) != 2 or len(point_b) != 2:
         raise error("INVALID_ARGUMENTS", "Cada punto lleva dos números [x, y] en mm.")
     ctx = Contexto(sesion.doc.parametros.valores())
     try:
+        if straight:
+            point_b = enderezar_en_imagen(point_a, point_b, ctx.evaluar(op.p["angulo"], ANGULO))
         factor = factor_de_calibracion(math.dist(point_a, point_b), ctx.evaluar(texto_expr(distance)),
                                        lado_mayor_lienzo(op.p, ctx))
         escala = ctx.evaluar(op.p["escala"], ESCALAR) * factor

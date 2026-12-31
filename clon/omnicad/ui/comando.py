@@ -356,6 +356,12 @@ class Comando:
                 return tabla[valores[clave]]
         return self.TITULO, self.ICONO
 
+    falta = None        # (mensaje, tipo): `construir` armó el paso para que se vea, pero todavía no se puede aceptar
+
+    def titulo_de_edicion(self, titulo, valores):
+        """La cabecera al editar un paso."""
+        return f"EDITAR {titulo.upper()}"
+
     def campos(self, ctx):
         return []
 
@@ -1688,7 +1694,7 @@ class PanelComando(QFrame):
         if (titulo, ico) == self._titulo_actual:
             return
         self._titulo_actual = (titulo, ico)
-        completo = titulo.upper() if self.ctx.op is None else f"EDITAR {titulo.upper()}"
+        completo = titulo.upper() if self.ctx.op is None else self.comando.titulo_de_edicion(titulo, self.valores)
         self.titulo.setText(completo)
         self.titulo.setToolTip(completo)
         self.icono_titulo.setPixmap(icono(ico).pixmap(18, 18))
@@ -2962,6 +2968,9 @@ class PanelComando(QFrame):
         """Estado del panel. `tipo`: instruccion (falta elegir algo), invalido (valor mal escrito), aviso, calculando o error;
         sin `tipo`, `aviso=True` es un aviso y lo demás un error. El símbolo acompaña al color."""
         tipo = tipo or ("aviso" if aviso else "error")
+        if getattr(self.comando, "falta", None) and tipo in ("instruccion", "invalido", "aviso"):    # la previa se ve igual; Aceptar, no
+            texto, tipo = self.comando.falta
+            self.boton_ok.setEnabled(False)
         if tipo == "error":
             texto = self.comando.texto_error(texto, self.valores)
         if (tipo == "instruccion" and texto.startswith(("Elegí: ", "Elegí al menos")) and isinstance(activo := self.activa, Seleccion) and activo.minimo
