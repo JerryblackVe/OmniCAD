@@ -1,9 +1,9 @@
 # Piezas que se mueven: ensamble y animación (probado con OmniCAD 0.5.1)
 
 ## Orden (no lo cambies)
-1. Modelá TODOS los cuerpos, en su lugar, con sus cortes. Un corte o unión por coordenadas hecho después de una
-   unión queda fijo en el espacio: al moverla cambia la pieza (OmniCAD avisa «queda fijo en el espacio»). Si hay que
-   cortar después: `activate_component` de esa pieza antes del corte, o `move_feature` antes del primer componente.
+1. Modelá TODOS los cuerpos, en su lugar, con sus cortes. Un corte o unión hecho después de una unión sigue solo a la
+   pieza que corta. Si alcanza a dos piezas que se mueven distinto, queda fijo (OmniCAD avisa «queda fijo en el
+   espacio»): hacé uno por pieza, o `move_feature` antes del primer componente.
 2. Un componente por cuerpo. `ground_component` en el que no se mueve.
 3. `create_rigid_group` para lo que viaja junto. `create_as_built_joint` para giros y correderas (no mueve la pieza;
    `create_joint` sí la mueve). Poné límites.

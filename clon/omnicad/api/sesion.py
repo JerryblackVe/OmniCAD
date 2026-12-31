@@ -229,9 +229,6 @@ class Sesion:
             for o, r in nuevos:
                 if r.estado == "aviso":
                     self.avisar(f"{o.nombre} ({o.id}): {r.mensaje}")
-            for o in doc.operaciones[:doc.marcador]:
-                if o.id not in pasos_antes and (aviso := doc.aviso_paso_fijo(o)):
-                    self.avisar(aviso)
             for o in doc.operaciones:    # H79: solo el boceto que esta llamada editó, no el que cambió al recalcular
                 br = doc.estado_final.bocetos.get(o.id)
                 if br is not None and o.id in bocetos and pasos_antes.get(o.id, o) is not o and (

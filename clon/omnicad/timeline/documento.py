@@ -45,8 +45,8 @@ from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_com
                         problema_perfil, resolver as resolver_ref)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
-                          propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
-from .ops_ensamblar import OpComponente, familia, pose_de_componente
+                          propiedades_cuerpo, _deps_objetivo, _mismo_volumen, fijar_cotas_borradas)
+from .ops_ensamblar import MOVIMIENTOS, OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
 
@@ -801,11 +801,13 @@ class Documento:
         vieja = next((o for o in self.operaciones if o.id == op.id), None)
         if vieja is not None:
             op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
+            op.seguir = copy.deepcopy(vieja.seguir)
             if op.activo and isinstance(op, OpBoceto) and op.p.get("cara") != vieja.p.get("cara"):  # boceto redefinido: su marco es de ahora
                 self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
             return
         op.activo = self.componente_activo()
         self._fijar_activo(op)
+        op.seguir = None
         if any(k in op.p for k in ("operacion", "forma_patron", "transformaciones")):
             ocultos = self.propiedad("__navegador__", "ocultos", [])
             op.ocultos = sorted(i for i in ocultos if isinstance(i, str)) if isinstance(ocultos, list) else []
@@ -852,27 +854,86 @@ class Documento:
                 faltan += pasos[k].dependencias()
         return False
 
-    def aviso_paso_fijo(self, op):
-        """El aviso si `op` recién creado corta o une, con una herramienta puesta en el espacio, un cuerpo de un componente
-        que una unión mueve: al accionarla el cuerpo se va y la herramienta queda donde estaba. None si no pasa."""
-        i = self.indice(op.id)
-        estado = self.estado_en(i + 1)
-        movidos = {c for u in estado.uniones.values() for c in u["componentes"]}
-        if (not movidos or op.pose_activo is not None or op.p.get("pose")        # siguen al componente (B-1150, B-178)
-                or all(h[1] == "nuevo" for h in estado.herramientas.get(op.id, ()))):
-            return None
-        antes = self.estado_en(i)
-        sin_correr = copy.copy(op)        # sus dependencias propias, sin lo que sumó al calcularse
+    def _seguir_pieza(self, i):
+        """B-2497: el paso `i`, recién calculado, corta, une o interseca: decide a qué componente movido por una unión sigue
+        su herramienta, para que al accionarla la pieza no cambie de forma. Si no se puede seguir, deja el aviso. Solo
+        pasos creados con uniones antes (`Operacion.seguir`); los de un archivo de antes no se tocan."""
+        op = self.operaciones[i]
+        antes, estado = self.estado_en(i), self.estado_en(i + 1)
+        if self.resultados[i].estado not in ("ok", "aviso"):
+            return
+        nuevo = self._decidir_seguir(op, antes, estado)
+        if nuevo.get("componente") and nuevo["componente"] == (op.seguir or {}).get("componente"):
+            return                      # ya la seguía: la pose es la de cuando se creó
+        viejo, op.seguir = op.seguir, nuevo
+        if nuevo == (viejo or {}):
+            return
+        if viejo:                       # editarlo cambió a quién sigue: lo calculado usó lo de antes
+            self.recalcular(i)
+            return
+        # recién decidido: la herramienta todavía no se movió (mismas formas), así que no hace falta calcular otra vez
+        if "componente" in nuevo:
+            op._usados = op._usados | {nuevo["componente"].split(".")[0]}
+        if "aviso" in nuevo:
+            r = self.resultados[i]
+            self.resultados[i] = ResultadoPaso("aviso", " ".join(filter(None, (r.mensaje, nuevo["aviso"]))))
+        if m := self._memo.get(op.id):
+            m.update(receta=_receta(op), resultado=self.resultados[i], op_usados=set(op._usados))
+        self._notificar()
+
+    def _decidir_seguir(self, op, antes, estado):
+        """El `seguir` que le toca a `op` (ver `Operacion.seguir`), con el estado de antes y de después del paso."""
+        movidos = {c for u in antes.uniones.values() for c in u["componentes"]}
+
+        def lleva(comp):        # el componente (él o el de arriba) que una unión mueve y lo arrastra; "" si no se mueve
+            vistos = set()
+            while comp in antes.componentes and comp not in vistos:
+                if comp in movidos:
+                    return comp
+                vistos.add(comp)
+                comp = antes.componentes[comp].get("padre")
+            return ""
+
+        if op.p.get("pose") or all(h[1] == "nuevo" for h in estado.herramientas.get(op.id, ())):     # B-178
+            return {}
+        # por volumen, no solo por identidad: calculado en el proceso aparte, todas las formas vuelven nuevas
+        tocados = [c for k, c in antes.cuerpos.items() if c.tipo == "solido" and (k not in estado.cuerpos or (
+            estado.cuerpos[k].forma is not c.forma and not _mismo_volumen(c.forma, estado.cuerpos[k].forma, 1e-9)))]
+        llevan = {lleva(c.componente) for c in tocados}
+        if not any(llevan):
+            return {}
+        if len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
+            return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
+        comp = next(iter(llevan))
+        sin_correr = copy.copy(op)      # sus dependencias propias, sin lo que sumó al calcularse
         sin_correr._usados = set()
         sin_correr.p = dict(op.p, objetivo="", objetivos=[])
-        nombres = [c.nombre for k, c in antes.cuerpos.items() if c.componente in movidos
-                   and (k not in estado.cuerpos or estado.cuerpos[k].forma is not c.forma)
-                   and not self._nace_de(sin_correr, antes, {c.componente})]
-        if not nombres:
-            return None
-        return (f"{op.nombre} ({op.id}): «{', '.join(nombres)}» se mueve con una unión y este paso queda fijo en el "
-                "espacio: al accionarla cambia lo que corta o une. Activá antes el componente (activate_component) o "
-                "llevá el paso antes de crear los componentes (move_feature).")
+        nombres = ", ".join(c.nombre for c in tocados)
+        aviso = {"aviso": f"«{nombres}»: queda fijo en el espacio; al accionar las uniones la pieza cambia."}
+        if len(llevan) == 1:
+            suyos = {k for k in antes.componentes if lleva(k) == comp}
+
+            def ya_va(o):       # el paso `o` ya se mueve con la pieza: no hay que correrlo otra vez
+                return ((o.seguir or {}).get("componente") == comp
+                        or (o.pose_activo is not None and lleva(o.activo) == comp) or self._nace_de(o, antes, suyos))
+
+            if pasos := op.p.get("pasos"):      # patrón o simetría de operaciones: copia herramientas ya puestas
+                # las copias solo acompañan si el original nace de la pieza, o si son traslaciones y la pieza no gira
+                recto = op.p.get("forma_patron") == "rectangular" and not any(
+                    MOVIMIENTOS[u["tipo"]][0] for u in antes.uniones.values() if comp in u["componentes"])
+                return {} if all(self._nace_de(o, antes, suyos) or (recto and ya_va(o))
+                                 for o in self.operaciones[:self.indice(op.id)] if o.id in pasos) else aviso
+            if self._nace_de(sin_correr, antes, suyos):
+                return {}
+            # un boceto suyo que se corre solo (marco propio en el componente activo) o algo nacido de otra pieza móvil
+            otros = {k for k in antes.componentes if lleva(k)} - suyos
+            sueltos = any(isinstance(o, OpBoceto) and o.pose_activo is not None and o.p.get("marco")
+                          and lleva(o.activo) and o.id in sin_correr.dependencias() for o in self.operaciones)
+            if not sueltos and not self._nace_de(sin_correr, antes, otros):
+                return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
+            if sueltos and op.pose_activo is not None and lleva(op.activo) == comp:
+                return {}
+        return aviso
 
     def actualizar_calculo(self):
         """B-2470: antes de un cambio, si lo que se ve lo calculó otra versión, se rehace todo con la de ahora: nunca se
@@ -918,6 +979,8 @@ class Documento:
         self.marcador += 1
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        if self.estado_en(i).uniones:
+            self._seguir_pieza(i)
         if op.TIPO == "componente" and op.p.get("activar") and op.id in self.estado_final.componentes:
             self.activar_componente(op.id)        # ASM-18 «Activate»: lo que se cree después entra en él
         sdk.emitir("paso_agregado", self, op)
@@ -1028,6 +1091,8 @@ class Documento:
         self.parametros, self._contador_cotas = tabla, contador
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        if nueva.seguir is not None:        # B-2497: un paso de antes no empieza a seguir por editarlo
+            self._seguir_pieza(i)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
         aviso = ("La pieza cambió: se aplican las reglas de hoy." if cambia

@@ -1,7 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Un corte hecho después de una unión queda fijo en el espacio: avisa, salvo que el paso siga a la pieza."""
+"""B-2497: un corte o una unión hechos después de una unión móvil siguen a la pieza que cortan."""
+import json
+
+import pytest
+
 from omnicad import api
 from omnicad.api.sesion import Sesion
+from omnicad.nucleo import geometria as geo
+from omnicad.timeline.documento import Documento
+
+FIJO = "fijo en el espacio"
 
 
 def _ok(s, nombre, **args):
@@ -11,6 +19,7 @@ def _ok(s, nombre, **args):
 
 
 def _mecanismo():
+    """«base» fija y «porta» (z 20..70) que desliza en Z."""
     s = Sesion()
     _ok(s, "create_box", length=20, width=20, height=10, name="base")
     _ok(s, "create_box", length=10, width=10, height=50, z=20, name="porta")
@@ -21,39 +30,237 @@ def _mecanismo():
 
 
 def _cortar(s, **mas):
-    return _ok(s, "create_box", length=30, width=30, height=10, z=65, operation="cut", target=["porta"], **mas)
+    args = dict(length=30, width=30, height=10, z=65, operation="cut", target=["porta"])
+    return _ok(s, "create_box", **{**args, **mas})
 
 
-def test_corte_sobre_pieza_de_una_union_avisa():
+def _union(s):
+    return next(o for o in s.doc.operaciones if o.TIPO == "union")
+
+
+def _deslizar(s, mm):
+    union = _union(s)
+    nueva = union.copia()
+    nueva.p["desliz"] = f"{mm} mm"
+    s.doc.reemplazar(union.id, nueva)
+
+
+def _porta(doc):
+    return next(c for c in doc.estado_final.cuerpos.values() if c.nombre == "porta").forma
+
+
+def _medida(s):
+    return geo.volumen(_porta(s.doc))
+
+
+def _medidas(s):
+    salida = []
+    for mm in (0, 15, -20):
+        _deslizar(s, mm)
+        salida.append(_medida(s))
+    return salida
+
+
+def _fijo(r):
+    return any(FIJO in a for a in r["avisos"])
+
+
+def _paso(s):
+    return s.doc.operaciones[-1]
+
+
+@pytest.mark.parametrize("operacion, volumen", [("cut", 4500), ("join", 5000 + 9000 - 500), ("intersect", 500)])
+def test_sigue_a_la_pieza_sin_activarla(operacion, volumen):
     s = _mecanismo()
-    assert any("fijo en el espacio" in a and "porta" in a for a in _cortar(s)["avisos"])
+    assert not _fijo(_cortar(s, operation=operacion))
+    assert _medidas(s) == pytest.approx([volumen] * 3)
 
 
-def test_sin_aviso_si_el_corte_sigue_a_la_pieza():
+def test_sigue_sin_target():
     s = _mecanismo()
-    _ok(s, "activate_component", component="C2")
-    assert not any("fijo en el espacio" in a for a in _cortar(s)["avisos"])
+    assert not _fijo(_ok(s, "create_box", length=30, width=30, height=10, z=65, operation="cut"))
+    assert _medidas(s) == pytest.approx([4500] * 3)
+
+
+def test_sigue_con_boceto_en_un_plano_fijo_y_con_la_union_ya_accionada():
+    s = _mecanismo()
+    _deslizar(s, 15)
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "circle", "center": [0, 0], "radius": 2}])
+    assert not _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, distance=60, operation="cut", target=["porta"]))
+    v = _medida(s)
+    assert v < 5000 and _medidas(s) == pytest.approx([v] * 3)
+
+
+def test_sigue_aunque_este_activo_el_componente_fijo():
+    s = _mecanismo()
+    _ok(s, "activate_component", component="C1")
+    assert not _fijo(_cortar(s))
+    assert _medidas(s) == pytest.approx([4500] * 3)
+
+
+def test_guardar_y_abrir():
+    s = _mecanismo()
+    _cortar(s)
+    _deslizar(s, 15)
+    doc = Documento.desde_dict(json.loads(json.dumps(s.doc.a_dict())))
+    assert geo.volumen(_porta(doc)) == pytest.approx(4500)
+    assert doc.a_dict()["operaciones"] == s.doc.a_dict()["operaciones"]
+
+
+def test_un_archivo_de_antes_se_recalcula_igual():
+    s = _mecanismo()
+    _cortar(s)
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("seguir", None)                       # así los guardaba la versión anterior
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    assert _medidas(s) == pytest.approx([4500, 3000, 5000])     # el corte queda donde estaba, como antes
+    nueva = _paso(s).copia()                        # editarlo no le agrega el seguimiento
+    nueva.p["alto"] = "10 mm"
+    s.doc.reemplazar(nueva.id, nueva)
+    assert "seguir" not in _paso(s).a_dict()
+
+
+def test_sin_uniones_la_receta_no_cambia():
+    s = Sesion()
+    _ok(s, "create_box", length=20, width=20, height=10)
+    _ok(s, "create_box", length=5, width=5, height=10, operation="cut")
+    assert not any("seguir" in d for d in s.doc.a_dict()["operaciones"])
+
+
+def test_editar_deshacer_suprimir_la_union_y_marcador():
+    s = _mecanismo()
+    _cortar(s)
+    _deslizar(s, 15)
+    nueva = _paso(s).copia()
+    nueva.p["alto"] = "6 mm"                        # los mismos números que al crearlo: la caja va con la pieza
+    s.doc.reemplazar(nueva.id, nueva)
+    assert nueva.seguir["componente"] and _medidas(s) == pytest.approx([4500] * 3)
+    s.doc.deshacer()
+    s.doc.rehacer()
+    assert _medida(s) == pytest.approx(4500)
+    union = _union(s)
+    s.doc.suprimir(union.id, True)
+    assert _medida(s) == pytest.approx(4500)
+    s.doc.suprimir(union.id, False)
+    n = len(s.doc.operaciones)
+    s.doc.mover_marcador(n - 1)
+    assert _medida(s) == pytest.approx(5000)
+    s.doc.mover_marcador(n)
+    assert _medida(s) == pytest.approx(4500)
+    s.doc.deshacer()
+    s.doc.deshacer()
+    s.doc.deshacer()
+    assert _medida(s) <= 5000
+
+
+def test_en_proceso_aparte():
+    s = _mecanismo()
+    from omnicad.timeline.operaciones import operacion_desde_dict
+    r = _cortar(s)
+    d = _paso(s).a_dict()
+    s.doc.deshacer()
+    d.pop("seguir")
+    r = s.doc.agregar(operacion_desde_dict(d), aparte=True)
+    assert r.estado == "ok", r.mensaje
+    assert _medidas(s) == pytest.approx([4500] * 3)
+
+
+def test_dos_componentes_que_se_mueven_distinto_avisa_y_no_sigue():
+    s = _mecanismo()
+    r = _cortar(s, target=["porta", "base"], z=5, height=30)
+    assert _fijo(r)
+    aviso = s.doc.resultados[-1]                    # la ventana lo ve en el timeline
+    assert aviso.estado == "aviso" and FIJO in aviso.mensaje and "\n" not in aviso.mensaje
+    assert "componente" not in _paso(s).seguir
+    _deslizar(s, 3)
+    assert FIJO in s.doc.resultados[-1].mensaje     # sigue avisando al recalcular
 
 
 def test_sin_aviso_en_la_pieza_fija_ni_en_un_cuerpo_nuevo():
     s = _mecanismo()
     r = _ok(s, "create_box", length=5, width=5, height=5, z=5, operation="cut", target=["base"])
     r2 = _ok(s, "create_box", length=5, width=5, height=5, x=50)
-    assert not any("fijo en el espacio" in a for a in r["avisos"] + r2["avisos"])
+    assert not _fijo(r) and not _fijo(r2)
 
 
-def test_sin_aviso_si_nace_de_una_cara_de_la_pieza():
+def test_lo_que_nace_de_la_pieza_no_se_corre_dos_veces():
     s = _mecanismo()
     r = _ok(s, "create_box", length=4, width=4, height=3, z=-3, plane=">Z", body="porta", operation="cut",
             target=["porta"])
     r2 = _ok(s, "create_hole", face=">Z", points=[[0, 0]], diameter=3, depth=5, body="porta")
-    assert not any("fijo en el espacio" in a for a in r["avisos"] + r2["avisos"])
+    assert not _fijo(r) and not _fijo(r2)
+    v = _medida(s)
+    assert _medidas(s) == pytest.approx([v] * 3)
 
 
-def test_avisa_tambien_sin_target_y_con_boceto_en_un_plano_fijo():
+def test_activo_el_propio_componente_no_se_corre_dos_veces():
     s = _mecanismo()
-    r = _ok(s, "create_box", length=30, width=30, height=10, z=65, operation="cut")
-    assert any("fijo en el espacio" in a for a in r["avisos"])
-    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "circle", "center": [0, 0], "radius": 2}])
-    r = _ok(s, "extrude", sketch=s.doc.operaciones[-1].nombre, distance=60, operation="cut", target=["porta"])
-    assert any("fijo en el espacio" in a for a in r["avisos"])
+    _ok(s, "activate_component", component="C2")
+    assert not _fijo(_cortar(s))
+    assert _medidas(s) == pytest.approx([4500] * 3)
+
+
+def test_patron_del_corte_que_sigue():
+    s = _mecanismo()
+    _cortar(s, length=3, width=30, height=4, z=60, x=-3)
+    paso = _paso(s).id
+    r = _ok(s, "rectangular_pattern", features=[paso], x_count=2, x_spacing="6 mm")
+    assert not _fijo(r)
+    v = _medida(s)
+    assert _medidas(s) == pytest.approx([v] * 3)
+
+
+def test_al_editar_cambia_a_quien_sigue():
+    s = _mecanismo()
+    _cortar(s)
+    _deslizar(s, 15)
+    nueva = _paso(s).copia()                        # ahora también corta la pieza fija: ya no se puede seguir
+    nueva.p.update(z="-10 mm", alto="55 mm", objetivo="", objetivos=[
+        c.id for c in s.doc.estado_final.cuerpos.values() if c.nombre in ("base", "porta")])
+    r = s.doc.reemplazar(nueva.id, nueva)
+    assert r.estado == "aviso" and FIJO in r.mensaje and "componente" not in _paso(s).seguir
+    s.doc.deshacer()
+    assert _paso(s).seguir["componente"] and _medidas(s) == pytest.approx([4500] * 3)
+
+
+def test_patron_de_un_corte_de_antes_avisa():
+    s = _mecanismo()
+    _cortar(s, length=3, width=30, height=4, z=60, x=-3)
+    _paso(s).seguir = None                          # como si viniera de un archivo viejo
+    r = _ok(s, "rectangular_pattern", features=[_paso(s).id], x_count=2, x_spacing="6 mm")
+    assert _fijo(r)
+
+
+def test_con_una_pieza_activada_a_proposito_no_avisa():
+    s = _mecanismo()
+    _ok(s, "activate_component", component="C2")
+    assert not _fijo(_cortar(s, target=["porta", "base"], z=5, height=30))
+
+
+def test_pasa_por_el_archivo(tmp_path):
+    s = _mecanismo()
+    _cortar(s)
+    ruta = str(tmp_path / "a.omnicad")
+    _ok(s, "save_document", path=ruta)
+    otra = Sesion()
+    _ok(otra, "open_document", path=ruta)
+    assert _medidas(otra) == pytest.approx([4500] * 3)
+
+
+@pytest.mark.parametrize("patron, args", [("circular_pattern", {"count": 2, "axis": "z"}), ("mirror", {"plane": "YZ"})])
+def test_copias_que_no_acompanian_avisan(patron, args):
+    s = _mecanismo()
+    _cortar(s, length=3, width=30, height=4, z=60, x=-3)
+    assert _fijo(_ok(s, patron, features=[_paso(s).id], **args))
+
+
+def test_patron_sobre_una_pieza_que_gira_avisa():
+    s = _mecanismo()
+    union = _union(s)
+    nueva = union.copia()
+    nueva.p.update(tipo="revolucion")
+    s.doc.reemplazar(union.id, nueva)
+    _cortar(s, length=3, width=30, height=4, z=60, x=-3)
+    assert not _paso(s).seguir.get("aviso")
+    assert _fijo(_ok(s, "rectangular_pattern", features=[_paso(s).id], x_count=2, x_spacing="6 mm"))
