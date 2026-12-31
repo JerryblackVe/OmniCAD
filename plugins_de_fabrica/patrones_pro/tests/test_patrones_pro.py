@@ -1829,3 +1829,35 @@ def test_b2574_arrastrar_la_flecha_de_cantidad_deja_un_entero(ventana, patron):
     QTest.qWait(300)
     assert panel.valores["cantidad"] == 4 and panel.boton_ok.isEnabled(), panel.mensaje.text()
     panel.cancelar()
+
+
+def _clic(v, punto):
+    """Clic simulado al visor sobre un punto 3D del modelo (nunca el cursor real)."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    QTest.mouseClick(v.visor, Qt.LeftButton, Qt.NoModifier, v.visor.proyectar(punto).toPoint())
+    QTest.qWait(150)
+
+
+def _ids_elegidos(panel):
+    return [h["ref"].get("cuerpo") for h in panel.valores.get("objetos") or []]
+
+
+def test_un_clic_en_una_copia_la_apaga_y_no_cambia_lo_elegido(ventana):
+    """B-2547: en la ventana lo elegido son clics (con la forma del núcleo), y el plugin tiene que poder leerlo."""
+    from omnicad import api
+    from omnicad.ui.comando import hits_cuerpos
+    from omnicad.ui.comandos import CATALOGO
+    caja = _primitiva(api.Sesion(ventana.doc))
+    ventana.visor.encuadrar()
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.set_valor("objetos", hits_cuerpos(caja, panel.ctx.estado))
+    _clic(ventana, (25, 5, 5))                       # el centro de la primera copia
+    assert panel.valores["suprimidas"] == "r_1_0_0_0" and _ids_elegidos(panel) == [caja]
+    _clic(ventana, (25, 5, 5))
+    assert panel.valores["suprimidas"] == "" and _ids_elegidos(panel) == [caja]
+    _clic(ventana, (48, 8, 10))                      # lejos del centro, pero sobre la segunda copia
+    assert panel.valores["suprimidas"] == "r_2_0_0_0" and _ids_elegidos(panel) == [caja]
+    _esperar_previa(panel)
+    _aceptar(ventana, panel)
+    assert _volumen(api.Sesion(ventana.doc)) == pytest.approx(2000)      # original + 1 copia

@@ -8,12 +8,25 @@ from copy import deepcopy
 from . import sdk_acciones
 
 
+def _sin_hits(valor):
+    """B-2547: en la ventana lo elegido son hits (forma del núcleo y dibujo, que no se copian): el plugin ve la
+    referencia, lo mismo que se manda por MCP o CLI."""
+    if isinstance(valor, list):
+        return [_sin_hits(v) for v in valor]
+    if isinstance(valor, dict):
+        if "ref" in valor and "dibujo" in valor:
+            return valor["ref"]
+        return {k: _sin_hits(v) for k, v in valor.items()}
+    return valor
+
+
 class Tarjeta:
     """`comando`: el tipo de operación de la tarjeta; `valores`: una copia de lo que tiene cada campo ahora."""
 
     def __init__(self, comando, campos, params, valores, doc, aplicar, indice=None):
         self.comando = comando
         self._campos = tuple(tuple(c) for c in campos)
+        valores = {k: _sin_hits(v) for k, v in valores.items()}
         self._params = {**params, **valores}
         self._defectos = params
         self._valores = valores

@@ -1760,25 +1760,49 @@ def _centros_desde_tarjeta(tarjeta, doc):
     return calc
 
 
-def _copia_bajo_rayo(centros, original, detalle):
+def _entrada_en_caja(origen, direccion, caja):
+    """Distancia a la que el rayo entra en la caja (mínimo, máximo), o None si no la toca."""
+    entra, sale = 0.0, math.inf
+    for o, d, lo, hi in zip(origen, direccion, *caja, strict=True):
+        if abs(d) < 1e-12:
+            if not lo <= o <= hi:
+                return None
+            continue
+        a, b = sorted(((lo - o) / d, (hi - o) / d))
+        entra, sale = max(entra, a), min(sale, b)
+    return entra if entra <= sale else None
+
+
+def _copia_bajo_rayo(calc, detalle):
+    """La copia que se tocó: la primera cuya caja atraviesa el rayo (si delante está el original, ninguna) o, para las
+    chicas, la del centro a menos de unos píxeles."""
     origen, direccion = detalle["rayo"]
     o = tuple(map(float, origen))
     d = _unit(tuple(map(float, direccion)))
     if d is None:
         return None
+    esquinas = []
+    for idx, (forma, _tipo, _nombre) in enumerate(calc["formas"]):
+        caja = geo.caja_envolvente(forma)
+        if caja is not None:
+            esquinas.append((idx, [(x, y, z) for x in (caja[0][0], caja[1][0]) for y in (caja[0][1], caja[1][1])
+                                   for z in (caja[0][2], caja[1][2])]))
     tol = max(1.0, 12.0 * float(detalle.get("mm_por_pixel", 1.0)))
-    mejor, mejor_dist = None, tol
-    for pid, centro in centros.items():
-        if pid == original:
+    mejor, mejor_t, cerca, mejor_dist = None, math.inf, None, tol
+    for pid, transformacion in calc["posiciones"]:
+        for idx, puntos in esquinas:
+            pts = puntos if pid == calc["original"] else [_centro_transformado(p, transformacion, idx) for p in puntos]
+            t = _entrada_en_caja(o, d, [tuple(f(p[i] for p in pts) for i in range(3)) for f in (min, max)])
+            if t is not None and t < mejor_t:
+                mejor, mejor_t = pid, t
+        if pid == calc["original"]:
             continue
-        rel = _sub(centro, o)
+        rel = _sub(calc["centros"][pid], o)
         t = _dot(rel, d)
-        if t < 0:
-            continue
         dist = _len(_sub(rel, _mul(d, t)))
-        if dist < mejor_dist:
-            mejor, mejor_dist = pid, dist
-    return mejor
+        if t >= 0 and dist < mejor_dist:
+            cerca, mejor_dist = pid, dist
+    return cerca if cerca is not None else None if mejor == calc["original"] else mejor
 
 
 def _alternar(tarjeta, pid):
@@ -1809,7 +1833,7 @@ def al_puntero(doc, detalle):
         if gesto is None:
             return False
         if "rayo" in detalle:      # los centros se calcularon una vez, al presionar
-            pid = _copia_bajo_rayo(gesto["calc"]["centros"], gesto["calc"]["original"], detalle)
+            pid = _copia_bajo_rayo(gesto["calc"], detalle)
             if pid is not None and pid not in gesto["hechos"]:
                 gesto["hechos"].add(pid)
                 try:
@@ -1823,7 +1847,7 @@ def al_puntero(doc, detalle):
         calc = _centros_desde_tarjeta(tarjeta, doc)
     except Exception:
         return False
-    pid = _copia_bajo_rayo(calc["centros"], calc["original"], detalle)
+    pid = _copia_bajo_rayo(calc, detalle)
     if pid is None or detalle.get("boton") != "izquierdo":
         return False
     _GESTOS[doc] = {"previo": str(tarjeta.valores.get("suprimidas") or ""), "hechos": {pid}, "calc": calc}
