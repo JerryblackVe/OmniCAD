@@ -132,11 +132,13 @@ class CortarUnir(Operacion):
                                 self.p["invertir"], ctx.evaluar(self.p["distancia"]))
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
-        aplicar_resultado(estado, ctx, self.id, res.semi, "cortar", objetivo=pid)       # queda la parte A
-        if res.unir_A is not None:
-            aplicar_resultado(estado, ctx, self.id, res.unir_A, "unir", objetivo=pid)
-        if res.cortar_A is not None:
-            aplicar_resultado(estado, ctx, self.id, res.cortar_A, "cortar", objetivo=pid)
+        pedazos = aplicar_resultado(estado, ctx, self.id, res.semi, "cortar", objetivo=pid)     # queda la parte A
+        for pedazo in pedazos:          # B-2556: si quedó partida (una U), cada pedazo es un cuerpo y lleva lo suyo
+            for herramienta, operacion in ((res.unir_A, "unir"), (res.cortar_A, "cortar")):
+                if herramienta is not None and len(pedazos) > 1:
+                    herramienta = motor.lo_que_toca(herramienta, estado.cuerpos[pedazo].forma)
+                if herramienta is not None:
+                    aplicar_resultado(estado, ctx, self.id, herramienta, operacion, objetivo=pedazo)
         # el plugin corre en otro proceso: los nombres se dan al crear el cuerpo, no después
         usados = {c.nombre for _k, c in estado.cuerpos.items()}
         estado.nuevo_cuerpo(self.id, res.B, nombre=_nombre_libre(usados, f"{pieza.nombre} (parte B)"), copia_de=pid)

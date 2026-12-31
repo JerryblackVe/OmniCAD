@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import cargar_motor
 from omnicad import api, sdk
 from omnicad.api import registro
 from omnicad.nucleo import aislado
@@ -46,8 +47,8 @@ def activo(monkeypatch, tmp_path):
 
 
 def _con():
-    from omnicad_plugin_cortar_unir import conectores     # noqa: PLC0415 (existe cuando el plugin está cargado)
-    return conectores
+    """El módulo de conectores, desde la carpeta: el plugin instalado corre en otro proceso y acá no se importa."""
+    return cargar_motor().conectores
 
 
 def _llamar(sesion, nombre, **argumentos):
@@ -354,3 +355,74 @@ def test_la_lengueta_de_fabrica_entra_con_aviso(activo):
     r = _cortar_caja(s, joint_type="lengueta", width="8 mm", depth="8 mm")
     assert r["status"] == "aviso" and "lengüeta" in r["message"].lower(), r         # se achica el alto y lo avisa
     assert len(_volumenes(s)) == 2
+
+
+# ------------------------------------------------------------------ B-2556: una mitad queda en 2 o más pedazos
+def _u(s, ancho, huecos, alto):
+    """Peine visto desde arriba: caja `ancho` × 80 × `alto` con ranuras de 40 mm en y > 0; `huecos` = [(x, ancho)]."""
+    _llamar(s, "create_box", length=ancho, width=80, height=alto, name="Pieza")
+    for x, largo in huecos:
+        _llamar(s, "create_box", length=largo, width=40, height=alto, x=x, y=20, operation="cut", target="Pieza")
+
+
+def _solidos(s):
+    return [c for c in s.doc.estado_final.cuerpos.values() if c.tipo == "solido" and c.nombre != "Mi conector"]
+
+
+def _sin_choques(s, caso):
+    from itertools import combinations
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    cuerpos = _solidos(s)
+    assert all(geo.es_valida(c.forma) for c in cuerpos), caso
+    for a, b in combinations(cuerpos, 2):
+        v = geo.volumen(BRepAlgoAPI_Common(a.forma, b.forma).Shape())
+        assert v == pytest.approx(0, abs=1e-3), (caso, a.nombre, b.nombre, v)
+
+
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("ancho,huecos,esperado", [(100, [(0, 60)], 167941.26), (160, [(-30, 30), (30, 30)], 311911.89)])
+def test_u_partida_cada_pata_lleva_su_agujero(activo, ancho, huecos, esperado, swap):
+    s = api.Sesion()
+    _u(s, ancho, huecos, 30)
+    _llamar(s, "plugin_cortar_unir__split_and_connect", cut="XZ", position=-10, joint_type="clavija_suelta",
+            width=4, depth=4, count=1, clearance=0.1, swap=swap)
+    _sin_choques(s, swap)
+    assert sum(_solo_volumenes(s)) == pytest.approx(esperado, abs=0.01)
+    nombres = [n for n, _v in _volumenes(s)]
+    assert sum(n.startswith("Tarugo") for n in nombres) == len(huecos) + 1        # uno por pata
+
+
+@pytest.mark.parametrize("swap", [False, True])
+@pytest.mark.parametrize("patas", [2, 3])
+@pytest.mark.parametrize("tipo", [*TIPOS, "propio"])
+def test_u_partida_con_cada_conector(activo, tipo, patas, swap):
+    """El documento queda con el mismo material que calcula el motor sobre la pieza entera, y nada se pisa."""
+    s = api.Sesion()
+    _u(s, 200, [(0, 100)] if patas == 2 else [(-37.5, 25), (37.5, 25)], 60)
+    pieza = next(c for c in _solidos(s)).forma
+    extra, conector = {}, None
+    if tipo == "propio":
+        _llamar(s, "create_box", length=10, width=10, height=20, name="Mi conector", x=400)
+        conector = next(c for c in s.doc.estado_final.cuerpos.values() if c.nombre == "Mi conector").forma
+        extra = {"connector": "Mi conector"}
+    ancho, prof = MEDIDAS.get(tipo, (6, 4))
+    _llamar(s, "plugin_cortar_unir__split_and_connect", cut="XZ", piece="Pieza", position=-10, joint_type=tipo,
+            width=ancho, depth=prof, count=2, clearance=0.1, swap=swap, **extra)
+    _sin_choques(s, tipo)
+    motor = cargar_motor()
+    # XZ tiene normal -Y: position -10 es el plano y = +10
+    res = motor.dividir(pieza, (0, 10, 0), (0, -1, 0), tipo, ancho, prof, 0.1, 2, conector=conector, invertir=swap)
+    assert motor.n_solidos(res.B if swap else res.A) == patas
+    esperado = sum(motor.volumen(f) for f in (res.A, res.B, *(f for _n, f in res.sueltas)))
+    assert sum(geo.volumen(c.forma) for c in _solidos(s)) == pytest.approx(esperado, abs=0.01)
+
+
+def test_u_con_una_pata_sin_lugar_no_lleva_nada_y_avisa(activo):
+    """Patas de 30 y 5 mm: la fina no admite conector; queda entera, sin avisos de «la herramienta no toca»."""
+    s = api.Sesion()
+    _u(s, 100, [(12.5, 65)], 30)
+    r = _llamar(s, "plugin_cortar_unir__split_and_connect", cut="XZ", position=-10, joint_type="clavija_integral",
+                width=4, depth=4, count=1, clearance=0.1)
+    _sin_choques(s, "pata fina")
+    assert "muy chica" in r["message"] and "no toca" not in r["message"], r
+    assert min(_solo_volumenes(s)) == pytest.approx(5 * 30 * 30)
