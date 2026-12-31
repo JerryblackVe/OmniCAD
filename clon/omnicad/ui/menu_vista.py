@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from types import SimpleNamespace
 
 import numpy as np
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QPoint, QSize, Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSlider, QToolButton, QVBoxLayout
 
 from ..nucleo.animacion import separar_piezas
@@ -461,8 +461,21 @@ class MenuVista:
         for w in area.arriba_izq:                # ventana angosta: la tarjeta pasa debajo del cubo antes que taparlo
             if not w.isHidden() and w.geometry().intersects(self.tarjeta.rect().translated(x, y)):
                 x, y = max(g.left() + 4, g.right() - self.tarjeta.width() - 10), cubo.bottom() + 8
-        self.tarjeta.move(x, y)
+        self.tarjeta.move(self._sin_asistente(x, y, g), y)
         self.tarjeta.raise_()
+
+    def _sin_asistente(self, x, y, g):
+        """P-652: con el Asistente suelto encima, la tarjeta se corre a su izquierda (si ahí entra)."""
+        a = getattr(self.v, "asistente", None)
+        if a is None or not a.isFloating() or not a.isVisible():
+            return x
+        encima = a.geometry().translated(-self.v.area.mapToGlobal(QPoint(0, 0)))
+        if not encima.intersects(self.tarjeta.rect().translated(x, y)):
+            return x
+        libre = encima.left() - 8 - self.tarjeta.width()
+        tapa = any(not w.isHidden() and w.geometry().intersects(self.tarjeta.rect().translated(libre, y))
+                   for w in self.v.area.arriba_izq)
+        return x if libre < g.left() + 4 or tapa else libre
 
     def despejar(self, tarjetas):
         """Nunca encima de una tarjeta de comando (una que subió por falta de alto, o movida por la persona)."""

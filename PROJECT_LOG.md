@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · P-652 (0.5.4).** La tarjeta de «Ver adentro», «Separar» y «Solo esto» se corre al costado si el Asistente suelto le queda encima. Prueba en `test_asistente_ventana.py`.
 - **2026-12-31 · P-650 (0.5.4).** Esquinas redondeadas en Asistente, paleta de boceto, Comentarios y miniaturas (pedido de Gerardo; UX-2), con prueba en `test_temas.py`. Conexión cortada en castellano; el pie dice solo el costo y los tokens van al globo.
 - **2026-12-31 · Asistente nuevo (0.5.4): B-2535 a B-2541, B-2543 a B-2545, P-675 a P-677, P-679, P-680.** Ventana suelta o pegada, IA/modelo/«Cuánto piensa» adentro, tarjeta de primera vez, clave en el llavero (`llavero.py`), tope que corta siempre (`precios.py`). `test_asistente_{llavero,programas,ventana}.py`; 4927 OK. Parciales B-2542, B-2546, P-678.
 - **2026-12-31 · P-651 (0.5.3).** «Ver adentro»: el corte nace en el medio de la pieza y se corre con flecha, barra o medida; «Al medio» e «Invertir». Las rayas ya no se ven a través de la pieza. `test_p645_menu_vista.py`; ~21 ms por paso en el servidor.

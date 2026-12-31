@@ -14,7 +14,7 @@ from PySide6.QtGui import QDesktopServices, QGuiApplication  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QLabel, QLineEdit  # noqa: E402
 
-from omnicad import llavero  # noqa: E402
+from omnicad import api, llavero  # noqa: E402
 from omnicad.asistente import config, modelos  # noqa: E402
 
 CLAVE = "sk-FALSA-clave-de-prueba-7f3a9c"
@@ -309,3 +309,25 @@ def test_la_primera_vez_se_abre_sin_tapar_el_cubo_ni_la_barra_de_vista(abrir):
     lugar = panel.geometry()                 # la real: Qt la agranda si no entra el contenido
     for w in (area.viewcube, ventana.barra_nav, area.menu_vista.barra):
         assert not lugar.intersects(QRect(w.mapToGlobal(w.rect().topLeft()), w.size())), w.objectName()
+
+
+def test_la_tarjeta_de_ver_adentro_no_queda_debajo_del_asistente(abrir):
+    """P-652 (captura de Gerardo): el Asistente suelto tapaba «Salir» y media tarjeta."""
+    panel = abrir()
+    ventana, m = panel.ventana, panel.ventana.menu_vista
+    ventana.resize(1366, 768)
+    assert api.llamar(api.Sesion(ventana.doc), "create_box", {"length": 20, "width": 20, "height": 10})["ok"]
+    ventana._actualizar()
+    panel.poner_suelta(True)
+    m.poner("adentro")
+    QTest.qWait(30)
+
+    def en_pantalla(w):
+        return QRect(w.mapToGlobal(w.rect().topLeft()), w.size())
+    sola = en_pantalla(m.tarjeta)
+    panel.move(sola.center())                         # la persona lo arrastra encima
+    QTest.qWait(30)
+    assert not panel.geometry().intersects(en_pantalla(m.tarjeta)) and m.tarjeta.isVisible()
+    panel.move(sola.left(), sola.bottom() + 40)       # al sacarlo, la tarjeta vuelve a su lugar
+    QTest.qWait(30)
+    assert en_pantalla(m.tarjeta) == sola

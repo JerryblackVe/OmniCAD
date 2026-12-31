@@ -865,15 +865,23 @@ class PanelAsistente(QDockWidget):
     def moveEvent(self, e):
         super().moveEvent(e)
         self._guardar_lugar()
+        self._correr_tarjeta()
+
+    def _correr_tarjeta(self):
+        """P-652: la tarjeta de «Ver adentro», «Separar» o «Solo esto» se corre si quedó debajo de esta ventana."""
+        if self.isFloating() and self.ventana.menu_vista.modo is not None:
+            self.ventana.area.reubicar()
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._guardar_lugar()
+        self._correr_tarjeta()
         if hasattr(self, "abajo"):
             self._acomodar_abajo()
 
     def showEvent(self, e):
         super().showEvent(e)
+        self._correr_tarjeta()
         if self.seccion.rutas is None:
             self.seccion.buscar()
 
