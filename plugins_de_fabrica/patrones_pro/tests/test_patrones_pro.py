@@ -1715,3 +1715,51 @@ def test_en_cara_curva_dentro_con_muchas_copias_es_rapido(activar):
     print(f"100 copias dentro en toro: {demora:.2f} s")
     assert len(_cuerpos_del(sesion, sesion.doc.operaciones[-1].id)) >= 20      # las de más de 8 mm hacia arriba no tocan el tubo
     assert demora < 20
+
+
+# B-2548: «Dentro» preguntaba a la cara con las coordenadas del plano (otro origen): descartaba todo salvo arriba y en el origen
+GIROS = {"arriba": (0, 0, 0), "lateral_x": (0, 90, 0), "lateral_y": (-90, 0, 0), "abajo": (180, 0, 0),
+         "inclinada_x": (35, 0, 0), "inclinada_y": (0, 25, 0)}
+
+
+@pytest.mark.parametrize("bordes", ["dentro", "recortar"])
+@pytest.mark.parametrize("cuantas, esperadas", [(3, 5), (7, 9)])
+@pytest.mark.parametrize("cual", list(GIROS))
+def test_en_cara_lejos_del_origen_quedan_las_copias_que_entran(activar, cual, cuantas, esperadas, bordes):
+    import numpy as np
+    from scipy.spatial.transform import Rotation
+
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+    from omnicad.nucleo import referencias as refs
+
+    sesion = api.Sesion()
+    placa = _primitiva(sesion, ancho="50 mm", largo="30 mm", alto="4 mm", x="100 mm", y="50 mm", z="20 mm")
+    taco = _primitiva(sesion, ancho="4 mm", largo="4 mm", alto="3 mm", x="102 mm", y="52 mm", z="24 mm")
+
+    def centro(cuerpo):
+        a, b = geo.caja_envolvente(sesion.doc.estado_final.cuerpos[cuerpo].forma)
+        return (np.array(a) + np.array(b)) / 2
+
+    giro = dict(zip(("rx", "ry", "rz"), (f"{g} deg" for g in GIROS[cual]), strict=True))
+    _llamar(sesion, "run_operation", type="mover", params={"cuerpos": [placa, taco], **giro})
+    giro_m = Rotation.from_euler("xyz", GIROS[cual], degrees=True).as_matrix()
+    forma = sesion.doc.estado_final.cuerpos[placa].forma
+    cara = max(refs.subformas(forma, "cara"),       # la que era la de arriba, ahora girada
+               key=lambda f: float((np.array(geo.centro_masa(f, superficie=True)) - centro(placa)) @ giro_m[:, 2]))
+    ref = refs.referencia(placa, cara, forma)
+    plano = geo.plano_de_cara(cara)
+    # los ejes X e Y de la placa girada, escritos en los ejes (u, v) de la cara
+    x, y, u, v = giro_m[:, 0], giro_m[:, 1], np.array(plano.u), np.array(plano.v)
+    if abs(float(u @ x)) > 0.9:
+        dirs = dict(cantidad=cuantas, distancia=f"{9 * np.sign(u @ x)} mm",
+                    cantidad2=2, distancia2=f"{8 * np.sign(v @ y)} mm")
+    else:
+        dirs = dict(cantidad=2, distancia=f"{8 * np.sign(u @ y)} mm",
+                    cantidad2=cuantas, distancia2=f"{9 * np.sign(v @ x)} mm")
+    _patron(sesion, objetos=[taco], en="cara", referencia=ref, bordes=bordes, **dirs)
+    cuerpos = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    enteras = [c for c in cuerpos if geo.volumen(c.forma) == pytest.approx(48, abs=0.01)]
+    assert len(enteras) == esperadas, (len(cuerpos), len(enteras))
+    if bordes == "dentro":
+        assert len(cuerpos) == esperadas

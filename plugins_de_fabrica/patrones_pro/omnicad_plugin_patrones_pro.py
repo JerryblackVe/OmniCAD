@@ -1340,29 +1340,13 @@ class PatronPro(Operacion):
         con_prueba = en_cara and p["bordes"] in ("dentro", "recortar") and (
             p["bordes"] == "dentro" or not previa)
         puntos0 = [_puntos_prueba(f) for f, _t, _n in calc["formas"]] if con_prueba else []
-        en_la_cara = _dentro_de_cara(calc["cara_forma"]) if mapa_cara is not None and con_prueba else None
-        if en_la_cara is not None:      # shortcut: en una cara curva se prueban unos 100 puntos por pieza (cada uno es una proyección de OpenCascade): los 40 primeros (los vértices van primero) y el resto repartido; subir si una saliente fina se escapa
+        # B-2548: cada punto se baja a la cara (plana o curva); sus (u, v) no son los del `plano`, que tiene otro origen
+        en_la_cara = _dentro_de_cara(calc["cara_forma"]) if en_cara and con_prueba else None
+        if mapa_cara is not None and con_prueba:      # shortcut: en una cara curva se prueban unos 100 puntos por pieza (cada uno es una proyección de OpenCascade): los 40 primeros (los vértices van primero) y el resto repartido; subir si una saliente fina se escapa
             puntos0 = [pts[:40] + pts[40::max(1, (len(pts) - 40) // 60)] for pts in puntos0]
-        caja_uv = None
-        if con_prueba and plano is not None:
-            caja_cara = geo.caja_envolvente(calc["cara_forma"])
-            if caja_cara is not None:
-                esquinas_uv = [plano.a_uv((x, y, z)) for x in (caja_cara[0][0], caja_cara[1][0])
-                               for y in (caja_cara[0][1], caja_cara[1][1]) for z in (caja_cara[0][2], caja_cara[1][2])]
-                caja_uv = (min(u for u, _v in esquinas_uv), max(u for u, _v in esquinas_uv),
-                           min(v for _u, v in esquinas_uv), max(v for _u, v in esquinas_uv))
 
-        def adentro(forma_idx, transformacion):
-            if mapa_cara is not None:     # la copia queda entera sobre la cara si cada punto suyo, bajado a la cara, cae adentro
-                return all(en_la_cara(_centro_transformado(v, transformacion, forma_idx)) for v in puntos0[forma_idx])
-            for v in puntos0[forma_idx]:
-                uv = plano.a_uv(_centro_transformado(v, transformacion, forma_idx))
-                if caja_uv is not None and not (caja_uv[0] <= uv[0] <= caja_uv[1]
-                                                and caja_uv[2] <= uv[1] <= caja_uv[3]):
-                    return False
-                if not _punto_en_cara_uv(calc["cara_forma"], uv):
-                    return False
-            return True
+        def adentro(forma_idx, transformacion):   # la copia queda entera sobre la cara si cada punto suyo cae adentro
+            return all(en_la_cara(_centro_transformado(v, transformacion, forma_idx)) for v in puntos0[forma_idx])
 
         nuevas, fuera = [], calc["fuera_de_cara"]
         contadores = {}                    # nombre simple en el navegador: «Cuerpo1 1», «Cuerpo1 2»…
