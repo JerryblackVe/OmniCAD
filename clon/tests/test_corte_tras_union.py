@@ -264,3 +264,130 @@ def test_patron_sobre_una_pieza_que_gira_avisa():
     _cortar(s, length=3, width=30, height=4, z=60, x=-3)
     assert not _paso(s).seguir.get("aviso")
     assert _fijo(_ok(s, "rectangular_pattern", features=[_paso(s).id], x_count=2, x_spacing="6 mm"))
+
+
+# ------------------------------------------------------------ B-2501 a B-2503: lo que no pasa por `aplicar_resultado`
+def _volumenes(s):
+    """Volumen de cada cuerpo, en tres posiciones de la unión."""
+    salida = []
+    for mm in (0, 15, -20):
+        _deslizar(s, mm)
+        salida.append({c.nombre: round(geo.volumen(c.forma), 3) for c in s.doc.estado_final.cuerpos.values()})
+    return salida
+
+
+def _herramienta(s, **mas):
+    """Un cuerpo quieto en la raíz que se mete 5 mm en la punta de «porta» (y sobresale)."""
+    _ok(s, "create_box", length=30, width=30, height=10, z=65, name="molde", **mas)
+
+
+@pytest.mark.parametrize("operacion, mantener, volumen", [("cut", False, 4500), ("cut", True, 4500),
+                                                          ("join", False, 13500), ("intersect", False, 500)])
+def test_combinar_con_un_cuerpo_quieto_sigue_a_la_pieza(operacion, mantener, volumen):
+    s = _mecanismo()
+    _herramienta(s)
+    assert not _fijo(_ok(s, "boolean_operation", target="porta", tools=["molde"], operation=operacion, keep_tools=mantener))
+    medidas = _volumenes(s)
+    assert [m["porta"] for m in medidas] == pytest.approx([volumen] * 3)
+    if mantener:
+        caja = geo.caja_envolvente(next(c.forma for c in s.doc.estado_final.cuerpos.values() if c.nombre == "molde"))
+        assert caja[0][2] == pytest.approx(65) and [m["molde"] for m in medidas] == pytest.approx([9000] * 3)
+
+
+def test_combinar_que_duplicaria_el_cuerpo_quieto_avisa():
+    s = _mecanismo()
+    _herramienta(s)
+    assert _fijo(_ok(s, "boolean_operation", target="porta", tools=["molde"], operation="join", keep_tools=True))
+    assert "componente" not in _paso(s).seguir
+
+
+def test_combinar_una_pieza_fija_con_una_herramienta_que_se_mueve_avisa():
+    s = _mecanismo()
+    _ok(s, "create_box", length=10, width=10, height=20, z=5, name="molde", operation="new_body")
+    _ok(s, "create_component", bodies=["molde"], name="C3")
+    _ok(s, "create_as_built_joint", origin=[5, 5, 5], component2="C1", joint_type="slider", slide_axis="Z")
+    assert _fijo(_ok(s, "boolean_operation", target="base", tools=["molde"], operation="cut"))
+
+
+def test_combinar_con_la_herramienta_de_otra_pieza_movil_avisa():
+    s = _mecanismo()
+    _herramienta(s)
+    _ok(s, "create_component", bodies=["molde"], name="C3")
+    _ok(s, "create_as_built_joint", origin=[15, 15, 75], component2="C1", joint_type="slider", slide_axis="X")
+    assert _fijo(_ok(s, "boolean_operation", target="porta", tools=["molde"], operation="cut"))
+
+
+def test_editar_y_suprimir_la_union_con_combinar_que_sigue():
+    s = _mecanismo()
+    _herramienta(s)
+    _ok(s, "boolean_operation", target="porta", tools=["molde"], operation="cut")
+    _deslizar(s, 15)
+    nueva = _paso(s).copia()
+    nueva.p["mantener"] = True
+    s.doc.reemplazar(nueva.id, nueva)
+    assert [m["porta"] for m in _volumenes(s)] == pytest.approx([4500] * 3)
+    s.doc.suprimir(_union(s).id, True)
+    assert _medida(s) == pytest.approx(4500)
+
+
+def test_combinar_de_antes_se_recalcula_igual():
+    s = _mecanismo()
+    _herramienta(s)
+    _ok(s, "boolean_operation", target="porta", tools=["molde"], operation="cut")
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("seguir", None)
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    assert [m["porta"] for m in _volumenes(s)] == pytest.approx([4500, 3000, 5000])
+
+
+@pytest.mark.parametrize("operacion, volumen", [("cut", 4550), ("join", None)])
+def test_extruir_hasta_una_cara_de_la_pieza_sigue(operacion, volumen):
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [0, 0], "corner2": [3, 3]}])
+    cara = _ok(s, "find_faces", body="porta", selector=">Z")["result"]["faces"][0]["id"]
+    assert not _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, extent="to_object", to=cara, operation=operacion,
+                         target=["porta"]))
+    v = [m["porta"] for m in _volumenes(s)]
+    assert v == pytest.approx([volumen or v[0]] * 3) and v[0] != pytest.approx(5000)
+
+
+def test_cortar_todo_sigue_hacia_los_dos_lados():
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [0, 0], "corner2": [3, 3]}])
+    _ok(s, "extrude", sketch=_paso(s).nombre, extent="all", operation="cut", target=["porta"])
+    v = [m["porta"] for m in _volumenes(s)]
+    assert v == pytest.approx([v[0]] * 3) and v[0] < 5000
+
+
+def _plano(s, z=45):
+    _ok(s, "create_construction_plane", plane="XY", offset=f"{z} mm", name="corte")
+    return _paso(s).id
+
+
+def test_dividir_con_un_plano_fijo_sigue():
+    s = _mecanismo()
+    plano = _plano(s)
+    assert not _fijo(_ok(s, "split_body", body="porta", tool=plano))
+    medidas = _volumenes(s)
+    assert medidas == [medidas[0]] * 3 and sorted(medidas[0].values()) == pytest.approx([2500, 2500, 4000])
+    piezas = [c for c in s.doc.estado_final.cuerpos.values() if c.nombre != "base"]
+    assert len({c.componente for c in piezas}) == 1     # las dos partes viajan juntas
+
+
+def test_dividir_de_antes_se_recalcula_igual():
+    s = _mecanismo()
+    _ok(s, "split_body", body="porta", tool=_plano(s))
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("seguir", None)
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    assert [m["porta"] for m in _volumenes(s)] == pytest.approx([2500, 1000, 4500])
+
+
+def test_dividir_con_un_cuerpo_de_otra_pieza_movil_avisa():
+    s = _mecanismo()
+    _herramienta(s)
+    _ok(s, "create_component", bodies=["molde"], name="C3")
+    _ok(s, "create_as_built_joint", origin=[15, 15, 75], component2="C1", joint_type="slider", slide_axis="X")
+    assert _fijo(_ok(s, "split_body", body="porta", tool="molde"))

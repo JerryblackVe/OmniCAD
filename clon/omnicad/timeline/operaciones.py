@@ -937,11 +937,19 @@ class Operacion:
         ctx.ocultos = self.ocultos
         estado.componente_activo = self.activo
         seguir = self.seguir or {}
-        comp, pose = seguir.get("componente", self.activo), seguir.get("pose", self.pose_activo)
-        ctx.delta_activo, ctx.herramienta_movida = self._delta_activo(estado, comp, pose), False
-        if seguir.get("componente") in estado.componentes:      # no se borra el componente por debajo del paso
+        comp, volver = seguir.get("componente"), None
+        ctx.herramienta_movida = False
+        if comp in estado.componentes:      # B-2497: el paso sigue a una pieza
             from .ops_ensamblar import _dep_componente
-            self._usados = self._usados | (_dep_componente(comp) - {self.id})
+            self._usados = self._usados | (_dep_componente(comp) - {self.id})     # no se la borra por debajo
+            ctx.delta_activo = None
+            if (delta := self._delta_activo(estado, comp, seguir["pose"])) is not None:
+                volver = _a_la_pose_de_antes(estado, comp, delta)
+                # sin objetos elegidos no alcanza a otra pieza que se mueve: no está donde estaba respecto de esta
+                otras = {c for u in estado.uniones.values() for c in u["componentes"]} - volver[0]
+                ctx.ocultos = [*self.ocultos, *otras]
+        else:
+            ctx.delta_activo = self._delta_activo(estado, self.activo, self.pose_activo)
         if seguir.get("aviso"):
             ctx.aviso(seguir["aviso"])
         if es_tipo_plugin(self.TIPO):
@@ -952,6 +960,8 @@ class Operacion:
         try:
             with refs.anotar_dudas(ctx.avisos, self.nombre, ctx.historia):
                 self.ejecutar(estado, ctx)
+            if volver is not None:
+                _volver_a_su_pose(estado, self.id, volver)
             if antes is not None:
                 self._exigir_cuerpos_del_plugin(estado, antes)
         except (ParametroMalFormado, ent.ReferenciaMalFormada) as e:
@@ -1022,6 +1032,44 @@ class Operacion:
                 **({"activo": self.activo} if self.activo else {}),
                 **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {}),
                 **({"seguir": copy.deepcopy(self.seguir)} if self.seguir is not None else {})}
+
+
+def _a_la_pose_de_antes(estado, comp, delta):
+    """B-2497: lleva la pieza `comp` (con lo que cuelga de ella) adonde estaba cuando se creó el paso: así la herramienta,
+    el «hasta» una cara, el «todo», Combinar o Dividir se calculan igual que aquella vez y después `_volver_a_su_pose` la
+    devuelve. Lo que da para `_volver_a_su_pose`."""
+    from .ops_ensamblar import _mover_componentes, familia
+    suyos = familia(estado, comp)
+    guardado = (dict(estado.componentes), dict(estado.uniones), set(estado.cuerpos),
+                {k: (c, c.forma, getattr(c, "pose", None)) for k, c in estado.cuerpos.items() if c.componente in suyos})
+    for k in suyos & estado.componentes.keys():
+        estado.componentes[k] = dict(estado.componentes[k])     # `_mover_componentes` les escribe la matriz
+    _mover_componentes(estado, suyos, np.linalg.inv(delta))
+    return suyos, delta, guardado, {k: estado.cuerpos[k].forma for k in guardado[3]}
+
+
+def _volver_a_su_pose(estado, op_id, volver):
+    """Devuelve la pieza de `_a_la_pose_de_antes` a donde está, con lo que el paso le hizo. Lo que no tocó recupera su
+    forma de antes (la misma: ni se vuelve a mallar ni parece cambiado); las herramientas anotadas van con ella."""
+    from .ops_ensamblar import _mover_cuerpo
+    from ..nucleo import solidos_crear
+    suyos, delta, (componentes, uniones, ids, cuerpos), movidas = volver
+    for k, c in list(estado.cuerpos.items()):
+        if k in cuerpos and c.forma is movidas[k]:
+            _, c.forma, pose = cuerpos[k]
+            if getattr(c, "pose", None) != pose:
+                c.pose = pose
+        elif c.componente in suyos or k not in ids:     # lo que el paso cambió o creó
+            _mover_cuerpo(estado, c, delta)
+    for k in suyos & componentes.keys():
+        if k in estado.componentes:
+            estado.componentes[k] = dict(estado.componentes[k], matriz=componentes[k]["matriz"]) \
+                if "matriz" in componentes[k] else componentes[k]
+    for k in uniones.keys() & estado.uniones.keys():
+        estado.uniones[k] = uniones[k]
+    if op_id in estado.herramientas:
+        estado.herramientas[op_id] = tuple((solidos_crear.instanciar(f, delta) if t != "malla" else f, o, obj, t)
+                                           for f, o, obj, t in estado.herramientas[op_id])
 
 
 def _ubicar(p, valor):
