@@ -21,6 +21,9 @@ rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$APPDIR/usr/share/icons/hicolor/512x512/apps" \
          "$APPDIR/usr/share/applications" "$APPDIR/usr/share/mime/packages"
 cp -a "$DIST/OmniCAD" "$APPDIR/usr/lib/omnicad"
+# Van las del sistema (B-2484): los controladores de video las comparten con la app y piden la suya, más nueva que la de
+# Ubuntu 22.04. Con la vieja adentro, en un Linux nuevo OpenGL no carga y la app se cierra al abrir.
+rm -f "$APPDIR"/usr/lib/omnicad/_internal/lib{stdc++.so.6,gcc_s.so.1}
 install -m 755 "$AQUI/AppRun" "$APPDIR/AppRun"
 install -m 644 "$AQUI/omnicad.desktop" "$APPDIR/omnicad.desktop"
 install -m 644 "$AQUI/omnicad.desktop" "$APPDIR/usr/share/applications/omnicad.desktop"
