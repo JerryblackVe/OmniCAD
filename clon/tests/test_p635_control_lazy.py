@@ -1,4 +1,5 @@
 """P-635: `control.py` de la skill `omnicad-lazy` aprueba una pieza paramétrica sana, rechaza una que no lo es y no toca el archivo."""
+import importlib.util
 import json
 import os
 import re
@@ -32,7 +33,11 @@ def _pieza(ruta, alto):
     assert main(["new", str(ruta)]) == 0
     assert main(["call", "create_parameter", "--doc", str(ruta), "name=alto", "expression=20 mm"]) == 0
     assert main(["call", "create_box", "--doc", str(ruta), "--args", json.dumps({"length": 40, "width": 30, "height": alto})]) == 0
-    ruta.with_suffix(".control.json").write_text(json.dumps({"prueba": {"alto": 35}}), encoding="utf-8")
+    _cfg(ruta, {"prueba": {"alto": 35}, "rasgos": [{"cuerpo": "Cuerpo1", "rasgo": "caja", "visto": True}]})
+
+
+def _cfg(ruta, cfg):
+    ruta.with_suffix(".control.json").write_text(json.dumps(cfg), encoding="utf-8")
 
 
 def _control(cli, ruta):
@@ -60,3 +65,79 @@ def test_la_skill_se_puede_cargar_y_no_trae_rutas_de_una_pc():
         if ruta.suffix in (".md", ".py"):
             assert not re.search(r"mosos|D:[\\/]PROGRAMA|relog\b", ruta.read_text(encoding="utf-8")), ruta.name
     assert "omnicad-lazy" in (SKILL.parent / "omnicad" / "SKILL.md").read_text(encoding="utf-8")
+
+
+def _control_py():
+    spec = importlib.util.spec_from_file_location("control_lazy", SKILL / "scripts" / "control.py")
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def _cuerpo(nombre, lados, volumen=None):
+    return {"nombre": nombre, "volumen": volumen or lados[0] * lados[1] * lados[2], "caja": {"min": [0, 0, 0], "size": lados}}
+
+
+def _parecido(cuerpos, cfg, carpeta):
+    vistos = []
+    _control_py().parecido({"cuerpos": cuerpos}, cfg, carpeta, lambda c, ok, d: vistos.append((c, ok, d)))
+    return vistos
+
+
+def test_c11_proporciones_y_referencia(tmp_path):
+    cuerpos = [_cuerpo("Base", [40, 20, 10])]
+    rasgos = [{"cuerpo": "Base", "rasgo": "placa", "visto": True}]
+    def fallan(cfg):
+        return [c for c, ok, _ in _parecido(cuerpos, dict(cfg, rasgos=rasgos), tmp_path) if not ok]
+    assert not fallan({"proporciones": [{"a": ["Base", "x"], "b": ["*", "y"], "esperado": 2}]})
+    assert fallan({"proporciones": [{"a": ["Base", "x"], "b": ["*", "y"], "esperado": 1}]}) == ["C11 proporción"]
+    assert fallan({"proporciones": [{"a": ["Base", "x"], "b": ["Base", "x"], "esperado": 1}]}) == ["C11 proporción"]
+    (tmp_path / "foto.png").write_bytes(b"x")        # hay una foto al lado y no se dice nada de ella
+    assert fallan({}) == ["C11 referencia"]
+    assert not fallan({"referencia": None})
+
+
+def test_c12_un_comodin_no_cubre_cuerpos_distintos(tmp_path):
+    def c12(cuerpos, rasgos):
+        return [ok for c, ok, _ in _parecido(cuerpos, {"rasgos": rasgos}, tmp_path) if c == "C12 rasgos"]
+    iguales = [_cuerpo("Pata1", [5, 5, 20]), _cuerpo("Pata2", [5, 5, 20])]
+    distintos = [_cuerpo("Base", [40, 20, 10]), _cuerpo("Eje", [5, 5, 30])]
+    todos = [{"cuerpo": "*", "rasgo": "está", "visto": True}]
+    assert c12(iguales, todos) == [True]
+    assert c12(distintos, todos) == [False]
+    assert c12(iguales, []) == [False]
+    assert c12(iguales, [dict(todos[0], visto=False)]) == [False]
+
+
+def test_choques_permitidos_por_nombre():
+    pares = [{"a": {"name": "Eje"}, "b": {"name": "Base"}}]
+    control = _control_py()
+    assert control.choques_malos(pares, {}) == [["Base", "Eje"]]
+    assert control.choques_malos(pares, {"choques_permitidos": [["Base", "Eje"]]}) == []
+
+
+def test_control_json_roto_no_pasa(cli, tmp_path):
+    ruta = tmp_path / "caja.omnicad"
+    _pieza(ruta, "alto")
+    ruta.with_suffix(".control.json").write_text('{"prueba": {', encoding="utf-8")
+    (tmp_path / "control_resultado.txt").write_text("RESULTADO: TODO PASS", encoding="utf-8")
+    r = _control(cli, ruta)
+    assert r.returncode == 1 and "FAIL el control no terminó" in r.stderr
+    assert "TODO PASS" not in (tmp_path / "control_resultado.txt").read_text(encoding="utf-8")
+
+
+def test_c13_las_uniones_hay_que_declararlas_y_moverlas(cli, tmp_path):
+    ruta = tmp_path / "mec.omnicad"
+    assert main(["new", str(ruta)]) == 0
+    for herramienta, args in (
+            ("create_box", {"length": 20, "width": 20, "height": 10, "name": "base"}),
+            ("create_box", {"length": 10, "width": 10, "height": 50, "z": 20, "name": "porta"}),
+            ("create_component", {"bodies": ["base"], "name": "C1", "grounded": True}),
+            ("create_component", {"bodies": ["porta"], "name": "C2"}),
+            ("create_as_built_joint", {"origin": [5, 5, 20], "component2": "C1", "joint_type": "slider",
+                                       "slide_axis": "Z", "name": "Corredera"})):
+        assert main(["call", herramienta, "--doc", str(ruta), "--args", json.dumps(args)]) == 0
+    _cfg(ruta, {})
+    assert "FAIL C13 movimiento" in _control(cli, ruta).stdout
+    _cfg(ruta, {"movimientos": [{"union": "Corredera", "slide": -5, "cuerpo": "porta", "eje": "z", "recorrido": -5}]})
+    assert "PASS C13 movimiento" in _control(cli, ruta).stdout

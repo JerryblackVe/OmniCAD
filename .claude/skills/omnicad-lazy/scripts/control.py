@@ -9,7 +9,15 @@ control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de 
      "choques_permitidos": [["Esfera", "Marca12"]],
      "medidas": [{"cuerpo": "Marca12", "eje": "z", "parametro": "numero_alto", "tol": 0.5}],
      "angosto_y_ancho": [["Uno", "Dos"]],        Uno tiene que seguir más angosto que Dos (en un "12": el 1 y el 2)
-     "cama": [256, 256, 256]}
+     "cama": [256, 256, 256],
+     "imprimible": false,                        no es para imprimir (máquina, ensamble): se saltean C7, C8, C9 y voladizos
+     "referencia": "foto.png",                   imagen pedida por el usuario (ruta relativa a la pieza)
+     "vista_referencia": "referencia",           vista guardada en el documento con el ángulo de la foto
+     "rasgos": [{"cuerpo": "Base*", "rasgo": "4 agujeros en las aletas", "visto": true}],   obligatorio, C12
+     "proporciones": [{"a": ["Base", "y"], "b": ["*", "z"], "esperado": 0.8, "tol": 0.15}]} C11: lado a / lado b, "*" = todo
+     "movimientos": [{"union": "Giro", "rotation": -24, "cuerpo": "Punzon", "eje": "z", "recorrido": -20, "tol": 1}]
+                                                 C13, obligatorio si hay uniones: mueve la unión ("rotation" o "slide"),
+                                                 mide cuánto se corre el centro del cuerpo y busca choques en esa posición
 
 Salida: una línea por control. Código 1 si hay algún FAIL. Copia en control_resultado.txt.
 """
@@ -59,8 +67,33 @@ for s in pedir("get_scene_info")["sketches"]:
     d = pedir("get_sketch", {"sketch": s["id"]})
     texto = any("text" in str(c.get("type", "")).lower() for c in (d.get("curves") or d.get("entities") or []))
     salida["bocetos"].append({"nombre": s["name"], "dof": d.get("dof"), "texto": texto})
-salida["impresion"] = pedir("check_printability", {"min_thickness": CFG.get("min_pared", 1.2) - 0.01, "max_issues": 1})["bodies"]
-for i, b in enumerate(salida["base"]["cuerpos"]):
+def centro(nombre, eje):
+    for b in pedir("get_scene_info")["bodies"]:
+        if b["name"] == nombre:
+            caja, i = b["bounding_box"], "xyz".index(eje.lower())
+            return caja["min"][i] + caja["size"][i] / 2
+    raise RuntimeError("no existe el cuerpo " + nombre)
+
+salida["uniones"] = len(pedir("get_assembly").get("joints", []))
+salida["movimientos"] = []
+for m in CFG.get("movimientos", []):
+    paso = {"error": None}
+    try:
+        mover = {k: m[k] for k in ("rotation", "slide") if k in m}
+        if not mover:
+            raise RuntimeError("falta «rotation» o «slide»")
+        antes = centro(m["cuerpo"], m["eje"])
+        pedir("drive_joint", dict(mover, joint=m["union"]))
+        paso["recorrido"] = centro(m["cuerpo"], m["eje"]) - antes
+        paso["choques"] = pedir("check_interference")["pairs"]
+        pedir("drive_joint", dict({k: 0 for k in mover}, joint=m["union"]))
+    except Exception as e:
+        paso["error"] = str(e)[:200]
+    salida["movimientos"].append(paso)
+salida["n_param"] = sum(not p.get("source") for p in parametros)
+imprimible = CFG.get("imprimible", True)
+salida["impresion"] = pedir("check_printability", {"min_thickness": CFG.get("min_pared", 1.2) - 0.01, "max_issues": 1})["bodies"] if imprimible else []
+for i, b in enumerate(salida["base"]["cuerpos"] if imprimible else []):
     ruta = CFG["tmp"] + "/c%d.stl" % i
     r = llamar("export", {"path": ruta, "bodies": [b["id"]], "include_hidden": True})
     salida["stl"][b["nombre"]] = ruta if r.get("ok") else None
@@ -86,20 +119,21 @@ def cli_omnicad():
     sys.exit("FAIL no encuentro la CLI de OmniCAD: poné su ruta (omnicad, omnicad-cli o el .AppImage) en la variable OMNICAD_CLI")
 
 
-def geometria(medida, cfg, etiqueta, ver):
+def choques_malos(pares, cfg):
+    """Los pares que chocan y no están en «choques_permitidos»."""
+    permitidos = [set(p) for p in cfg.get("choques_permitidos", [])]
+    nombres = [{par["a"]["name"], par["b"]["name"]} for par in pares]
+    return [sorted(n) for n in nombres if n not in permitidos]
+
+
+def geometria(medida, cfg, etiqueta, ver, pasos_malos):
     """Controles que se repiten en la base y después de cada cambio de parámetro."""
-    ver("C1 pasos", not medida["malos"], f"{etiqueta}: {medida['pasos']} pasos, con aviso o error: {medida['malos'] or 0}")
+    if pasos_malos is not None:
+        ver("C1 pasos", not pasos_malos, f"{etiqueta}: {medida['pasos']} pasos, con aviso o error: {pasos_malos or 0}")
     rotos = [f"{g['name']} (sólidos={g['solids']}, estanco={g['closed']}, válido={g['valid']})"
              for g in medida["geo"] if g["solids"] not in (None, 1) or g["valid"] is False or g["closed"] is False]
     ver("C2 un sólido", not rotos, f"{etiqueta}: {len(medida['geo'])} cuerpos, rotos: {rotos or 0}")
-    permitidos = [set(p) for p in cfg.get("choques_permitidos", [])]
-    ids = {c["id"]: c["nombre"] for c in medida["cuerpos"]}
-    malos = []
-    for par in medida["choques"]:
-        textos = [v for v in (par.values() if isinstance(par, dict) else par) if isinstance(v, str)]
-        nombres = {ids.get(t, t) for t in textos if t in ids or t in ids.values()}
-        if not any(nombres == p for p in permitidos):
-            malos.append(sorted(nombres) or par)
+    malos = choques_malos(medida["choques"], cfg)
     ver("C3 choques", not malos, f"{etiqueta}: {len(malos)} choques {malos[:5] if malos else ''}")
     cajas = {c["nombre"]: c["caja"] for c in medida["cuerpos"]}
     for m in cfg.get("medidas", []):
@@ -107,13 +141,69 @@ def geometria(medida, cfg, etiqueta, ver):
         if caja is None or esperado is None:
             ver("C4 medidas", False, f"{etiqueta}: no existe el cuerpo «{m['cuerpo']}» o el parámetro «{m['parametro']}»")
             continue
-        real = caja["size"]["xyz".index(m["eje"])]
+        real = caja["size"]["xyz".index(m["eje"].lower())]
         ver("C4 medidas", abs(real - esperado) <= m.get("tol", 0.5),
             f"{etiqueta}: {m['cuerpo']} eje {m['eje']} = {real:.2f}, {m['parametro']} = {esperado:.2f}")
     for a, b in cfg.get("angosto_y_ancho", []):
         ok = a in cajas and b in cajas and cajas[a]["size"][0] < cajas[b]["size"][0]
         anchos = f"{cajas[a]['size'][0]:.2f} < {cajas[b]['size'][0]:.2f}" if a in cajas and b in cajas else "falta un cuerpo"
         ver("C5 texto al revés", ok, f"{etiqueta}: «{a}» más angosto que «{b}» ({anchos})")
+
+
+def parecido(medida, cfg, carpeta, ver):
+    """C11 proporciones y C12 rasgos: que la pieza se parezca a lo pedido, no solo que sea un sólido válido."""
+    cajas = {c["nombre"]: c["caja"] for c in medida["cuerpos"]}
+    if cajas:
+        cajas["*"] = {"size": [max(c["min"][i] + c["size"][i] for c in list(cajas.values()))
+                               - min(c["min"][i] for c in list(cajas.values())) for i in range(3)]}
+    vistas_prop = set()
+    for p in cfg.get("proporciones", []):
+        (a, ea), (b, eb), esperado = p["a"], p["b"], p["esperado"]
+        ea, eb = ea.lower(), eb.lower()
+        clave = frozenset([(a, ea), (b, eb)])
+        if len(clave) < 2 or clave in vistas_prop:
+            ver("C11 proporción", False, f"{a}.{ea} / {b}.{eb}: repetida o compara un lado consigo mismo")
+            continue
+        vistas_prop.add(clave)
+        if a not in cajas or b not in cajas or not cajas[b]["size"]["xyz".index(eb)]:
+            ver("C11 proporción", False, f"no existe el cuerpo «{a}» o «{b}»")
+            continue
+        real = cajas[a]["size"]["xyz".index(ea)] / cajas[b]["size"]["xyz".index(eb)]
+        ver("C11 proporción", abs(real - esperado) <= p.get("tol", 0.15) * esperado,
+            f"{a}.{ea} / {b}.{eb} = {real:.2f}, en la referencia {esperado:.2f}")
+    fotos = [f.name for f in carpeta.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
+    if fotos and "referencia" not in cfg:
+        ver("C11 referencia", False, f"hay imágenes junto a la pieza {fotos}: poné «referencia» (la foto, o null si no hubo)")
+    if cfg.get("referencia"):
+        ver("C11 referencia", (carpeta / cfg["referencia"]).is_file(), f"existe «{cfg['referencia']}»")
+        ver("C11 referencia", len(cfg.get("proporciones", [])) >= 3, "hay al menos 3 proporciones leídas de la imagen")
+        ver("C11 referencia", bool(cfg.get("vista_referencia")), "hay «vista_referencia» con el ángulo de la imagen")
+    rasgos = cfg.get("rasgos", [])
+    faltan = [f"{r.get('cuerpo')}: {r.get('rasgo')}" for r in rasgos if r.get("visto") is not True]
+    volumen = {c["nombre"]: c["volumen"] or 0 for c in medida["cuerpos"]}
+    cubiertos = set()
+    for r in rasgos:          # un patrón vale para varios cuerpos solo si son copias (mismo volumen)
+        grupo = [n for n in volumen if fnmatch.fnmatchcase(n, str(r.get("cuerpo")))]
+        if grupo and max(volumen[n] for n in grupo) - min(volumen[n] for n in grupo) <= 0.01 * max(volumen[n] for n in grupo):
+            cubiertos.update(grupo)
+    mudos = [n for n in volumen if n not in cubiertos]
+    ver("C12 rasgos", bool(rasgos) and not faltan and not mudos,
+        f"{len(rasgos)} rasgos; sin ver: {faltan or 0}; cuerpos sin ningún rasgo: {mudos or 0}")
+
+
+def lado_a_lado(referencia, render, salida):
+    """La foto pedida y el render en una sola imagen, para compararlas (necesita Pillow; si no está, no pasa nada)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+    fotos = [Image.open(r).convert("RGB") for r in (referencia, render)]
+    fotos = [f.resize((round(f.width * 900 / f.height), 900)) for f in fotos]
+    junto = Image.new("RGB", (sum(f.width for f in fotos) + 10, 900), "black")
+    junto.paste(fotos[0], (0, 0))
+    junto.paste(fotos[1], (fotos[0].width + 10, 0))
+    junto.save(salida)
+    return True
 
 
 def main():
@@ -123,7 +213,9 @@ def main():
     if not pieza.exists():
         sys.exit(f"FAIL no existe {pieza}")
     ruta_cfg = Path(sys.argv[2]) if len(sys.argv) > 2 else pieza.with_suffix(".control.json")
-    cfg = json.loads(ruta_cfg.read_text(encoding="utf-8")) if ruta_cfg.exists() else {}
+    (pieza.parent / "control_resultado.txt").unlink(missing_ok=True)     # que no quede un PASS viejo
+    (pieza.parent / "control_vistas" / "comparacion.png").unlink(missing_ok=True)
+    cfg = json.loads(ruta_cfg.read_text(encoding="utf-8-sig")) if ruta_cfg.exists() else {}
     cli = cli_omnicad()
     lineas, fallas = [], []
 
@@ -150,7 +242,28 @@ def main():
         except (ValueError, AssertionError, KeyError, TypeError):
             sys.exit("FAIL el control no pudo correr:\n" + (r.stdout + r.stderr)[-1500:])
 
-        geometria(d["base"], cfg, "base", ver)
+        movs, mueve_ok = cfg.get("movimientos", []), True
+        if d["uniones"] and not movs:
+            ver("C13 movimiento", False, f"hay {d['uniones']} uniones y no hay «movimientos»: no se probó que algo se mueva")
+        for m, r in zip(movs, d["movimientos"], strict=True):
+            nombre = f"{m.get('union')} {'rotation' if 'rotation' in m else 'slide'}={m.get('rotation', m.get('slide'))}"
+            if r["error"]:
+                ok, detalle = False, r["error"]
+            else:
+                malos = choques_malos(r["choques"], cfg)
+                ok = abs(r["recorrido"] - m["recorrido"]) <= m.get("tol", 1) and not malos
+                detalle = (f"{m['cuerpo']} se corrió {r['recorrido']:.2f} en {m['eje']}, esperado {m['recorrido']}; "
+                           f"choques: {malos[:5] or 0}")
+            mueve_ok = mueve_ok and ok
+            ver("C13 movimiento", ok, f"{nombre}: {detalle}")
+
+        pasos_malos = d["base"]["malos"]
+        if movs and mueve_ok:          # unión que se probó moviéndola: ese aviso no frena
+            otra = [p for p in pasos_malos if "puede haber tomado otra arista" in p[2]]
+            pasos_malos = [p for p in pasos_malos if p not in otra]
+            if otra:
+                aviso(f"uniones con aviso de otra arista, pero se mueven bien: {[p[0] for p in otra]}")
+        geometria(d["base"], cfg, "base", ver, pasos_malos)
 
         anterior = d["base"]
         for p in d["pruebas"]:
@@ -160,7 +273,7 @@ def main():
                 continue
             huella = lambda m: [(c["volumen"], c["caja"]["min"], c["caja"]["size"]) for c in m["cuerpos"]]
             ver("C6 paramétrico", huella(p) != huella(anterior), f"{etiqueta}: la pieza cambió")
-            geometria(p, cfg, etiqueta, ver)
+            geometria(p, cfg, etiqueta, ver, p["malos"] if p["malos"] != d["base"]["malos"] else None)
             anterior = p
         if not cfg.get("prueba"):
             ver("C6 paramétrico", False, "no hay «prueba» en el control.json: no se probó cambiar ninguna medida")
@@ -170,6 +283,10 @@ def main():
             aviso(f"bocetos sin restringir del todo: {sueltos}")
         if d["literales"]:
             aviso(f"cotas con número suelto (deberían ser parámetros): {d['literales'][:12]}")
+
+        parecido(d["base"], cfg, pieza.parent, ver)
+        if cfg.get("prueba") and len(cfg["prueba"]) < d["n_param"]:
+            aviso(f"«prueba» cambia {len(cfg['prueba'])} de {d['n_param']} parámetros: los demás no están probados")
 
         cama = cfg.get("cama", [256, 256, 256])
         finos_ok = cfg.get("pared_exceptuada", [])
@@ -182,20 +299,29 @@ def main():
                 ver("C8 cama", False, f"{b['name']}: {caja} no entra en {cama}")
             if b.get("overhang_area", 0) > 50:
                 voladizos.append(f"{b['name']} {b['overhang_area']:.0f} mm²")
-        ver("C7 pared", not finos, f"{len(d['impresion'])} cuerpos, más finos que el mínimo: {', '.join(finos) or 0}")
+        imprimible = cfg.get("imprimible", True)
+        if imprimible:
+            ver("C7 pared", not finos, f"{len(d['impresion'])} cuerpos, más finos que el mínimo: {', '.join(finos) or 0}")
+        else:
+            aviso("C7, C8, C9 y voladizos NO APLICAN: declarado «imprimible»: false")
         if voladizos:
             aviso(f"voladizos (decilos en el reporte): {', '.join(voladizos)}")
 
         try:
+            if not imprimible:
+                raise StopIteration
             import trimesh
             abiertos = [n for n, ruta in d["stl"].items() if not ruta or not trimesh.load(ruta).is_watertight]
             ver("C9 STL estanco", not abiertos, f"{len(d['stl'])} STL, abiertos: {abiertos or 0}")
         except ImportError:
             aviso("STL no revisado: falta trimesh (python -m pip install trimesh, con permiso del usuario)")
+        except StopIteration:
+            pass
 
         vistas = pieza.parent / "control_vistas"
         vistas.mkdir(exist_ok=True)
-        rutas = {v: vistas / f"{pieza.stem}_{v}.png" for v in ("front", "top", "iso", "back")}
+        pedida = cfg.get("vista_referencia")
+        rutas = {v: vistas / f"{pieza.stem}_{v}.png" for v in ("front", "top", "iso", "back", pedida) if v}
         dibujando = []
         for v, png in rutas.items():            # las cuatro a la vez: cada una abre su proceso
             png.unlink(missing_ok=True)
@@ -208,9 +334,14 @@ def main():
                 proceso.kill()
                 proceso.wait()
         hechas = [str(png) for png in rutas.values() if png.exists()]
-        ver("C10 vistas", len(hechas) == 4, "MIRALAS: " + " ; ".join(hechas))
+        faltan = [v for v, png in rutas.items() if not png.exists()]
+        ver("C10 vistas", not faltan, (f"NO SALIERON: {faltan} (¿guardaste la vista?). " if faltan else "") + "MIRALAS: " + " ; ".join(hechas))
+        foto = pieza.parent / str(cfg.get("referencia", ""))
+        if pedida and foto.is_file() and rutas[pedida].exists() and lado_a_lado(foto, rutas[pedida], vistas / "comparacion.png"):
+            lineas.append(f"COMPARAR (izquierda lo pedido, derecha lo tuyo): {vistas / 'comparacion.png'}")
 
-    lineas.append(f"RESULTADO: {'TODO PASS' if not fallas else f'{len(fallas)} FAIL — la pieza NO está lista'}")
+    avisos = sum(linea.startswith("AVISO") for linea in lineas)
+    lineas.append(f"RESULTADO: {'TODO PASS' if not fallas else f'{len(fallas)} FAIL — la pieza NO está lista'} ({avisos} avisos)")
     texto = "\n".join(lineas)
     (pieza.parent / "control_resultado.txt").write_text(texto, encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -219,4 +350,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
+        texto = f"FAIL el control no terminó (¿control.json mal escrito?): {type(e).__name__}: {str(e)[:300]}"
+        (Path(sys.argv[1]).resolve().parent / "control_resultado.txt").write_text(texto, encoding="utf-8")
+        sys.exit(texto)
