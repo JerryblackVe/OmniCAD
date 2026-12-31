@@ -832,6 +832,9 @@ class Operacion:
         self.ocultos = []       # ids ocultos al crear el paso (`Documento._fijar_ocultos`)
         self.activo = ""        # ASM-9: componente activo al crear el paso; sus cuerpos nuevos entran ahí
         self.pose_activo = None  # B-1135: matriz de ese componente al crear el paso (`Documento._fijar_ocultos`)
+        # B-2497: None en los pasos de antes y sin uniones; {} paso nuevo que no sigue a nadie; {"componente", "pose"}
+        # el componente movido por una unión al que sigue la herramienta; {"aviso"} no se puede seguir
+        self.seguir = None
         # Pasos cuyos cuerpos modificó la última ejecución con objetivo "Automático": también son
         # dependencias (si no, se podría mover o borrar el cuerpo que esta operación corta o une).
         self._usados = set()
@@ -933,7 +936,14 @@ class Operacion:
         self.validar_opciones()
         ctx.ocultos = self.ocultos
         estado.componente_activo = self.activo
-        ctx.delta_activo, ctx.herramienta_movida = self._delta_activo(estado), False
+        seguir = self.seguir or {}
+        comp, pose = seguir.get("componente", self.activo), seguir.get("pose", self.pose_activo)
+        ctx.delta_activo, ctx.herramienta_movida = self._delta_activo(estado, comp, pose), False
+        if seguir.get("componente") in estado.componentes:      # no se borra el componente por debajo del paso
+            from .ops_ensamblar import _dep_componente
+            self._usados = self._usados | (_dep_componente(comp) - {self.id})
+        if seguir.get("aviso"):
+            ctx.aviso(seguir["aviso"])
         if es_tipo_plugin(self.TIPO):
             from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
             if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
@@ -979,12 +989,13 @@ class Operacion:
         except ErrorOperacion:
             raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo vacío o inválido.") from None
 
-    def _delta_activo(self, estado):
-        """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""
-        if self.pose_activo is None or self.activo not in estado.componentes:
+    def _delta_activo(self, estado, comp, pose):
+        """B-1150: el movimiento de `comp` (el activo, o el que el paso sigue: B-2497) desde que se creó el paso, donde estaba
+        en `pose` (None si no se movió o el paso no lo sigue)."""
+        if pose is None or comp not in estado.componentes:
             return None
         from .ops_ensamblar import _matriz_de
-        delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
+        delta = _matriz_de(estado, comp) @ np.linalg.inv(np.asarray(pose, float))
         return None if np.allclose(delta, np.identity(4), atol=1e-9) else delta
 
     def _seguir_al_activo(self, estado, ctx):
@@ -1009,7 +1020,8 @@ class Operacion:
         return {"tipo": self.TIPO, "id": self.id, "nombre": self.nombre, "suprimida": self.suprimida,
                 "params": copy.deepcopy(self.p), **({"ocultos": list(self.ocultos)} if self.ocultos else {}),
                 **({"activo": self.activo} if self.activo else {}),
-                **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {})}
+                **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {}),
+                **({"seguir": copy.deepcopy(self.seguir)} if self.seguir is not None else {})}
 
 
 def _ubicar(p, valor):
@@ -2583,13 +2595,23 @@ def operacion_desde_dict(d):
     ocultos = d.get("ocultos")
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
     op.activo = d["activo"] if isinstance(d.get("activo"), str) else ""
-    try:                    # de un archivo ajeno: solo una matriz 4x4 de números que se pueda invertir
-        pose = np.asarray(d.get("pose_activo"), float)
+    op.pose_activo = _pose_de_archivo(d.get("pose_activo"))
+    if isinstance(seguir := d.get("seguir"), dict):
+        comp, pose = seguir.get("componente"), _pose_de_archivo(seguir.get("pose"))
+        op.seguir = ({"componente": comp, "pose": pose} if isinstance(comp, str) and pose else
+                     {"aviso": seguir["aviso"]} if isinstance(seguir.get("aviso"), str) else {})
+    return op
+
+
+def _pose_de_archivo(valor):
+    """De un archivo ajeno: solo una matriz 4x4 de números que se pueda invertir; si no, None."""
+    try:
+        pose = np.asarray(valor, float)
         if pose.shape == (4, 4) and np.isfinite(pose).all() and abs(np.linalg.det(pose)) > 1e-9:
-            op.pose_activo = pose.tolist()
+            return pose.tolist()
     except (TypeError, ValueError):
         pass
-    return op
+    return None
 
 
 # Operaciones de los otros módulos (se registran al importarse; van al final por el import circular).
