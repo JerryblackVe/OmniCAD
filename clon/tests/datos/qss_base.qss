@@ -129,6 +129,7 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #cuerpo_asistente QComboBox { border: 1px solid #353e48; border-radius: 8px; background: #303740; padding: 3px 8px; }
 #campo_asistente, #campo_clave { border: 1px solid #353e48; border-radius: 8px; background: #303740; }
 #campo_asistente:focus, #campo_clave:focus { border-color: #10b981; }
+#campo_clave { padding: 5px 8px; }
 #chip_asistente { border-radius: 8px; padding: 3px 10px; }
 #chip_asistente:checked { background: #173c34; border-color: #10b981; }
 #mensaje_ia { background: #303740; border: 1px solid #2a323d; border-radius: 10px; padding: 7px 9px; margin-right: 24px; }

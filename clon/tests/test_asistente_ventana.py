@@ -296,3 +296,16 @@ def test_cancelar_justo_al_terminar_igual_vuelve_atras():
     t.cancelar.set()
     t.correr()
     assert visto[0]["motivo"] == "cancelado"
+
+
+def test_la_primera_vez_se_abre_sin_tapar_el_cubo_ni_la_barra_de_vista(abrir):
+    panel = abrir()
+    ventana, area = panel.ventana, panel.ventana.area
+    ventana.resize(1366, 768)
+    QTest.qWait(30)
+    ventana.prefs["asistente/ventana_lugar"] = ""
+    panel.poner_suelta(True)
+    QTest.qWait(30)
+    lugar = panel.geometry()                 # la real: Qt la agranda si no entra el contenido
+    for w in (area.viewcube, ventana.barra_nav, area.menu_vista.barra):
+        assert not lugar.intersects(QRect(w.mapToGlobal(w.rect().topLeft()), w.size())), w.objectName()

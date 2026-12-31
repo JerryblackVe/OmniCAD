@@ -42,7 +42,7 @@ import tempfile
 import threading
 import weakref
 
-from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QRect, QSize, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QBuffer, QEventLoop, QIODevice, QObject, QPoint, QRect, QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QImage, QPainter, QPixmap
 from PySide6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDockWidget, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
@@ -809,6 +809,8 @@ class PanelAsistente(QDockWidget):
             lugar = self._lugar()        # antes de soltar: al soltar, Qt lo pisa con el suyo
             self.setFloating(True)
             self.setGeometry(lugar)
+            if self.height() > lugar.height():      # el contenido pide más alto: crece hacia arriba, no sobre la barra
+                self.move(self.x(), lugar.bottom() - self.height() + 1)
         else:
             self.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
             self.setFloating(False)
@@ -825,7 +827,8 @@ class PanelAsistente(QDockWidget):
             self._guardar_lugar()
 
     def _lugar(self):
-        """Dónde va suelta: lo guardado si la barra se ve en alguna pantalla; si no, abajo a la derecha de la app."""
+        """Dónde va suelta: lo guardado si la barra se ve en alguna pantalla; si no, a la derecha del dibujo, en el hueco entre el
+        cubo y la barra de vista: así no tapa ninguno de los dos."""
         pantallas = [p.availableGeometry() for p in QGuiApplication.screens()]
         try:
             r = QRect(*map(int, self.ventana.prefs["asistente/ventana_lugar"].split(",")))
@@ -835,9 +838,11 @@ class PanelAsistente(QDockWidget):
         donde = next((p for p in pantallas if p.intersected(barra).width() >= 60
                       and p.intersected(barra).height() >= 15), None) if r.isValid() else None
         if donde is None:
-            v = self.ventana.geometry()
-            alto = min(FLOTA_ALTO, max(v.height() - 120, 300))
-            r = QRect(v.right() - FLOTA_ANCHO - 20, v.bottom() - alto - 40, FLOTA_ANCHO, alto)
+            area = self.ventana.area
+            techo = area.viewcube.geometry().bottom() + 2 if not area.viewcube.isHidden() else 8
+            piso = area.height() - max(area._pie_barra() - 4, 8)
+            alto = max(min(FLOTA_ALTO, piso - techo), 300)
+            r = QRect(area.mapToGlobal(QPoint(area.width() - FLOTA_ANCHO - 8, piso - alto)), QSize(FLOTA_ANCHO, alto))
             donde = self.ventana.screen().availableGeometry()
             r.moveLeft(max(donde.left(), min(r.left(), donde.right() - r.width() + 1)))
             r.moveTop(max(donde.top(), min(r.top(), donde.bottom() - r.height() + 1)))
