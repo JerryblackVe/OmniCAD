@@ -10,6 +10,16 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Agentes de IA:** `omnicad setup` instala una ayuda para modelos chicos o gratis, con un control que dice PASS o FAIL antes de dar la pieza por lista.
+- **Visor 3D:** la página que se exporta muestra el color de cada pieza, corta para ver adentro, separa las piezas, anima cómo se arman y avisa qué revisar antes de imprimir. Al tocar un punto, lo copia para pedirle un cambio a tu IA.
+
+### Cambiado
+- **Textos:** al crear un boceto el cartel dice «Elegí un plano o una cara».
+
+### Corregido
+- **Exportar para imprimir:** las piezas con bordes redondeados salen cerradas y sin triángulos vacíos, para que el laminador no las marque como abiertas.
+- **Texto con marco:** al cambiar parámetros las letras quedan derechas y con el alto pedido.
+- **Cortar:** si el corte no quita material porque va hacia afuera de la pieza, el paso lo avisa.
+- **Referencias:** en diseños nuevos, un cambio chico de ángulo en un boceto ya no marca para revisar pasos que quedaron bien.
 
 ## [0.5.1] — 2026-12-31
 
