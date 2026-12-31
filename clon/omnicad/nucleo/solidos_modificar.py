@@ -1343,6 +1343,53 @@ def _recortar_esquina(forma, herramienta, convexa, operacion):
     return _validar(costura.SewedShape(), operacion)
 
 
+def _probar_empalme_aparte(forma, indices, radio):
+    """Lo que corre el proceso aparte de `_rechazar_caida`: solo el kernel, para ver si sobrevive."""
+    mf, todas = BRepFilletAPI_MakeFillet(forma), _aristas(forma)
+    for i in indices:
+        if not mf.Contour(todas[i]):
+            mf.Add(radio, todas[i])
+    try:
+        mf.Build()
+    except Exception:  # noqa: BLE001 — StdFail_NotDone: el camino normal da el error
+        pass
+
+
+def _rechazar_caida(forma, aristas, radio):
+    """B-2596: con varias aristas curvas libres juntas `BRepFilletAPI_MakeFillet.Build` puede hacer caer el proceso (violación
+    de memoria, sin excepción que atrapar). Se prueba antes en un proceso aparte y ahí la caída es un error normal. Rectas y
+    círculos no pagan la prueba. Si el proceso aparte no puede arrancar o tarda, sigue el camino normal.
+    shortcut: solo el empalme por regla; las mismas aristas elegidas a mano siguen sin esta prueba."""
+    if len(aristas) < 2 or all(BRepAdaptor_Curve(e).GetType() in (GeomAbs_Line, GeomAbs_Circle) for e in aristas):
+        return
+    if _puntas(forma, aristas):      # va por otro camino (B-644), y la prueba tardaría minutos
+        return
+    # las caídas ya conocidas, con su mensaje y su camino de siempre (la cara justa se hace por perfil, B-400)
+    _rechazar_arista_compartida(forma, [{"aristas": aristas}], False, "Empalme")
+    for e in aristas:
+        geo.rechazar_radio_de_arco(e, radio)
+    mapa, cajas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE), {}
+    aristas = [e for e in aristas if not _come_cara_justa(forma, e, radio, mapa, cajas)]
+    if not aristas:
+        return
+    from . import aislado
+    todas = _aristas(forma)
+    indices = [next(i for i, t in enumerate(todas) if t.IsSame(e)) for e in aristas]
+    try:
+        aislado.correr("probar_empalme", forma, TOPE_PROBAR_EMPALME, indices=indices, radio=float(radio))
+    except aislado.SinMemoria as e:
+        raise geo.ErrorRecursos(f"Empalme: {e.motivo}.") from e
+    except aislado.CaidaNativa as e:
+        raise geo.ErrorGeometria("El radio no entra: achicalo.") from e
+    except aislado.Cancelado:
+        raise
+    except aislado.TareaAislada:
+        pass
+
+
+TOPE_PROBAR_EMPALME = 30    # s
+
+
 def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redondeos="ambos", por_centro=False,
                    avisos=None):
     """Rule Fillet: "todas" = todas las aristas de caras_a; "entre" = aristas compartidas entre
@@ -1373,6 +1420,8 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
     if not elegidas:
         raise geo.ErrorGeometria("La regla no encontró aristas para empalmar.")
     grupo = {"aristas": elegidas, "tipo": "constante", "radio": radio, "por_centro": por_centro}
+    if radio > 0:
+        _rechazar_caida(forma, elegidas, radio)
     try:
         return empalme(forma, [grupo], cadena_tangente=False, avisos=avisos)
     except geo.ErrorGeometria as error:
@@ -1393,6 +1442,7 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
         if not entran or not fuera:
             raise
         propios = []
+        _rechazar_caida(forma, entran, radio)
         try:
             resultado = empalme(forma, [dict(grupo, aristas=entran)], cadena_tangente=False, avisos=propios)
         except geo.ErrorGeometria:

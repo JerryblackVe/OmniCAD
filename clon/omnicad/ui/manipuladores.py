@@ -281,6 +281,11 @@ def _tope(limite, paso, estricto, lado):
         return (math.floor(limite / paso + 1e-9) + 1) * paso
     return (math.ceil(limite / paso - 1e-9) - 1) * paso
 
+def _firma_elegidas(hits):
+    """Referencia y punto del clic de cada elegido, en texto. B-2588: el `repr` del punto (un array de numpy) de 218
+    aristas costaba más que todo lo demás de elegirlas."""
+    return repr([(h["ref"], None if (p := h.get("punto")) is None else [float(x) for x in p]) for h in hits or []])
+
 
 class Manipulador:
     """Base. `ident` identifica al manipulador entre recálculos (hover, arrastre, cajas)."""
@@ -2071,7 +2076,7 @@ class GestorManipuladores(QObject):
             base = (self.ctx.estado, repr([h["ref"] for h in v.get("caras") or []]), v.get("direccion"))
         elif self.comando.CLAVE in ("empalme_3d", "chaflan_3d"):     # el asa nace de la arista; el valor solo mueve su punta
             v = self.panel.valores
-            base = (self.ctx.estado, repr([(h["ref"], h.get("punto")) for h in v.get("aristas") or []]), v.get("tipo"),
+            base = (self.ctx.estado, _firma_elegidas(v.get("aristas")), v.get("tipo"),
                     v.get("tipo_radio"))    # P-143: la flecha va donde se hizo clic
         if base is not None and base == self._base_apoyo:
             self.redibujar()  # el valor solo mueve la flecha; no cambia su cara de apoyo ni su normal
