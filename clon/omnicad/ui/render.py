@@ -26,6 +26,7 @@ import ctypes
 import json
 import logging
 import math
+import errno
 import os
 import time
 import weakref
@@ -1541,6 +1542,18 @@ MPX_LENTO = 16          # megapíxeles desde los que el diálogo avisa que el re
 FILTRO_PNG = "Imagen PNG (*.png)"
 
 
+def _motivo_guardado(e):
+    """Por qué no se pudo escribir la imagen, en castellano (el texto del sistema viene en inglés)."""
+    if not isinstance(e, OSError):
+        e = e.__cause__                 # `guardar_png` envuelve el OSError
+    return {errno.EACCES: "no hay permiso para escribir ahí", errno.EPERM: "no hay permiso para escribir ahí",
+            errno.EROFS: "ese lugar es de solo lectura", errno.ENOSPC: "no queda espacio en el disco",
+            errno.EISDIR: "la ruta es una carpeta y falta el nombre del archivo",
+            errno.EEXIST: "parte de la ruta es un archivo, no una carpeta",
+            errno.ENOTDIR: "parte de la ruta es un archivo, no una carpeta",
+            errno.ENOENT: "la carpeta no existe"}.get(getattr(e, "errno", None), "la ruta o la unidad no sirven")
+
+
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
@@ -2246,24 +2259,38 @@ class VentanaRender(QMainWindow):
                 self.lienzo.set_escena(esc_previa)
         segundos = time.perf_counter() - t0
         usado = self.lienzo.ultimo_motor or "CPU"
-        ruta = os.path.expanduser(ruta) if ruta else None      # «~/x.png» es la carpeta personal, no una carpeta «~»
+        sin_nombre = ruta is not None and not str(ruta).strip()   # el diálogo aceptó con la ruta vacía
+        ruta = os.path.expanduser(ruta) if ruta and not sin_nombre else None      # «~/x.png» es la carpeta personal, no una carpeta «~»
         render = {"nombre": f"Render {len(self.renders) + 1}" if a_galeria else "Captura", "imagen": img,
                   "ancho": int(ancho), "alto": int(alto), "motor": f"Local ({usado}, {supermuestreo}×)",
                   "segundos": segundos, "escena": dict(escena or esc_previa), "camara": camara or cam_previa,
                   "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta}
+        motivo = "no escribiste dónde guardarla" if sin_nombre else None
         if ruta:
             try:
                 os.makedirs(os.path.dirname(os.path.abspath(ruta)), exist_ok=True)
                 rc.guardar_png(img, ruta)
             except (ErrorGeometria, OSError) as e:
                 render["ruta"] = None
-                self.indicar(f"No se pudo guardar la imagen: {e}")
-        if a_galeria:
+                motivo = _motivo_guardado(e)
+        perdida = not a_galeria and not render["ruta"]          # B-2521: una captura sin archivo no se descarta
+        if perdida:
+            render["nombre"] = f"Captura {len(self.renders) + 1}"
+        if a_galeria or perdida:
             self.renders.append(render)
             self.galeria.actualizar(self.renders)
-        self.indicar(f"{render['nombre']}: {ancho} × {alto} en {segundos:.1f} s ({usado})"
-                     + (f" — guardado en {render['ruta']}" if render["ruta"] else ""))
+        texto = f"{render['nombre']}: {ancho} × {alto} en {segundos:.1f} s ({usado})"
+        if motivo:
+            self.galeria.setVisible(True)
+            self._avisar_sin_guardar(f"No se pudo guardar la imagen: {motivo}. Quedó en la Galería: guardala desde ahí.")
+        else:
+            self.indicar(texto + (f" — guardado en {render['ruta']}" if render["ruta"] else ""))
         return render
+
+    def _avisar_sin_guardar(self, texto):
+        self.indicar(texto)
+        if self.isVisible():
+            QMessageBox.warning(self, "Guardar imagen", texto)
 
     def abrir_render(self, i):
         VisorImagen(self, self.renders[i]).exec()
@@ -2274,7 +2301,11 @@ class VentanaRender(QMainWindow):
             ruta, _f = QFileDialog.getSaveFileName(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png",
                                                    "Imagen PNG (*.png)")
         if ruta:
-            rc.guardar_png(r["imagen"], ruta)
+            try:
+                rc.guardar_png(r["imagen"], ruta)
+            except (ErrorGeometria, OSError) as e:
+                self._avisar_sin_guardar(f"No se pudo guardar la imagen: {_motivo_guardado(e)}. Sigue en la Galería.")
+                return
             r["ruta"] = ruta
             self.indicar(f"Guardado: {ruta}")
 
