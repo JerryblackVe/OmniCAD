@@ -118,6 +118,9 @@ class MenuVista:
             b.setIconSize(QSize(28, 28))
             b.setFocusPolicy(Qt.NoFocus)          # el foco queda en el visor: Esc sigue saliendo
             fila.addWidget(b)
+        self.solapa = QToolButton(area, objectName="solapa_boceto")     # P-659: la misma que la de la barra «Vista»
+        self.solapa.setFocusPolicy(Qt.TabFocus)
+        self.solapa.clicked.connect(self.alternar)
         self.tarjeta = QFrame(area, objectName="tarjeta_cubo")
         col = QVBoxLayout(self.tarjeta)
         col.setContentsMargins(12, 10, 12, 10)
@@ -180,7 +183,18 @@ class MenuVista:
             col.addWidget(w)
         col.addLayout(pie)
         self.barra.hide()
+        self.solapa.hide()
         self.tarjeta.hide()
+
+    # ------------------------------------------------------------ replegar (P-659)
+    @property
+    def abierta(self):
+        return bool(self.v.prefs["vista/barra_ver_abierta"])
+
+    def alternar(self):
+        """Replegada queda solo la solapa; la herramienta prendida y su tarjeta siguen."""
+        self.v.prefs["vista/barra_ver_abierta"] = not self.abierta
+        self.v.area.reubicar()
 
     # ------------------------------------------------------------ qué se puede
     def _a_la_vista(self):
@@ -447,7 +461,8 @@ class MenuVista:
         if oculto and self.modo is not None:
             self._apagar()
             v._refrescar_visibilidad()
-        self.barra.setVisible(not oculto)
+        self.barra.setVisible(not oculto and self.abierta)
+        self.solapa.setVisible(not oculto)
         self.tarjeta.setVisible(not oculto and self.modo is not None)
         if oculto:
             return
@@ -465,6 +480,15 @@ class MenuVista:
                 break
         self.barra.move(derecha - self.barra.width(), cubo.top() + 4)
         self.barra.raise_()
+        self.solapa.setText(f"Ver {'▲' if self.abierta else '▼'}")
+        self.solapa.setToolTip(f"<b>Ver</b><br>{'Esconder' if self.abierta else 'Mostrar'} la barra.")
+        self.solapa.resize(self.solapa.sizeHint().expandedTo(QSize(90, 0)))
+        b = self.barra.geometry()
+        if self.abierta:
+            self.solapa.move(b.center().x() - self.solapa.width() // 2, b.bottom() + 1)
+        else:
+            self.solapa.move(derecha - self.solapa.width(), b.top())
+        self.solapa.raise_()
         if self.modo is None:
             return
         self.opciones.setVisible(self.modo == "adentro")
@@ -478,7 +502,7 @@ class MenuVista:
         self.tarjeta.layout().activate()
         self.tarjeta.resize(self.tarjeta.sizeHint())
         x = max(g.left() + 4, derecha - self.tarjeta.width())
-        y = self.barra.geometry().bottom() + 8
+        y = self.solapa.geometry().bottom() + 8
         for w in area.arriba_izq:                # ventana angosta: la tarjeta pasa debajo del cubo antes que taparlo
             if not w.isHidden() and w.geometry().intersects(self.tarjeta.rect().translated(x, y)):
                 x, y = max(g.left() + 4, g.right() - self.tarjeta.width() - 10), cubo.bottom() + 8
@@ -500,7 +524,11 @@ class MenuVista:
 
     def despejar(self, tarjetas):
         """Nunca encima de una tarjeta de comando (una que subió por falta de alto, o movida por la persona)."""
-        for w in (self.barra, self.tarjeta):
-            if not w.isHidden() and any(t is not None and not t.isHidden() and t.geometry().intersects(w.geometry())
-                                        for t in tarjetas):
-                w.hide()
+        def tapada(w):
+            return not w.isHidden() and any(t is not None and not t.isHidden() and t.geometry().intersects(w.geometry())
+                                            for t in tarjetas)
+        if tapada(self.barra) or tapada(self.solapa):
+            self.barra.hide()
+            self.solapa.hide()
+        if tapada(self.tarjeta):
+            self.tarjeta.hide()

@@ -344,3 +344,22 @@ def test_correr_el_corte_de_una_pieza_pesada_no_espera_la_cara(ventana, app_qt):
     x = _x_corte(ventana)
     QTest.qWait(250)
     assert ventana.visor._capas.get("analisis") and _x_corte(ventana) == pytest.approx(x)
+
+
+def test_p659_la_solapa_repliega_la_barra_sin_apagar_la_herramienta(ventana, app_qt):
+    _armar(ventana)
+    m, area = ventana.menu_vista, ventana.area
+    assert m.barra.isVisible() and m.solapa.isVisible() and "▲" in m.solapa.text()
+    assert not m.solapa.geometry().intersects(m.barra.geometry())
+    m.poner("adentro")
+    app_qt.processEvents()
+    assert not m.tarjeta.geometry().intersects(m.solapa.geometry())
+    _clic(app_qt, m.solapa)
+    assert ventana.prefs["vista/barra_ver_abierta"] is False
+    assert not m.barra.isVisible() and m.solapa.isVisible() and "▼" in m.solapa.text()
+    assert m.modo == "adentro" and m.tarjeta.isVisible()                       # se sigue pudiendo salir
+    for w in (m.tarjeta, area.viewcube):
+        assert not m.solapa.geometry().intersects(w.geometry())
+    m.salir()
+    _clic(app_qt, m.solapa)
+    assert ventana.prefs["vista/barra_ver_abierta"] is True and m.barra.isVisible()
