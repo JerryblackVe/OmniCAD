@@ -888,6 +888,7 @@ class Visor3D(QOpenGLWidget):
         self.cortes_de = []                # por cada uno, los cuerpos que recorta (None = todos, B-2344)
         self._recorte_gl = []              # lo mismo por plano de recorte de OpenGL, solo mientras se dibujan los cuerpos
         self.transformaciones = {}         # id_cuerpo → matriz 4x4 solo de dibujo (animar uniones)
+        self.separado = False              # P-645: «Separar» encendido
         self.arrastre = None               # lo pone la ventana: arrastrar componentes (ui/arrastre_componente.py)
         self._arrastrando = False
         self._texturas = {}                # clave de imagen → id de textura OpenGL (lienzos)
@@ -1882,6 +1883,17 @@ class Visor3D(QOpenGLWidget):
         nombres = {i: n for i, n, _pl in self.config.planos_usuario}
         QToolTip.showText(e.globalPosition().toPoint(), nombres.get(hover[1], f"Plano {hover[1]}"), self)
 
+    def _elegir_separado(self, pos):
+        choque = self.cuerpo_bajo_cursor(pos)
+        if choque is None:
+            return None
+        cid, punto = choque
+        corrido = np.asarray(self.transformaciones.get(cid, np.eye(4)), float)[:3, 3].astype(np.float32)
+        o, d = self.rayo(pos)
+        return {"tipo": "cuerpo", "ref": {"tipo": "cuerpo", "cuerpo": cid}, "cuerpo": cid, "forma": self._formas[cid],
+                "punto": punto, "t": float((punto - o) @ d),
+                "dibujo": [("tris", self.triangulos_cuerpo(cid) + corrido, None, 0.35)]}
+
     def _datos_pick(self, cid):
         forma = self._formas[cid]
         if id(forma) not in self._pick and es_malla(forma):
@@ -2456,6 +2468,8 @@ class Visor3D(QOpenGLWidget):
     def elegir_entidad(self, pos, filtros=None, a_traves=False):
         """B-543: con una previa que se come lo elegido (Chaflán, Empalme) se elige sobre los cuerpos originales, como
         Fusion con la previa a la vista; lo demás, en `_elegir_entidad`."""
+        if self.separado:                  # P-645: con las piezas corridas solo se elige la pieza entera, donde se ve
+            return self._elegir_separado(pos)
         originales = self.formas_para_elegir
         if not originales:
             return self._elegir_entidad(pos, filtros, a_traves)
@@ -3783,7 +3797,7 @@ class Visor3D(QOpenGLWidget):
             self._banda_inicio = None
             libre, self._banda_libre = self._banda_libre, False
             self._presion = None
-            if (self.modo == "sel_ventana" or libre) and not self._sin_capturar:
+            if (self.modo == "sel_ventana" or libre) and not (self._sin_capturar or self.separado):
                 # De izquierda a derecha: lo que queda adentro; de derecha a izquierda: lo que toca (como Fusion).
                 poli = [(rect.left(), rect.top()), (rect.right(), rect.top()), (rect.right(), rect.bottom()),
                         (rect.left(), rect.bottom())]
@@ -3845,7 +3859,7 @@ class Visor3D(QOpenGLWidget):
     def _pulsacion_larga(self):
         """Mantener apretado el botón izquierdo sin moverlo: lista de lo que hay bajo el cursor (incluido lo
         tapado), como el "Seleccionar otro" de Fusion."""
-        if self._presion is None or self._presion[1] != Qt.LeftButton or self._sin_capturar:
+        if self._presion is None or self._presion[1] != Qt.LeftButton or self._sin_capturar or self.separado:
             return
         pos = self._presion[0]
         entidades = self.entidades_bajo_cursor(pos)
@@ -3922,7 +3936,7 @@ class Visor3D(QOpenGLWidget):
             return
         if self._banda_pendiente is not None and e.buttons() & Qt.LeftButton:
             if (pos.toPoint() - self._banda_pendiente).manhattanLength() > 6:
-                if self.arrastre is not None and self.arrastre.empezar(QPointF(self._banda_pendiente), e.modifiers()):
+                if self.arrastre is not None and not self.separado and self.arrastre.empezar(QPointF(self._banda_pendiente), e.modifiers()):
                     self._banda_pendiente, self._arrastrando, self._hover_ent = None, True, None
                     self._sobre_avisado = None
                     self.entidad_sobre.emit(None)

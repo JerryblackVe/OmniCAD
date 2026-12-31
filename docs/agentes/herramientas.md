@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-513 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+514 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -20,7 +20,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [malla](#grupo-malla) | 22 | Mallas de triángulos: teselar, reparar, limpiar, reducir, remallar, suavizar, vaciar, cortar, combinar, separar y convertir a sólido (traer un .stl/.obj/.3mf/.ply: insert_file). |
 | [ensamble](#grupo-ensamble) | 25 | Ensamble: componentes, uniones, accionar, límites, grupos rígidos, vínculos y estudio de movimiento. |
 | [material](#grupo-material) | 14 | Materiales físicos (densidad para la masa), materiales propios y aspecto de los cuerpos. |
-| [inspeccion](#grupo-inspeccion) | 37 | Ver y medir el resultado. |
+| [inspeccion](#grupo-inspeccion) | 38 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
 | [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
@@ -5493,7 +5493,8 @@ Ver y medir el resultado.
 | [`analyze_geometry`](#analyze_geometry) | no | Mide con un análisis de INSPECCIONAR sin guardarlo: section (área y contorno), curvature (mínimo, máximo, media y percentiles), draft (ángulos y porcentaje de caras con desmoldeo suficiente), accessibility (porcentaje accesible), min_radius (porcentaje que la fresa no alcanza) e isocurve, por cuerpo; y center_of_mass, el punto y la masa de todo lo elegido. |
 | [`section_view`](#section_view) | sí | Análisis de sección: corta con un plano (XY, XZ, YZ, un plano de construcción o una cara plana), lo guarda en la carpeta «Análisis» y devuelve el área y el contorno de cada cuerpo. get_viewport_image dibuja la parte de atrás del plano con su tapa. show=false lo deja oculto; manage_analysis (hide o remove) lo apaga. |
 | [`set_visual_style`](#set_visual_style) | sí | Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hidden_edges, shaded_visible_edges, wireframe, wireframe_hidden_edges, wireframe_visible_edges), el entorno de iluminación y los efectos (sombras, reflejos, oclusión ambiental y suelo). get_viewport_image lo usa cuando no se le pide otro estilo. plugin_style aplica un estilo que declaró un plugin (`plugin_<id>__<nombre>`; la respuesta lista los que hay); lo demás que pases lo pisa. |
-| [`get_viewport_image`](#get_viewport_image) | no | Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y suelo) desde una vista estándar o una dirección propia. |
+| [`get_viewport_image`](#get_viewport_image) | no | Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y suelo) desde una vista estándar o propia. |
+| [`get_separated_image`](#get_separated_image) | no | Imagen PNG con las piezas alejadas entre sí (vista explotada, como el botón «Separar»). |
 | [`get_physical_properties`](#get_physical_properties) | no | Volumen (mm³), área (mm²), masa (g), centro de masa y caja envolvente de cada cuerpo y del total. |
 | [`get_properties`](#get_properties) | no | Propiedades de un cuerpo o componente (Propiedades de Fusion): material y medidas físicas (volumen, área, masa, centro de masa, caja); en un componente, las de todo su contenido. |
 | [`measure_distance`](#measure_distance) | no | Distancia mínima entre dos cosas, cada una un cuerpo, una cara, una arista o un punto. |
@@ -5659,7 +5660,7 @@ Guarda el estilo visual del visor: uno de los seis de Fusion (shaded, shaded_hid
 
 ### `get_viewport_image`
 
-Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y suelo) desde una vista estándar o una dirección propia. Es la forma de VER el resultado.
+Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y suelo) desde una vista estándar o propia. Es la forma de VER el resultado.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -5676,6 +5677,18 @@ Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y suelo) desde
   - `analysis` (lista de texto o null; opcional, por defecto `null`): nombres de los análisis a dibujar (manage_analysis los lista); [] ninguno; omitido dibuja los visibles del documento, como la ventana.
   - `mesh_face_groups` (true/false; opcional, por defecto `false`): pinta los cuerpos de malla por sus grupos de caras (generate_face_groups los crea), como Mostrar grupos de caras de malla.
 - CLI: `omnicad call get_viewport_image --doc pieza.omnicad`
+
+### `get_separated_image`
+
+Imagen PNG con las piezas alejadas entre sí (vista explotada, como el botón «Separar»). No toca el modelo.
+
+- Modifica el documento: no.
+- Parámetros:
+  - `amount` (número; opcional, por defecto `1.0`): cuánto se separan, de 0 (juntas) a 1 (separadas).
+  - `view` (texto; opcional, por defecto `"iso"`): front, back, right, left, top, bottom o iso.
+  - `width` (entero; opcional, por defecto `640`): ancho en píxeles (16 a 2048).
+  - `height` (entero; opcional, por defecto `480`): alto en píxeles (16 a 2048).
+- CLI: `omnicad call get_separated_image --doc pieza.omnicad`
 
 ### `get_physical_properties`
 

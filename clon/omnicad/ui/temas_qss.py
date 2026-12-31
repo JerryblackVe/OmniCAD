@@ -93,6 +93,25 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #controles_vista { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #tira_sugerencias, #barras_plugins { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #tira_sugerencias QToolButton, #barras_plugins QToolButton { padding: 3px 8px; }
+#menu_vista { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#menu_vista QToolButton { background: transparent; color: $texto; border: 1px solid transparent;
+    border-radius: ${radio_mediano}px; min-width: 60px; padding: 5px; font-size: $fs9; }
+#menu_vista QToolButton:hover { background: $hover; }
+#menu_vista QToolButton:checked { background: $seleccion; border-color: $acento; }
+#menu_vista QToolButton:disabled { color: $texto_tenue; background: transparent; }
+#tarjeta_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#tarjeta_vista QLabel { font-size: $px13; }
+#tarjeta_vista QLabel#pista_vista, #tarjeta_vista QLabel#tecla_vista { color: $texto_tenue; }
+#tarjeta_vista QLabel#tecla_vista { background: $hover; border-radius: ${radio_mediano}px; padding: 1px 6px; }
+#tarjeta_vista QPushButton { background: $hover; color: $texto; border: 1px solid transparent; font-size: $px13;
+    border-radius: ${radio_mediano}px; padding: 4px 10px; min-width: 0; }
+#tarjeta_vista QPushButton#chip_vista { border-radius: ${radio_grande}px; }
+#tarjeta_vista QPushButton:hover { background: $seleccion; }
+#tarjeta_vista QPushButton#chip_vista:checked { background: $seleccion; border-color: $acento; }
+#tarjeta_vista QSlider { min-width: 150px; }
+#tarjeta_vista QSlider::groove:horizontal { height: 6px; background: $entrada; border-radius: 3px; }
+#tarjeta_vista QSlider::sub-page:horizontal { background: $acento; border-radius: 3px; }
+#tarjeta_vista QSlider::handle:horizontal { width: 14px; margin: -4px 0; background: $acento; border-radius: 7px; }
 #titulo_caja { font-size: $fs8; letter-spacing: 0.4px; color: $texto_tenue; }
 #atajos_caja, #simples_caja, #resultados_caja { background: transparent; border: 0; }
 #atajos_caja::item, #simples_caja::item { border-radius: 4px; padding: 2px; }

@@ -27,12 +27,14 @@ Los movimientos usan suavizado (entra y sale despacio), como Fusion.
 """
 import copy
 import math
+import time
 
 import numpy as np
 
 from . import geometria as geo
 from .malla import caja_columnas
 from . import render_cpu as rc
+from . import revision as rv
 
 TIPOS = {"transformar": "Transformar", "restaurar": "Restaurar posición", "explosion": "Explosión",
          "visibilidad": "Mostrar/Ocultar", "vista": "Vista", "anotacion": "Anotación"}
@@ -170,6 +172,28 @@ def calcular_explosion(centros, grupos, distancia):
             despl[c] = [float(x) for x in off]
     orden = [grupos[i] for i in sorted(range(len(grupos)), key=lambda i: -largo[i])]
     return despl, orden
+
+
+TOPE_POR_ARMADO = 30        # hasta acá «Separar» desarma pieza por pieza; con más, aleja todo del centro
+
+
+def separar_piezas(mallas, tope_s=1.5):
+    """P-645, «Separar» (solo dibujo): corrimiento en mm de cada pieza [(vértices, caras)] con la barra al final. Con
+    pocas, cada una sale por donde se desarma (`orden_de_armado`, como la página 3D); con muchas, todas se alejan del
+    centro (la explosión de Animación): desarmar 200 llevaría minutos."""
+    if len(mallas) < 2:
+        return [np.zeros(3) for _ in mallas]
+    puntos = [np.asarray(v, float)[np.asarray(c, int)].reshape(-1, 3) for v, c in mallas]
+    cajas = [(p.min(0), p.max(0)) for p in puntos]
+    diagonal = float(np.linalg.norm(np.max([c[1] for c in cajas], 0) - np.min([c[0] for c in cajas], 0)))
+    if len(mallas) <= TOPE_POR_ARMADO:
+        hasta = time.monotonic() + tope_s
+        orden, direcciones, _trabadas = rv.orden_de_armado(mallas, hasta=hasta, finura=100)    # 30 piezas ≈ 0,8 s
+        if time.monotonic() < hasta:        # sin tiempo dejaría una torre: mejor alejarlas del centro
+            return rv.separacion(puntos, orden, direcciones, 0.08 * diagonal)
+    centros = {i: (a + b) / 2 for i, (a, b) in enumerate(cajas)}
+    corridas, _orden = calcular_explosion(centros, [[i] for i in centros], 0.6 * diagonal)
+    return [np.asarray(corridas[i]) for i in range(len(mallas))]
 
 
 class Guion:

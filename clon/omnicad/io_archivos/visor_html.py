@@ -372,24 +372,6 @@ def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
     return a_revisar, not incompleto
 
 
-def _separacion(dibujos, orden, direcciones, hueco):
-    """Corrimiento de cada pieza en la vista explotada: cada una sale por donde se desarma, sin pisar a las de antes."""
-    corrida = [np.zeros(3) for _ in dibujos]
-    if not orden:
-        return corrida
-    base = dibujos[orden[0]]["puntos"]
-    fin = {}
-    for i in orden[1:]:
-        u = np.array(direcciones[i])
-        clave = direcciones[i]
-        largo = dibujos[i]["puntos"] @ u
-        tope = fin.get(clave, float((base @ u).max()))
-        paso = max(hueco, tope - float(largo.min()) + hueco)
-        corrida[i] = u * paso
-        fin[clave] = float(largo.max()) + paso
-    return corrida
-
-
 def escribir_visor(cuerpos, ruta, titulo, propiedades=None, *, simular=True, cama=220, espesor_minimo=0.8,
                    tope_s=60.0):
     """Escribe en `ruta` la página 3D de `cuerpos` (B-rep o malla) y devuelve sus medidas, triángulos, el orden de
@@ -416,7 +398,7 @@ def escribir_visor(cuerpos, ruta, titulo, propiedades=None, *, simular=True, cam
     orden, direcciones, trabadas = rv.orden_de_armado([(d["v"], d["i"]) for d in dibujos],
                                                      hasta=time.monotonic() + _TOPE_ORDEN_S)
     hueco = 0.12 * float(np.linalg.norm(hi - lo))
-    for i, (pieza, corrida) in enumerate(zip(piezas, _separacion(dibujos, orden, direcciones, hueco), strict=True)):
+    for i, (pieza, corrida) in enumerate(zip(piezas, rv.separacion([d["puntos"] for d in dibujos], orden, direcciones, hueco), strict=True)):
         pieza["x"], pieza["trabada"] = [round(float(x), 2) for x in corrida], i in trabadas
     a_revisar, completo = [], True
     if simular:

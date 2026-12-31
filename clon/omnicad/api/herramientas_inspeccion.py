@@ -190,7 +190,7 @@ def _distancia(R, puntos, aspecto, fov):
 
 
 @herramienta("get_viewport_image", "inspeccion", "Renderiza el modelo y devuelve una imagen PNG (sombreado, sombras y "
-             "suelo) desde una vista estándar o una dirección propia. Es la forma de VER el resultado.")
+             "suelo) desde una vista estándar o propia. Es la forma de VER el resultado.")
 def get_viewport_image(sesion, view: str | None = None,
                        width: int = 640, height: int = 480, bodies: list[str] | None = None, fit: bool = True,
                        direction: list[float] | None = None,
@@ -290,6 +290,45 @@ def get_viewport_image(sesion, view: str | None = None,
     imagen.save(buf, "PNG", compress_level=3)
     return {"image": Imagen(buf.getvalue(), width, height), "view": vista, "bodies": [c.id for c in cuerpos],
             "style": estilo, "analyses": aplicados, "seconds": round(time.perf_counter() - t0, 2)}
+
+
+@herramienta("get_separated_image", "inspeccion", "Imagen PNG con las piezas alejadas entre sí (vista explotada, como el "
+             "botón «Separar»). No toca el modelo.")
+def get_separated_image(sesion, amount: float = 1.0, view: str = "iso", width: int = 640, height: int = 480):
+    """
+    amount: cuánto se separan, de 0 (juntas) a 1 (separadas).
+    view: front, back, right, left, top, bottom o iso.
+    width: ancho en píxeles (16 a 2048).
+    height: alto en píxeles (16 a 2048).
+    """
+    if not 0 <= amount <= 1 or view not in _VISTAS:
+        raise error("INVALID_ARGUMENTS", f"amount va de 0 a 1 y view es una de: {', '.join(_VISTAS)}.")
+    if not all(_LADO_MINIMO <= x <= _LADO_MAXIMO for x in (width, height)):
+        raise error("INVALID_ARGUMENTS", f"width y height van de {_LADO_MINIMO} a {_LADO_MAXIMO} píxeles.")
+    from ..nucleo.animacion import separar_piezas
+    ocultos = set(sesion.doc.propiedad("__navegador__", "ocultos", []))
+    cuerpos = [c for c in _cuerpos(sesion, None) if c.id not in ocultos and c.componente not in ocultos]
+    objetos = _objetos_render(sesion, cuerpos, None, height)
+    if not objetos:
+        raise error("NOTHING_TO_RENDER", "No hay cuerpos para dibujar.")
+    ids = list(dict.fromkeys(o["cuerpo"] for o in objetos))
+    mallas = []
+    for cid in ids:
+        v = np.concatenate([np.asarray(o["v"], float).reshape(-1, 3) for o in objetos if o["cuerpo"] == cid])
+        mallas.append((v, np.arange(len(v)).reshape(-1, 3)))
+    corridas = {cid: c * amount for cid, c in zip(ids, separar_piezas(mallas), strict=True)}
+    for o in objetos:
+        o["v"] = np.asarray(o["v"], float) + corridas[o["cuerpo"]]
+    pts = np.concatenate([np.asarray(o["v"]).reshape(-1, 3) for o in objetos])
+    cam = _camara(_VISTAS[view], _esquinas([(pts.min(0), pts.max(0))]), width / height, rc.focal_a_fov(
+        rc.escena_normalizada({})["focal"]))[0]
+    rgba = _sin_congelar(sesion, lambda: rc.renderizar(objetos, cam, rc.escena_normalizada({}), width, height,
+                                                       supermuestreo=1, z_suelo=float(pts[:, 2].min())))
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(rgba[..., :3]), "RGB").save(buf, "PNG", compress_level=3)
+    return {"image": Imagen(buf.getvalue(), width, height), "bodies": ids,
+            "offsets": {cid: [_r(x) for x in c] for cid, c in corridas.items()}}
 
 
 def _sin_congelar(sesion, dibujar):

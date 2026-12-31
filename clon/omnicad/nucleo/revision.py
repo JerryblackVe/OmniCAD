@@ -1308,7 +1308,7 @@ def mejor_orientacion(vertices, caras, *, angulo_voladizo=45.0):
     return "parada" if notas["parada"] <= notas[mejor] + 20 else mejor
 
 
-def orden_de_armado(mallas, *, hasta=None):
+def orden_de_armado(mallas, *, hasta=None, finura=250):
     """Orden para armar piezas que están en su lugar final, [(vértices, caras)].
 
     Desarma de afuera hacia adentro y lo da vuelta: en cada paso sale la pieza que puede irse en línea recta por
@@ -1316,15 +1316,16 @@ def orden_de_armado(mallas, *, hasta=None):
     mueve. Devuelve (orden de colocación [índice], {índice: dirección desde la que llega}, {índices trabados}):
     trabada = no salía limpia por ningún eje (rosca, encastre a presión) y se usó el eje que menos choca.
     Límite: no contempla giros ni recorridos en dos tramos. Si vence `hasta` (instante de `time.monotonic`), las
-    piezas que faltan salen hacia arriba, de la más alta a la más baja, y quedan marcadas como trabadas."""
+    piezas que faltan salen hacia arriba, de la más alta a la más baja, y quedan marcadas como trabadas.
+    `finura`: píxeles de la grilla en la diagonal (menos = más rápido y menos fino; `tope_tris` baja con ella)."""
     tris = [np.asarray(v, float)[np.asarray(c, int)] for v, c in mallas]
     cajas = [(t.reshape(-1, 3).min(0), t.reshape(-1, 3).max(0)) for t in tris]
     if not tris:
         return [], {}, set()
     lo = np.min([c[0] for c in cajas], axis=0)
     diag = float(np.linalg.norm(np.max([c[1] for c in cajas], axis=0) - lo)) or 1.0
-    px = diag / 250
-    tope_tris = min(250_000, 2_000_000 // len(tris))                      # muchas piezas: menos puntos en cada una
+    px = diag / finura
+    tope_tris = min(250_000 * finura**2 // 250**2, 2_000_000 * finura**2 // 250**2 // len(tris))                      # muchas piezas: menos puntos en cada una
     puntos = [subdividir(t, px, tope_tris).reshape(-1, 3) - lo for t in tris]
     n = int(diag / px) + 2
     mapas = {}
@@ -1373,6 +1374,25 @@ def orden_de_armado(mallas, *, hasta=None):
         quedan.remove(i)
         salida.append(i)
     return quedan + salida[::-1], direccion, trabadas
+
+
+def separacion(puntos, orden, direcciones, hueco):
+    """Corrimiento de cada pieza en una vista explotada según `orden_de_armado`: cada una sale por donde se desarma,
+    sin pisar a las de antes. `puntos`: los (n×3) de cada pieza."""
+    corrida = [np.zeros(3) for _ in puntos]
+    if not orden:
+        return corrida
+    base = puntos[orden[0]]
+    fin = {}
+    for i in orden[1:]:
+        u = np.array(direcciones[i])
+        clave = direcciones[i]
+        largo = puntos[i] @ u
+        tope = fin.get(clave, float((base @ u).max()))
+        paso = max(hueco, tope - float(largo.min()) + hueco)
+        corrida[i] = u * paso
+        fin[clave] = float(largo.max()) + paso
+    return corrida
 
 
 # ---------------------------------------------------------------- texto

@@ -77,6 +77,7 @@ from .pantalla_inicio import PantallaInicio
 from .panel_timeline import PanelTimeline
 from .pestanas_documentos import LADO_MINIATURA, Pestana, PestanasDocumentos, misma_ruta
 from .preferencias import DETALLES, EFECTOS, PERFILES, PRESETS, DialogoPreferencias, Preferencias
+from . import menu_vista
 from .superposiciones import AreaVisor, BarraNavegacion
 from .visor3d import ENTORNOS, ESTILOS, Visor3D, es_malla
 
@@ -415,6 +416,7 @@ class VentanaPrincipal(QMainWindow):
         self.area.anclar_arriba_izq(self.navegador)
         self.barra_nav = BarraNavegacion(self.visor, self)
         self.area.set_barra(self.barra_nav)
+        self.area.menu_vista = self.menu_vista = menu_vista.MenuVista(self)          # P-645
         self.tira = TiraSugerencias(self.acciones)          # PL5: comandos sugeridos según lo elegido
         self.area.set_tira(self.tira)
         self.barras = BarrasPlugins(self.acciones)           # P-430: barras de botones de los plugins
@@ -846,6 +848,9 @@ class VentanaPrincipal(QMainWindow):
             A(clave, texto, lambda activo, c=clave: self._mostrar_elemento(c, activo), None, ayuda, None, True)
         A("inspeccion_limpia", "Inspección limpia", self._alternar_limpia, None,
           "Oculta la rejilla y los paneles para ver solo la pieza. Esc o este mismo botón lo deja como estaba.", None, True)
+        for modo, clave, nombre, globo in menu_vista.BOTONES:          # P-645: los tres botones al lado del cubo
+            A(clave, nombre, lambda activa=False, m=modo: self.menu_vista.poner(m if activa else None), None, globo,
+              clave, True)
 
     def _boton(self, accion, ico_tam=18):
         b = QToolButton()
@@ -1272,6 +1277,7 @@ class VentanaPrincipal(QMainWindow):
         if activa:
             if self.panel is not None or self.modo_boceto.activo:
                 raise error("APP_BUSY", "Terminá el comando o el boceto antes de la inspección limpia.")
+            self.menu_vista.salir()
             v.terminar_animacion()
             self._limpia = {"doc": self.doc, "rejilla": c.rejilla, "seleccion": self.leer_seleccion(),
                             "paneles": [not w.isHidden() for w in paneles],
@@ -1727,6 +1733,8 @@ class VentanaPrincipal(QMainWindow):
 
     def _mostrar_documento(self, doc, pestana=None):
         """Pone `doc` a la vista. Con `pestana` vuelve a su cámara y a lo que tenía elegido (sin recalcular nada)."""
+        if self.doc is not None:
+            self.menu_vista.salir()
         self.visor.guardadas = {}                        # VEL-22: las del documento anterior no se arrastran
         if self.area.toast.accion:      # B-2470: «Calcular todo» era del documento anterior
             self.area.toast.hide()
@@ -1812,6 +1820,7 @@ class VentanaPrincipal(QMainWindow):
         self._cerrar_viva()
         if not self._salir_de_boceto():
             return False
+        self.menu_vista.salir()
         self._preparar_inicio()
         self.paginas.setCurrentWidget(self.pagina_inicio)
         self.pestanas.poner_actual(-1)
@@ -2039,9 +2048,10 @@ class VentanaPrincipal(QMainWindow):
             ocultos |= set(estado.bocetos)
         comps_ocultos = set().union(*(familia(estado, k) for k in self.ocultos if k in estado.componentes))
         ocultos |= {cid for cid, c in estado.cuerpos.items() if c.componente and c.componente in comps_ocultos}
-        return ocultos
+        return ocultos | self.menu_vista.escondidos          # P-645: «Solo esto», sin tocar lo que ocultó la persona
 
     def _refrescar_visibilidad(self):
+        self.menu_vista.revisar()
         if self.ocultos:
             self.doc.propiedades.setdefault("__navegador__", {})["ocultos"] = sorted(self.ocultos)
         elif "__navegador__" in self.doc.propiedades:
@@ -2098,6 +2108,7 @@ class VentanaPrincipal(QMainWindow):
             v.set_opacidad_caras_aspecto(self._opacidad_caras_aspecto, opacidad_base)
         if self.panel is None or not self.panel.comando.SIN_OP:
             self.aplicar_analisis(estado)
+        self.menu_vista.pintar()
         titulo = self.doc.nombre if self.doc.ruta else "(Sin guardar)"
         self.navegador.analisis = [(f"analisis:{n}", n, a.get("visible", True), ICONOS_ANALISIS.get(a["tipo"], "seccion"))
                                    for n, a in self.doc.analisis.items()]
@@ -2160,7 +2171,7 @@ class VentanaPrincipal(QMainWindow):
         resultados, centros, perdidos = [], [], set()
         # con el historial retrocedido o en un paso anterior, la referencia todavía no existe: no es que falte
         entero = self.doc.marcador >= len(self.doc.operaciones) and estado is self.doc.estado_final
-        for nombre, a in self.doc.analisis.items():
+        for nombre, a in [*self.menu_vista.analisis(), *self.doc.analisis.items()]:    # P-645: entra en los 4 cortes
             if not a.get("visible", True):
                 continue
             try:
@@ -2276,6 +2287,7 @@ class VentanaPrincipal(QMainWindow):
         """Anima una unión sin recalcular el modelo (como «Animar unión» del navegador de Fusion): mueve el
         dibujo de los cuerpos de sus componentes alrededor (o a lo largo) del eje de la unión."""
         from ..timeline.ops_ensamblar import MOVIMIENTOS, movimiento
+        self.menu_vista.salir()
         if not self.arrastre.decidir():
             return
         estado = self.doc.estado_final
@@ -2357,6 +2369,7 @@ class VentanaPrincipal(QMainWindow):
         """Abre (o trae al frente) DIBUJO, RENDERIZAR o ANIMACIÓN para el diseño actual. Lo que se hace en
         esas ventanas se guarda con el proyecto (`doc.espacios`)."""
         self._cerrar_viva()
+        self.menu_vista.salir()
         if not self._salir_de_boceto():
             return None
         if not self.doc.estado_final.cuerpos:
@@ -3005,7 +3018,7 @@ class VentanaPrincipal(QMainWindow):
         if claves and revelar and self._limpia is None:
             self.acciones["ver_navegador"].setChecked(True)
             self.navegador.show()
-        prims = [p for h in self.seleccion for p in (h.get("dibujo") or [])]
+        prims = [p for h in self.seleccion for p in self.menu_vista.dibujo(h)]
         self.visor.set_capa("preseleccion", prims)
         from .medidas import texto_medidas
         texto = texto_medidas(self.seleccion, self._estado_seleccion)
@@ -3979,6 +3992,7 @@ class VentanaPrincipal(QMainWindow):
         """Abre el diálogo del comando sobre el lienzo. Con `op` edita ese paso del timeline."""
         if getattr(comando, "BARRA", None) is not None:      # P-430: una barra de plugin no abre tarjeta
             return self._ver_barra(comando.CLAVE)
+        self.menu_vista.salir()
         if not self.arrastre.decidir(comando if op is None else None):
             return None
         if op is None and self.modo_boceto.activo:
@@ -4775,7 +4789,9 @@ class VentanaPrincipal(QMainWindow):
         copia_anterior = proyecto.ruta_autoguardado(self.doc)   # junto a la ruta de antes (o la del «Sin título»)
         final = None
         try:
-            final = proyecto.guardar(self.doc, ruta, self.visor.captura_png())
+            with self.menu_vista.sin_vista():                 # P-645: la miniatura, con la pieza entera
+                miniatura = self.visor.captura_png()
+            final = proyecto.guardar(self.doc, ruta, miniatura)
             self.doc.ruta = str(final)
             self.doc.modificado = False
             self._guardado(final, copia_anterior)
@@ -4812,8 +4828,12 @@ class VentanaPrincipal(QMainWindow):
                 continue
             p.por_autoguardar = False
             try:
+                miniatura = None
+                if doc is self.doc:
+                    with self.menu_vista.sin_vista():
+                        miniatura = self.visor.captura_png()
                 proyecto.autoguardar_en_hilo(doc, self._autoguardado_listo.emit,     # B-1592: el hilo no guarda `self`
-                                             self.visor.captura_png() if doc is self.doc else None)
+                                             miniatura)
             except (OSError, RuntimeError) as e:      # al leer la receta o crear la carpeta, antes del hilo
                 self._al_autoguardar(None, e)
 
@@ -5091,6 +5111,10 @@ class VentanaPrincipal(QMainWindow):
         controles no usan sube hasta acá; un campo, un modal o una lista abierta ya lo atendieron antes)."""
         if e.key() == Qt.Key_Escape and self.panel is not None:
             self.panel.cancelar()
+            e.accept()
+            return
+        if e.key() == Qt.Key_Escape and self.menu_vista.modo is not None:         # P-645
+            self.menu_vista.salir()
             e.accept()
             return
         if e.key() == Qt.Key_Escape and self._limpia is not None:         # P-477

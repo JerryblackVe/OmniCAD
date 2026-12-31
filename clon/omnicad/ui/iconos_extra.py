@@ -1395,6 +1395,46 @@ def _seccion(p):
     p.restore()
 
 
+def _linea_vista(p, color, punteada=False):
+    p.setPen(QPen(color, 2.0, Qt.DashLine if punteada else Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(Qt.NoBrush)
+
+
+def _ver_adentro(p):
+    """P-645: una caja con su plano de corte en el color de acento."""
+    from . import temas
+    _linea_vista(p, BORDE_GRIS)
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in ((4, 10), (13, 6), (28, 11), (28, 23), (14, 28), (4, 22))]))
+    acento = QColor(temas.color("acento"))
+    _linea_vista(p, acento)
+    p.drawLine(QPointF(14, 3), QPointF(14, 29))
+    _linea_vista(p, acento, punteada=True)
+    for y in (11, 16, 21):
+        p.drawLine(QPointF(14, y), QPointF(27, y + 1))
+
+
+def _separar_vista(p):
+    """P-645: dos piezas que se alejan."""
+    from . import temas
+    _linea_vista(p, BORDE_GRIS)
+    p.drawRoundedRect(QRectF(7, 3, 18, 6), 1, 1)
+    p.drawRoundedRect(QRectF(7, 23, 18, 6), 1, 1)
+    _linea_vista(p, QColor(temas.color("acento")))
+    p.drawLine(QPointF(16, 12.5), QPointF(16, 19.5))
+    p.drawPolyline(QPolygonF([QPointF(13, 15), QPointF(16, 12), QPointF(19, 15)]))
+    p.drawPolyline(QPolygonF([QPointF(13, 17), QPointF(16, 20), QPointF(19, 17)]))
+
+
+def _solo_esto(p):
+    """P-645: una pieza entera y las demás punteadas."""
+    from . import temas
+    _linea_vista(p, QColor(temas.color("acento")))
+    p.drawRoundedRect(QRectF(10, 10, 12, 12), 1.5, 1.5)
+    _linea_vista(p, BORDE_GRIS, punteada=True)
+    p.drawRoundedRect(QRectF(3, 3, 8, 8), 1, 1)
+    p.drawRoundedRect(QRectF(21, 21, 8, 8), 1, 1)
+
+
 def _centro_masa(p):
     q = _caja_c(p, 14, 14, 13, (QColor(159, 207, 245, 120), QColor(74, 155, 224, 110), QColor(43, 120, 194, 110)))
     c = q(7, 7, 6.5)
@@ -2532,6 +2572,7 @@ DIBUJOS_EXTRA = {
     "interferencia": _interferencia, "curvatura_peine": _curvatura_peine, "cebra": _cebra,
     "mapa_entorno": _mapa_entorno, "angulo_desmoldeo": _angulo_desmoldeo, "mapa_curvatura": _mapa_curvatura,
     "isocurva": _isocurva, "accesibilidad": _accesibilidad, "radio_minimo": _radio_minimo, "mapa_desviacion": _mapa_desviacion, "seccion": _seccion,
+    "ver_adentro": _ver_adentro, "separar_vista": _separar_vista, "solo_esto": _solo_esto,
     "centro_masa": _centro_masa, "colores_componente": _colores_componente,
     "revisar_geometria": _revisar_geometria, "reparar_cuerpo": _reparar_cuerpo,
     # insertar

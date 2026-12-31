@@ -883,6 +883,7 @@ class AreaVisor(QWidget):
         self.abajo_izq = []               # panel COMENTARIOS (abajo a la izquierda, sobre el timeline)
         self.viewcube = ViewCube(visor, self)
         self.barra = None
+        self.menu_vista = None            # P-645 (ui/menu_vista.py): a la izquierda del ViewCube
         self.barra_boceto = None          # B-2340 (ui/barra_boceto.py): la pone el modo boceto
         self.tira = None                  # comandos sugeridos según lo elegido (ui/sugerencias.py), sobre la barra
         self.barras = None                # P-430: barras de botones de los plugins (ui/panel_plugins.py)
@@ -1238,6 +1239,8 @@ class AreaVisor(QWidget):
         self.viewcube.ajustar_a(g.height())
         self.viewcube.move(g.right() - self.viewcube.width() - 14, g.top() + 12)
         self.viewcube.raise_()
+        if self.menu_vista is not None:
+            self.menu_vista.ubicar(g)
         for hijo in self.findChildren(QFrame, options=Qt.FindDirectChildrenOnly):
             if hasattr(hijo, "ubicar_informacion"):
                 hijo.ubicar_informacion()
@@ -1246,7 +1249,9 @@ class AreaVisor(QWidget):
             visibles = [wid.geometry() for wid in self.arriba_izq if wid.isVisible()]
             libre = max((r.right() for r in visibles), default=g.left()) + 8
             x = max(libre, g.left() + (g.width() - self.barra_posicion.width()) // 2)
-            if x + self.barra_posicion.width() > self.viewcube.x() - 8:     # B-502: no cabe entre el navegador y el ViewCube
+            m = self.menu_vista
+            tope = m.barra.x() if m is not None and not m.barra.isHidden() else self.viewcube.x()
+            if x + self.barra_posicion.width() > tope - 8:     # B-502: no cabe entre el navegador y el ViewCube
                 x, y = g.left() + 6, max([r.bottom() for r in visibles] + [self.viewcube.geometry().bottom()]) + 8   # segunda fila
             else:
                 y = g.top() + 8
@@ -1378,3 +1383,6 @@ class AreaVisor(QWidget):
                     x = p.x() - self.toast.width() - 8
                     self.toast.move(x if x >= g.left() + 4 else p.geometry().right() + 8, self.toast.y())
             self.toast.raise_()
+        if self.menu_vista is not None:
+            self.menu_vista.despejar((self.panel, *self.laterales, getattr(self, "panel_objetos", None),
+                                      self.barra_posicion))
