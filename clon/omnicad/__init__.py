@@ -8,7 +8,7 @@ from pathlib import Path
 # con la máquina cargada) y cada proceso reserva ~700 MB de más (B-1053). Si el usuario puso la variable, vale la suya.
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
-VERSION = "0.5.2"
+VERSION = "0.5.5"
 NOMBRE_APP = "OmniCAD"
 RECURSOS = Path(__file__).resolve().parent / "recursos"     # ícono (.ico y .png) y portada de la pantalla de carga
 

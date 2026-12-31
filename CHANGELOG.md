@@ -8,29 +8,35 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-### Agregado
-- **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto». El corte de «Ver adentro» se corre con una flecha, una barra o escribiendo la medida, y «Invertir» muestra la otra mitad.
-
-### Cambiado
-- **Calibrar lienzo:** un clic pone el primer punto y otro el segundo, con una marca fina, la medida sobre la línea y una lupa; con Mayús o «Línea recta» queda horizontal o vertical.
-- **Barra de vista:** siete botones con nombre (Girar, Mover, Zoom, Ver todo, Aspecto, Rejilla y Más), con menús más cortos. Un cartel dice cómo usar cada herramienta y cómo salir, las teclas se pueden cambiar, y con la solapa «Vista» se esconde o se muestra.
-
-### Corregido
-- **Mirar a:** el del clic derecho vuelve a andar, y las herramientas de vista funcionan en las cuatro vistas.
-
-## [0.5.2] — 2026-12-31
+## [0.5.5] — 2026-12-31
 
 ### Agregado
+- **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto». El corte de «Ver adentro» se corre con una flecha, una barra o escribiendo la medida, y «Invertir» muestra la otra mitad. La barra se esconde con su solapa «Explorar».
+- **Asistente, elegir la IA:** con qué IA, qué modelo y cuánto piensa se eligen en la misma ventana. La primera vez, una tarjeta dice qué falta y cómo se instala.
+- **Asistente, clave:** se pega ahí mismo y se guarda solo en el llavero del sistema.
+- **Asistente, probar la conexión:** «Probar conexión» le hace un pedido corto al modelo elegido y dice si contesta.
 - **Agentes de IA:** `omnicad setup` instala una ayuda para modelos chicos o gratis, con un control que dice PASS o FAIL antes de dar la pieza por lista.
 - **Visor 3D:** la página que se exporta con un agente de IA o la línea de comandos muestra el color de cada pieza, corta para ver adentro, separa las piezas, anima cómo se arman y avisa qué revisar antes de imprimir. Al tocar un punto, lo copia para pedirle un cambio a tu IA.
 - **Control final de la pieza:** los agentes de IA pueden revisar de una vez pasos, cuerpos, choques, medidas, paredes, cama y malla, sin cambiar el diseño.
 
 ### Cambiado
+- **Calibrar lienzo:** un clic pone el primer punto y otro el segundo, con una marca fina, la medida sobre la línea y una lupa; con Mayús o «Línea recta» queda horizontal o vertical.
+- **Barra de vista:** siete botones con nombre (Girar, Mover, Zoom, Ver todo, Aspecto, Rejilla y Más), con menús más cortos. Un cartel dice cómo usar cada herramienta y cómo salir, las teclas se pueden cambiar, y con la solapa «Vista» se esconde o se muestra.
+- **Asistente, ventana:** se mueve desde su barra, se pega al costado o se suelta, y recuerda dónde quedó.
+- **Asistente, plan:** la tarjeta «Aplicar» dice en castellano qué va a hacer y con qué medidas.
+- **Tarjetas:** todas tienen las esquinas redondeadas.
 - **Textos:** al crear un boceto el cartel dice «Elegí un plano o una cara».
 - **Abrir diseños de una versión anterior:** se abren enseguida tal como se guardaron; OmniCAD avisa y los recalcula cuando los editás o con «Calcular todo».
 
 ### Corregido
-- **Parámetros en uso:** los radios por grupo de un empalme ya cuentan como uso: no se puede borrar el parámetro y, al renombrarlo, el empalme se actualiza.
+- **Mirar a:** el del clic derecho vuelve a andar, y las herramientas de vista funcionan en las cuatro vistas.
+- **Asistente, gasto:** el tope por pedido corta también con modelos de precio desconocido.
+- **Asistente, avisos:** los errores de cada IA salen siempre en castellano y con qué hacer. Si la IA no contesta, avisa al minuto.
+- **Asistente con OpenCode:** los modelos gratis que OpenCode no deja usar desde OmniCAD aparecen en gris, y explica cómo conectar una cuenta.
+- **Render:** Ctrl+Z después de cambiar la escena vuelve la escena y no toca la pieza; Brillo, Exposición y Rugosidad aceptan decimales.
+- **Render, guardar:** si la imagen no se puede guardar, dice por qué y la deja en la Galería para guardarla desde ahí.
+- **Empalme:** redondear los bordes de una pieza con tapas planas y contorno de curvas ya no falla con radios chicos.
+- **Rosca:** Ctrl+Z dentro de la tarjeta deshace el arrastre del tamaño y Rehacer lo repone (Rehacer vale para las flechas de cualquier tarjeta).
 - **Linux:** OmniCAD vuelve a abrir en las distribuciones más nuevas; antes el AppImage se cerraba al arrancar.
 - **Chaflán:** ya sale en los bordes de piezas extruidas con curvas y arcos donde antes decía «distancia muy grande» con cualquier medida.
 - **Empalme:** ya redondea bordes que terminan contra una pared dejando una cara finísima, donde antes decía que el radio no entraba.
@@ -38,6 +44,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Texto con marco:** al cambiar parámetros las letras quedan derechas y con el alto pedido.
 - **Cortar:** si el corte no quita material porque va hacia afuera de la pieza, el paso lo avisa.
 - **Referencias:** en diseños nuevos, un cambio chico de ángulo en un boceto ya no marca para revisar pasos que quedaron bien.
+- **Parámetros en uso:** los que usa un empalme (también en sus radios por grupo) o los límites de una unión ya no se pueden borrar, ni siquiera con el paso suprimido, y al renombrarlos se actualizan.
 
 ## [0.5.1] — 2026-12-31
 

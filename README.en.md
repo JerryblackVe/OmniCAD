@@ -76,9 +76,9 @@ omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode and Cl
 
 Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
 
-## What's new in 0.5.2
+## What's new in 0.5.5
 
-A 3D page that shows how the part goes together and what to check before printing; older designs open right away; Chamfer and Fillet fail less often.
+The AI Assistant is set up in its own window; look inside the part or pull it apart without changing it; new view bar with names; older designs open right away; Chamfer and Fillet fail less often.
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Download (no coding needed)

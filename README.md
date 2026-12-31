@@ -73,9 +73,9 @@ omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode y Cline
 
 Detalle: [docs/agentes/](docs/agentes/README.md).
 
-## Novedades de la 0.5.2
+## Novedades de la 0.5.5
 
-Una página 3D que muestra cómo se arma la pieza y qué revisar antes de imprimir; los diseños viejos abren enseguida; Chaflán y Empalme fallan menos.
+El Asistente IA se configura en su propia ventana; mirar la pieza por dentro o separada sin tocarla; barra de vista nueva con nombres; los diseños viejos abren enseguida; Chaflán y Empalme fallan menos.
 Todo el detalle está en el [CHANGELOG](CHANGELOG.md) y en la [página de la versión](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Descargar (sin programar)
