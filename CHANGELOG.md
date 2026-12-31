@@ -22,7 +22,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Agentes de IA:** `omnicad setup` instala una ayuda para modelos chicos o gratis, con un control que dice PASS o FAIL antes de dar la pieza por lista.
-- **Visor 3D:** la página que se exporta muestra el color de cada pieza, corta para ver adentro, separa las piezas, anima cómo se arman y avisa qué revisar antes de imprimir. Al tocar un punto, lo copia para pedirle un cambio a tu IA.
+- **Visor 3D:** la página que se exporta con un agente de IA o la línea de comandos muestra el color de cada pieza, corta para ver adentro, separa las piezas, anima cómo se arman y avisa qué revisar antes de imprimir. Al tocar un punto, lo copia para pedirle un cambio a tu IA.
 - **Control final de la pieza:** los agentes de IA pueden revisar de una vez pasos, cuerpos, choques, medidas, paredes, cama y malla, sin cambiar el diseño.
 
 ### Cambiado

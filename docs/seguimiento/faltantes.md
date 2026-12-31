@@ -12,6 +12,7 @@ Abierto 24 · Parcial 5 · Sin verificar 2.
 
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
+| P-657 | 2 | Visor 3D › no se puede exportar desde la ventana: no hay botón ni menú, solo la herramienta `export_viewer` (agentes y línea de comandos) | Abierto | Baja | Que Gerardo decida si lo quiere y dónde, con una muestra antes de programarlo | `clon/omnicad/api/herramientas_visor_html.py`; en `clon/omnicad/ui` no hay ninguna llamada | 2026-12-31 |
 | P-663 | 3 | Render › emparejar pantalla y API: la API no tiene los tamaños Cuadrado, Impresión y ventana, ni elegir motor, ni galería; la ventana no tiene vistas estándar, distancia ni «solo estos cuerpos» | Abierto | Media | Tabla «Pantalla contra MCP y CLI» del informe | `ui/render.py:1533`; `api/herramientas_render.py:27`; `docs/auditorias/render_2026-12-31.md` | 2026-12-31 |
 | P-665 | 3 | Render › guardar la imagen también en JPG (hoy solo PNG) | Abierto | Baja | Formato por la extensión en la ventana y en `render_image` | `ui/render.py:1540`; `api/herramientas_render.py:249`; `docs/auditorias/render_2026-12-31.md` | 2026-12-31 |
 | P-666 | 3 | Render › marco en el lienzo con la forma de la imagen final: hoy no se ve qué entra en la foto | Abierto | Media | Proponer en imagen a Gerardo antes de hacerlo | sin marco en `ui/render.py`; `docs/auditorias/render_2026-12-31.md` | 2026-12-31 |
