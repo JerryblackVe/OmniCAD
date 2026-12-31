@@ -27,17 +27,10 @@ def _menu_del_grupo(v, pestana, titulo):
     raise KeyError(titulo)
 
 
-def _capturar_menu(boton, menu, ruta, submenu=None):
+def _capturar_menu(boton, menu, ruta):
     menu.popup(boton.mapToGlobal(QPoint(0, boton.height())))
     QTest.qWait(250)
-    if submenu is None:
-        menu.grab().save(str(ruta))
-    else:
-        accion = next(a for a in menu.actions() if a.text() == submenu)
-        menu.setActiveAction(accion)
-        accion.menu().popup(menu.mapToGlobal(menu.actionGeometry(accion).topRight()))
-        QTest.qWait(250)
-        accion.menu().grab().save(str(ruta))
+    menu.grab().save(str(ruta))
         accion.menu().hide()
     menu.hide()
 
@@ -101,12 +94,10 @@ def main():
     boton_archivo = next(b for b in v.findChildren(QToolButton) if b.menu() is v.menu_archivo)
     _capturar_menu(boton_archivo, v.menu_archivo, destino / "menu_archivo.png")
     barra = v.barra_nav
-    boton_vis = next(b for b in barra.findChildren(QToolButton) if b.menu() is barra.menus["visualizacion"])
-    _capturar_menu(boton_vis, barra.menus["visualizacion"], destino / "menu_visualizacion.png")
-    _capturar_menu(boton_vis, barra.menus["visualizacion"], destino / "menu_estilo_visual.png", "Estilo visual")
-    boton_rej = next(b for b in barra.findChildren(QToolButton) if b.menu() is barra.menus["rejilla"])
-    _capturar_menu(boton_rej, barra.menus["rejilla"], destino / "menu_rejilla.png")
-
+    for clave, archivo in (("visualizacion", "menu_visualizacion.png"), ("rejilla", "menu_rejilla.png"),
+                           ("mas", "menu_mas.png")):
+        boton = next(b for b in barra.findChildren(QToolButton) if b.menu() is barra.menus[clave])
+        _capturar_menu(boton, barra.menus[clave], destino / archivo)
     dlg = DialogoPreferencias(prefs, v)
     dlg.show()
     QTest.qWait(300)

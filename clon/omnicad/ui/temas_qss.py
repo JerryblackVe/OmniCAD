@@ -93,25 +93,25 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #controles_vista { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #tira_sugerencias, #barras_plugins { background: $flotante; border: 1px solid $borde; border-radius: 6px; }
 #tira_sugerencias QToolButton, #barras_plugins QToolButton { padding: 3px 8px; }
-#menu_vista { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
-#menu_vista QToolButton { background: transparent; color: $texto; border: 1px solid transparent;
+#menu_cubo { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#menu_cubo QToolButton { background: transparent; color: $texto; border: 1px solid transparent;
     border-radius: ${radio_mediano}px; min-width: 60px; padding: 5px; font-size: $fs9; }
-#menu_vista QToolButton:hover { background: $hover; }
-#menu_vista QToolButton:checked { background: $seleccion; border-color: $acento; }
-#menu_vista QToolButton:disabled { color: $texto_tenue; background: transparent; }
-#tarjeta_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
-#tarjeta_vista QLabel { font-size: $px13; }
-#tarjeta_vista QLabel#pista_vista, #tarjeta_vista QLabel#tecla_vista { color: $texto_tenue; }
-#tarjeta_vista QLabel#tecla_vista { background: $hover; border-radius: ${radio_mediano}px; padding: 1px 6px; }
-#tarjeta_vista QPushButton { background: $hover; color: $texto; border: 1px solid transparent; font-size: $px13;
+#menu_cubo QToolButton:hover { background: $hover; }
+#menu_cubo QToolButton:checked { background: $seleccion; border-color: $acento; }
+#menu_cubo QToolButton:disabled { color: $texto_tenue; background: transparent; }
+#tarjeta_cubo { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#tarjeta_cubo QLabel { font-size: $px13; }
+#tarjeta_cubo QLabel#pista_cubo, #tarjeta_cubo QLabel#tecla_cubo { color: $texto_tenue; }
+#tarjeta_cubo QLabel#tecla_cubo { background: $hover; border-radius: ${radio_mediano}px; padding: 1px 6px; }
+#tarjeta_cubo QPushButton { background: $hover; color: $texto; border: 1px solid transparent; font-size: $px13;
     border-radius: ${radio_mediano}px; padding: 4px 10px; min-width: 0; }
-#tarjeta_vista QPushButton#chip_vista { border-radius: ${radio_grande}px; }
-#tarjeta_vista QPushButton:hover { background: $seleccion; }
-#tarjeta_vista QPushButton#chip_vista:checked { background: $seleccion; border-color: $acento; }
-#tarjeta_vista QSlider { min-width: 150px; }
-#tarjeta_vista QSlider::groove:horizontal { height: 6px; background: $entrada; border-radius: 3px; }
-#tarjeta_vista QSlider::sub-page:horizontal { background: $acento; border-radius: 3px; }
-#tarjeta_vista QSlider::handle:horizontal { width: 14px; margin: -4px 0; background: $acento; border-radius: 7px; }
+#tarjeta_cubo QPushButton#chip_cubo { border-radius: ${radio_grande}px; }
+#tarjeta_cubo QPushButton:hover { background: $seleccion; }
+#tarjeta_cubo QPushButton#chip_cubo:checked { background: $seleccion; border-color: $acento; }
+#tarjeta_cubo QSlider { min-width: 150px; }
+#tarjeta_cubo QSlider::groove:horizontal { height: 6px; background: $entrada; border-radius: 3px; }
+#tarjeta_cubo QSlider::sub-page:horizontal { background: $acento; border-radius: 3px; }
+#tarjeta_cubo QSlider::handle:horizontal { width: 14px; margin: -4px 0; background: $acento; border-radius: 7px; }
 #titulo_caja { font-size: $fs8; letter-spacing: 0.4px; color: $texto_tenue; }
 #atajos_caja, #simples_caja, #resultados_caja { background: transparent; border: 0; }
 #atajos_caja::item, #simples_caja::item { border-radius: 4px; padding: 2px; }
@@ -152,6 +152,37 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #barra_navegacion { background: $fondo; border: 1px solid $borde; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: $borde; }
+
+/* P-672: barra de vista, sus tres tarjetas y el cartel de la herramienta activa (muestra aprobada). */
+#barra_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#barra_vista QToolButton { background: transparent; color: $texto; border: 1px solid transparent;
+                           border-radius: ${radio_mediano}px; padding: 5px 1px 3px 1px; font-size: $px13; }
+#barra_vista QToolButton:hover { background: $hover; border-color: $hover_borde; }
+#barra_vista QToolButton:checked { background: $seleccion; border-color: $acento; }
+#barra_vista QToolButton::menu-indicator { image: none; width: 0; }
+#separador_vista { background: $borde; border: 0; min-width: 1px; max-width: 1px; }
+#cartel_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#cartel_vista QLabel { font-size: $px14; }
+#cartel_vista #tecla_cartel { background: $boton; border-radius: ${radio_chico}px; padding: 1px 6px; }
+QMenu#menu_vista { background: transparent; border: 0; padding: 0; }
+#tarjeta_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
+#tarjeta_vista QLabel, #tarjeta_vista QCheckBox { background: transparent; }
+#titulo_vista { font-weight: 600; font-size: $px14; }
+#subtitulo_vista { color: $texto_tenue; font-weight: 600; margin-top: 4px; }
+#pista_fila { color: $texto_tenue; }
+#tarjeta_vista #fila_vista QLabel, #tarjeta_vista QCheckBox { font-size: $px14; }
+#tarjeta_vista QCheckBox { padding: 4px 2px; spacing: 10px; }
+#tarjeta_vista #ficha_vista, #tarjeta_vista #chip_vista, #tarjeta_vista #valor_vista { background: $boton; color: $texto; border: 2px solid transparent; }
+#tarjeta_vista #ficha_vista { border-radius: ${radio_mediano}px; padding: 6px 4px 4px 4px; }
+#tarjeta_vista #chip_vista { border-radius: ${radio_grande}px; padding: 2px 10px; min-height: 20px; }
+#tarjeta_vista #valor_vista { border-radius: ${radio_mediano}px; padding: 2px 10px; }
+#tarjeta_vista #ficha_vista:hover, #tarjeta_vista #chip_vista:hover, #tarjeta_vista #valor_vista:hover { background: $hover; }
+#tarjeta_vista #ficha_vista:checked, #tarjeta_vista #chip_vista:checked { border-color: $acento; }
+#tarjeta_vista #valor_vista::menu-indicator { image: none; width: 0; }
+#fila_vista { background: transparent; border: 1px solid transparent; border-radius: ${radio_mediano}px;
+              padding: 0; text-align: left; }
+#fila_vista:hover, #fila_vista:focus { background: $hover; border-color: $hover_borde; }
+#fila_vista:checked { background: $seleccion; border-color: $acento; }
 
 #barra_boceto { background: $fondo; border: 1px solid $borde; border-radius: ${radio_grande}px; }
 #barra_boceto QToolButton { background: transparent; color: $texto; border: 1px solid transparent;
@@ -329,6 +360,7 @@ def generar_qss(colores, tipografia=None):
     valores = dict(colores)
     valores["flotante_40"] = _con_alfa(valores["flotante"], 40)   # la tarjeta de grupo va translúcida sobre la barra
     valores["radio_grande"], valores["radio_mediano"] = temas.RADIO_GRANDE, temas.RADIO_MEDIANO
+    valores["radio_chico"] = temas.RADIO_CHICO
     # el nombre va entre comillas en la hoja de estilo: se sacan las comillas y el control (una fuente del API no
     # puede inyectar reglas en el QSS)
     valores["fuente"] = re.sub(r'["\\\x00-\x1f]', "", str(tip["fuente"] or TIPOGRAFIA_DEFECTO["fuente"])).strip()

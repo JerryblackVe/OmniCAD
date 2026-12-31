@@ -78,7 +78,8 @@ from .panel_timeline import PanelTimeline
 from .pestanas_documentos import LADO_MINIATURA, Pestana, PestanasDocumentos, misma_ruta
 from .preferencias import DETALLES, EFECTOS, PERFILES, PRESETS, DialogoPreferencias, Preferencias
 from . import menu_vista
-from .superposiciones import AreaVisor, BarraNavegacion
+from .barra_vista import BarraNavegacion, crear_acciones as crear_acciones_vista
+from .superposiciones import AreaVisor
 from .visor3d import ENTORNOS, ESTILOS, Visor3D, es_malla
 
 log = logging.getLogger(__name__)
@@ -103,7 +104,7 @@ def filtro_abrir():
     return ";;".join([todos[:-1] + extras + ")", resto, *filtro_de_plugins()])
 # P-256: lo único que desde Inicio no vuelve antes al diseño (no lo toca, o ya lleva a su pestaña al hacer algo).
 LIBRES_EN_INICIO = frozenset(("nuevo", "abrir", "recuperados", "ejemplo", "salir", "preferencias", "panel_datos",
-                             "acerca", "reportar", "plugins", "pestana_siguiente", "pestana_anterior"))
+                             "acerca", "reportar", "plugins", "pestana_siguiente", "pestana_anterior", "pantalla_completa"))
 VISIBILIDAD_INICIAL = {"todo": True, "origen": False, "planos": True, "cuerpos": True, "bocetos": True,
                        "calcomanias": True}
 CLAVES_VISIBILIDAD = ("planos_origen", "ejes_origen", "punto_origen", "planos_usuario", "bocetos",
@@ -358,6 +359,7 @@ class VentanaPrincipal(QMainWindow):
         self.ocultos = set()
         self.vis = dict(VISIBILIDAD_INICIAL)
         self._camara_aplicada = None
+        self._entorno_aplicado = None
         self._preset_aplicado = None
         self._asas_aplicadas = None         # P-149: las claves de estilo de asas ya aplicadas (para redibujar solo si cambian)
         self._lienzo_aplicado = None        # colores del boceto/lienzo ya aplicados (mismo criterio)
@@ -846,6 +848,7 @@ class VentanaPrincipal(QMainWindow):
                                     ("ver_timeline", "Timeline",
                                      "Mostrar u ocultar el timeline paramétrico de abajo.")):
             A(clave, texto, lambda activo, c=clave: self._mostrar_elemento(c, activo), None, ayuda, None, True)
+        crear_acciones_vista(self)
         A("inspeccion_limpia", "Inspección limpia", self._alternar_limpia, None,
           "Oculta la rejilla y los paneles para ver solo la pieza. Esc o este mismo botón lo deja como estaba.", None, True)
         for modo, clave, nombre, globo in menu_vista.BOTONES:          # P-645: los tres botones al lado del cubo
@@ -1033,6 +1036,14 @@ class VentanaPrincipal(QMainWindow):
         elif preset in PRESETS and any(p[clave] != valor for clave, valor in PRESETS[preset].items()):
             p["graficos/preset"] = self._preset_aplicado = "personalizar"
         c.efectos = {k: p[f"vista/efecto_{k}"] for k in EFECTOS}
+        c.desfase_suelo = p["vista/desfase_suelo"]
+        luz, antes = p["vista/entorno"], self._entorno_aplicado
+        self._entorno_aplicado = luz         # solo lo que cambió en Preferencias: no pisa la luz de un estilo del documento
+        if luz != antes and luz != c.entorno and luz in ENTORNOS:
+            if antes is None:
+                c.entorno = luz
+            else:
+                self.cambiar_vista("entorno", luz)     # como desde la barra: el estilo de un plugin deja de mandar
         c.dinamico, c.fps_minimo, c.limite_fps = p["graficos/dinamico"], p["graficos/fps_minimo"], p["graficos/limite_fps"]
         c.luces, c.indicador_giro = p["graficos/luces"], p["graficos/indicador_giro"]
         c.tamano_planos = p["graficos/tamano_planos"]
@@ -1146,7 +1157,7 @@ class VentanaPrincipal(QMainWindow):
         if clave == "estilo_visual":
             c.estilo_visual = p["vista/estilo_visual"] = valor
         elif clave == "entorno":
-            c.entorno = p["vista/entorno"] = valor
+            c.entorno = p["vista/entorno"] = self._entorno_aplicado = valor
             self.navegador.arbol.viewport().update()
         elif clave == "preset":
             p["graficos/preset"] = valor
@@ -1216,6 +1227,7 @@ class VentanaPrincipal(QMainWindow):
         visor.forzar_orto = True
         visor.vista(vista)
         self.entrada_plugins.vigilar(visor)
+        self.barra_nav.vigilar(visor)
 
     def pantalla_completa(self):
         if self.isFullScreen():
@@ -1231,6 +1243,12 @@ class VentanaPrincipal(QMainWindow):
             self.prefs["vista/rejilla_fija"] = ",".join(map(str, c.rejilla_fija)) if c.rejilla_fija else ""
             for v in self.area.visores:
                 v.update()
+
+    def rejilla_automatica(self):
+        """Rejilla › Tamaño de los cuadros › Automático: ni fijo ni bloqueado, cambia con el zoom."""
+        self.visor.config.rejilla_fija = None
+        self.prefs["vista/rejilla_fija"] = ""
+        self.cambiar_vista("rejilla_bloqueada", False)
 
     def definir_incrementos(self):
         """Rejilla y forzados › Definir incrementos (P-202): el salto lineal y el angular del Desplazamiento incremental."""
@@ -1569,6 +1587,8 @@ class VentanaPrincipal(QMainWindow):
     def _mostrar_elemento(self, clave, visible):
         {"ver_navegador": self.navegador, "ver_viewcube": self.area.viewcube, "ver_barra_nav": self.barra_nav,
          "ver_timeline": self.timeline}[clave].setVisible(visible)
+        if clave == "ver_barra_nav":
+            self.area.reubicar()       # el cartel se va con la barra y las tarjetas recuperan el lugar
 
     def _instalar_filtros_cinta(self):
         # B-770: al reconstruir una página, sus menús son nuevos.
@@ -3342,7 +3362,7 @@ class VentanaPrincipal(QMainWindow):
             filas.append(("Propiedades", self._propiedades_de_seleccion))
         if self.ocultos:
             filas.append(("Anular aislamiento", lambda: self._accion_navegador("desaislar", None)))
-        filas += [("Mirar a", lambda: self.barra_nav.mirar_a() if hasattr(self.barra_nav, "mirar_a") else None),
+        filas += [("Mirar a", lambda: self.barra_nav.modos["mirar"].setChecked(True)),
                   ("Ajustar", self.acciones["ajustar"].trigger, "F6")]
         modos = getattr(self.barra_nav, "modos", {})
         for clave, texto in (("encuadre", "Encuadre"), ("zoom", "Zoom"), ("orbita", "Órbita")):

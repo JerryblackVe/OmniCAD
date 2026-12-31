@@ -820,6 +820,7 @@ class Visor3D(QOpenGLWidget):
     modo_cambiado = Signal(object)
     plano_elegido = Signal(object)      # {"ref", "plano", "marco", "cara_ref"} al elegir un plano o una cara
     cara_no_admitida = Signal()         # B-2201: clic en una cara curva sobre la que no se puede dibujar
+    mirar_sin_cara = Signal()           # P-673: «Mirar a» tocó donde no hay cara plana
     eleccion_cancelada = Signal()
     entidad_elegida = Signal(object)    # clic con un filtro de selección activo: dict de `elegir_entidad`
     clic_vacio = Signal()               # clic sin nada debajo (deselecciona)
@@ -3750,6 +3751,8 @@ class Visor3D(QOpenGLWidget):
                     self.plano_elegido.emit(hit)
             elif hit is not None and self.modo == "elegir_plano":
                 self.cara_no_admitida.emit()
+            elif self.modo == "mirar":
+                self.mirar_sin_cara.emit()
             return
         if e.button() == Qt.LeftButton and self.modo == "sel_libre":
             self._lazo = [pos]

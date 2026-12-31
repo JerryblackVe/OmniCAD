@@ -73,25 +73,25 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 #controles_vista { background: #222830; border: 1px solid #353e48; border-radius: 6px; }
 #tira_sugerencias, #barras_plugins { background: #222830; border: 1px solid #353e48; border-radius: 6px; }
 #tira_sugerencias QToolButton, #barras_plugins QToolButton { padding: 3px 8px; }
-#menu_vista { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
-#menu_vista QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;
+#menu_cubo { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
+#menu_cubo QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;
     border-radius: 8px; min-width: 60px; padding: 5px; font-size: 9pt; }
-#menu_vista QToolButton:hover { background: #3a4350; }
-#menu_vista QToolButton:checked { background: #173c34; border-color: #10b981; }
-#menu_vista QToolButton:disabled { color: #aab4c0; background: transparent; }
-#tarjeta_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
-#tarjeta_vista QLabel { font-size: 13px; }
-#tarjeta_vista QLabel#pista_vista, #tarjeta_vista QLabel#tecla_vista { color: #aab4c0; }
-#tarjeta_vista QLabel#tecla_vista { background: #3a4350; border-radius: 8px; padding: 1px 6px; }
-#tarjeta_vista QPushButton { background: #3a4350; color: #e7ebf0; border: 1px solid transparent; font-size: 13px;
+#menu_cubo QToolButton:hover { background: #3a4350; }
+#menu_cubo QToolButton:checked { background: #173c34; border-color: #10b981; }
+#menu_cubo QToolButton:disabled { color: #aab4c0; background: transparent; }
+#tarjeta_cubo { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#tarjeta_cubo QLabel { font-size: 13px; }
+#tarjeta_cubo QLabel#pista_cubo, #tarjeta_cubo QLabel#tecla_cubo { color: #aab4c0; }
+#tarjeta_cubo QLabel#tecla_cubo { background: #3a4350; border-radius: 8px; padding: 1px 6px; }
+#tarjeta_cubo QPushButton { background: #3a4350; color: #e7ebf0; border: 1px solid transparent; font-size: 13px;
     border-radius: 8px; padding: 4px 10px; min-width: 0; }
-#tarjeta_vista QPushButton#chip_vista { border-radius: 12px; }
-#tarjeta_vista QPushButton:hover { background: #173c34; }
-#tarjeta_vista QPushButton#chip_vista:checked { background: #173c34; border-color: #10b981; }
-#tarjeta_vista QSlider { min-width: 150px; }
-#tarjeta_vista QSlider::groove:horizontal { height: 6px; background: #303740; border-radius: 3px; }
-#tarjeta_vista QSlider::sub-page:horizontal { background: #10b981; border-radius: 3px; }
-#tarjeta_vista QSlider::handle:horizontal { width: 14px; margin: -4px 0; background: #10b981; border-radius: 7px; }
+#tarjeta_cubo QPushButton#chip_cubo { border-radius: 12px; }
+#tarjeta_cubo QPushButton:hover { background: #173c34; }
+#tarjeta_cubo QPushButton#chip_cubo:checked { background: #173c34; border-color: #10b981; }
+#tarjeta_cubo QSlider { min-width: 150px; }
+#tarjeta_cubo QSlider::groove:horizontal { height: 6px; background: #303740; border-radius: 3px; }
+#tarjeta_cubo QSlider::sub-page:horizontal { background: #10b981; border-radius: 3px; }
+#tarjeta_cubo QSlider::handle:horizontal { width: 14px; margin: -4px 0; background: #10b981; border-radius: 7px; }
 #titulo_caja { font-size: 8pt; letter-spacing: 0.4px; color: #aab4c0; }
 #atajos_caja, #simples_caja, #resultados_caja { background: transparent; border: 0; }
 #atajos_caja::item, #simples_caja::item { border-radius: 4px; padding: 2px; }
@@ -132,6 +132,37 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #barra_navegacion { background: #171b21; border: 1px solid #353e48; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: #353e48; }
+
+/* P-672: barra de vista, sus tres tarjetas y el cartel de la herramienta activa (muestra aprobada). */
+#barra_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#barra_vista QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;
+                           border-radius: 8px; padding: 5px 1px 3px 1px; font-size: 13px; }
+#barra_vista QToolButton:hover { background: #3a4350; border-color: #46515d; }
+#barra_vista QToolButton:checked { background: #173c34; border-color: #10b981; }
+#barra_vista QToolButton::menu-indicator { image: none; width: 0; }
+#separador_vista { background: #353e48; border: 0; min-width: 1px; max-width: 1px; }
+#cartel_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#cartel_vista QLabel { font-size: 14px; }
+#cartel_vista #tecla_cartel { background: #303740; border-radius: 4px; padding: 1px 6px; }
+QMenu#menu_vista { background: transparent; border: 0; padding: 0; }
+#tarjeta_vista { background: #222830; border: 1px solid #353e48; border-radius: 12px; }
+#tarjeta_vista QLabel, #tarjeta_vista QCheckBox { background: transparent; }
+#titulo_vista { font-weight: 600; font-size: 14px; }
+#subtitulo_vista { color: #aab4c0; font-weight: 600; margin-top: 4px; }
+#pista_fila { color: #aab4c0; }
+#tarjeta_vista #fila_vista QLabel, #tarjeta_vista QCheckBox { font-size: 14px; }
+#tarjeta_vista QCheckBox { padding: 4px 2px; spacing: 10px; }
+#tarjeta_vista #ficha_vista, #tarjeta_vista #chip_vista, #tarjeta_vista #valor_vista { background: #303740; color: #e7ebf0; border: 2px solid transparent; }
+#tarjeta_vista #ficha_vista { border-radius: 8px; padding: 6px 4px 4px 4px; }
+#tarjeta_vista #chip_vista { border-radius: 12px; padding: 2px 10px; min-height: 20px; }
+#tarjeta_vista #valor_vista { border-radius: 8px; padding: 2px 10px; }
+#tarjeta_vista #ficha_vista:hover, #tarjeta_vista #chip_vista:hover, #tarjeta_vista #valor_vista:hover { background: #3a4350; }
+#tarjeta_vista #ficha_vista:checked, #tarjeta_vista #chip_vista:checked { border-color: #10b981; }
+#tarjeta_vista #valor_vista::menu-indicator { image: none; width: 0; }
+#fila_vista { background: transparent; border: 1px solid transparent; border-radius: 8px;
+              padding: 0; text-align: left; }
+#fila_vista:hover, #fila_vista:focus { background: #3a4350; border-color: #46515d; }
+#fila_vista:checked { background: #173c34; border-color: #10b981; }
 
 #barra_boceto { background: #171b21; border: 1px solid #353e48; border-radius: 12px; }
 #barra_boceto QToolButton { background: transparent; color: #e7ebf0; border: 1px solid transparent;

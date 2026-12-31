@@ -52,28 +52,20 @@ def test_el_selector_de_espacio_y_sus_items_explican_que_hacen(ventana):
         assert _ayuda(a), f"el espacio {nombre} quedó sin ayuda: {a.toolTip()!r}"
 
 
-def test_el_menu_de_visualizacion_explica_cada_opcion(ventana):
+def test_la_barra_de_vista_explica_cada_opcion(ventana):
     barra = ventana.barra_nav
-    m = barra.menus["visualizacion"]
-    acciones = [a for a in m.actions() if a.text()]
-    estilos = next(a for a in acciones if a.text() == "Estilo visual").menu()
-    assert all(_ayuda(a) for a in estilos.actions()), "algún estilo visual quedó sin ayuda"
-    efectos = next(a for a in acciones if a.text() == "Efectos").menu()
-    con_ayuda = [a for a in efectos.actions() if a.text() and a.isEnabled()
-                 and "predefinido" not in a.text().lower()]
-    assert all(_ayuda(a) for a in con_ayuda), "algún efecto quedó sin ayuda"
-    camaras = next(a for a in acciones if a.text() == "Cámara").menu()
-    assert all(_ayuda(a) for a in camaras.actions()), "alguna cámara quedó sin ayuda"
-    rejilla = [a for a in barra.menus["rejilla"].actions() if a.text()]
-    assert all(_ayuda(a) for a in rejilla), "la rejilla quedó sin ayuda"     # P-202: también los incrementos
+    acciones = [*barra.modos.values(), barra.ver_todo, *barra.estilos.values(), *barra.luces.values(), barra.suelo,
+                barra.reflejo, *barra.camaras.values(), *barra.rejilla.values(), barra.cuatro, barra.pantalla,
+                *barra.visibilidad.values()]
+    assert [a.text() for a in acciones if not _ayuda(a)] == []
+    assert all("<br>" in b.toolTip() for b in (*barra._botones, *barra.filas.values()))
 
 
 def test_p202_desplazamiento_incremental_y_definir_incrementos(ventana, monkeypatch):
-    """Rejilla y forzados › Desplazamiento incremental se marca y llega al visor; Definir incrementos guarda el salto."""
+    """Rejilla › Mover las flechas de a saltos se marca y llega al visor; Definir incrementos guarda el salto."""
     from omnicad.ui import ventana as modulo
     from omnicad.ui.dialogos import DialogoIncrementos
-    acciones = {a.text(): a for a in ventana.barra_nav.menus["rejilla"].actions() if a.text()}
-    inc, definir = acciones["Desplazamiento incremental"], acciones["Definir incrementos"]
+    inc, definir = ventana.barra_nav.rejilla["incremental"], ventana.barra_nav.rejilla["incrementos"]
     assert inc.isEnabled() and definir.isEnabled() and "No disponible" not in inc.toolTip() + definir.toolTip()
     inc.trigger()
     assert ventana.visor.config.incremental is True and ventana.prefs["vista/incremental"] is True

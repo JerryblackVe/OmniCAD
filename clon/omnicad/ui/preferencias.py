@@ -32,6 +32,7 @@ from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLoc
 from ..api import espacio_trabajo as espacio
 from ..api.errores import ErrorAPI
 from ..asistente.proveedores.base import ErrorProveedor
+from ..nucleo.render_cpu import ENTORNOS
 from ..timeline.documento import TOPE_INSTRUCCIONES
 from . import colores_boceto, estilo_asas, temas
 from . import pagina_apariencia as visual
@@ -546,6 +547,11 @@ PAGINAS = [
         ("graficos/tamano_planos", "Tamaño de planos", "combo",
          [("chico", "Chico"), ("normal", "Normal"), ("grande", "Grande")]),
         ("graficos/indicador_giro", "Mostrar el centro de giro al orbitar", "check", None),
+        ("vista/entorno", "Luz de la vista", "combo",       # B-2533: sin los cuatro que se veían igual que Fotomatón
+         [("tema", "Normal (la del tema)")] +
+         [(k, ENTORNOS[k][0]) for k in ("luz_suave", "luz_calida", "luz_fria", "brillos_marcados",
+                                        "estudio_neutro", "campo", "plaza", "cielo_oscuro", "fotomaton")]),
+        ("vista/desfase_suelo", "Poner el suelo debajo de la pieza", "check", None),
         ("vista/efecto_aa", "Anti-aliasing", "check", None),
         *([("graficos/sin_placa", "Dibujar sin la placa de video (más lento; al volver a abrir)", "check", None)]
           if sys.platform == "win32" else []),
@@ -1117,6 +1123,9 @@ class DialogoPreferencias(QDialog):
                 c = _combo(opciones, actual)
                 if clave == "boceto/tamano_cotas_pct" and 70 <= actual <= 200 and c.findData(actual) < 0:
                     c.addItem(f"{actual} %", actual)    # porcentaje exacto del antiguo deslizador
+                    c.setCurrentIndex(c.count() - 1)
+                if clave == "vista/entorno" and c.findData(actual) < 0 and actual in ENTORNOS:   # una luz de antes sigue
+                    c.addItem(ENTORNOS[actual][0], actual)
                     c.setCurrentIndex(c.count() - 1)
                 c.setEnabled(len(opciones) > 1)
                 if len(opciones) == 1:          # P-157: lo grisado dice por qué
@@ -1805,7 +1814,8 @@ class DialogoPreferencias(QDialog):
         if isinstance(c, QComboBox):
             i = c.findData(valor)
             if i < 0:                               # un valor que la lista no tiene (p. ej. fuente no instalada)
-                c.addItem(f"{valor} %" if clave == "boceto/tamano_cotas_pct" else str(valor), valor)
+                c.addItem(f"{valor} %" if clave == "boceto/tamano_cotas_pct" else
+                          ENTORNOS.get(valor, (str(valor),))[0] if clave == "vista/entorno" else str(valor), valor)
                 i = c.count() - 1
             c.setCurrentIndex(i)
         elif isinstance(c, CampoNumero):
@@ -2085,7 +2095,7 @@ class DialogoPreferencias(QDialog):
             valor = self.prefs[clave]
             if isinstance(c, QComboBox) and c.isEditable():
                 c.setEditText(valor)
-            elif clave in espacio.APARIENCIA:
+            elif clave in espacio.APARIENCIA or clave == "vista/entorno":     # una luz que la lista no tiene sigue
                 self._poner(clave, valor)
             elif isinstance(c, QComboBox):
                 c.setCurrentIndex(max(c.findData(valor), 0))

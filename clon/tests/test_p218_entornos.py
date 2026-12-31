@@ -2,7 +2,7 @@ from itertools import combinations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -66,8 +66,6 @@ def test_p218_menu_cambia_la_luz_no_el_fondo(tmp_path, monkeypatch):
         visor.config.efectos = dict.fromkeys(visor.config.efectos, False)
         visor.config.visibilidad = dict.fromkeys(visor.config.visibilidad, False)
         assert visor.isValid()
-        menu = next(a.menu() for a in ventana.barra_nav.menus["visualizacion"].actions() if a.text() == "Entorno")
-        acciones = {a.text().strip(): a for a in menu.actions() if a.isCheckable()}
         visor.config.entorno = "fotomaton"
         base = pixeles(visor)
         fondo = [51, 77, 102]
@@ -75,11 +73,16 @@ def test_p218_menu_cambia_la_luz_no_el_fondo(tmp_path, monkeypatch):
         assert mascara.sum() > 1000 and (~mascara).sum() > 1000
         luces = {"fotomaton": base[mascara].astype(int)}
         for clave, nombre in ENTORNOS_NUEVOS.items():
-            menu.popup(ventana.mapToGlobal(ventana.rect().center()))
-            app.processEvents()
-            QTest.mouseClick(menu, Qt.LeftButton, pos=menu.actionGeometry(acciones[nombre]).center())
-            assert visor.config.entorno == prefs["vista/entorno"] == clave
-            assert acciones[nombre].isChecked()
+            accion = ventana.barra_nav.luces.get(clave)
+            if accion is None:                              # las que salieron de la barra se eligen en Preferencias
+                prefs["vista/entorno"] = clave
+                ventana.aplicar_preferencias()
+                visor.config.rejilla = False
+                visor.config.efectos = dict.fromkeys(visor.config.efectos, False)
+                visor.config.visibilidad = dict.fromkeys(visor.config.visibilidad, False)
+            else:
+                accion.trigger()
+            assert visor.config.entorno == prefs["vista/entorno"] == clave, nombre
             imagen = pixeles(visor)
             assert np.all(imagen[~mascara] == fondo), clave
             luces[clave] = imagen[mascara].astype(int)

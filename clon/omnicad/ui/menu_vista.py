@@ -33,7 +33,7 @@ class MenuVista:
         self._firma = None
         self._extras_cortados = False
         area = ventana.area
-        self.barra = QFrame(area, objectName="menu_vista")
+        self.barra = QFrame(area, objectName="menu_cubo")
         fila = QHBoxLayout(self.barra)
         fila.setContentsMargins(6, 6, 6, 6)
         fila.setSpacing(4)
@@ -43,7 +43,7 @@ class MenuVista:
             b.setIconSize(QSize(28, 28))
             b.setFocusPolicy(Qt.NoFocus)          # el foco queda en el visor: Esc sigue saliendo
             fila.addWidget(b)
-        self.tarjeta = QFrame(area, objectName="tarjeta_vista")
+        self.tarjeta = QFrame(area, objectName="tarjeta_cubo")
         col = QVBoxLayout(self.tarjeta)
         col.setContentsMargins(12, 10, 12, 10)
         col.setSpacing(8)
@@ -53,7 +53,7 @@ class MenuVista:
         planos.setSpacing(6)
         self.chips = {}
         for ref, texto in PLANOS:
-            c = QPushButton(texto, objectName="chip_vista", checkable=True, focusPolicy=Qt.NoFocus)
+            c = QPushButton(texto, objectName="chip_cubo", checkable=True, focusPolicy=Qt.NoFocus)
             c.clicked.connect(lambda _=False, r=ref: self.cortar_desde(r))
             planos.addWidget(c)
             self.chips[ref] = c
@@ -69,10 +69,10 @@ class MenuVista:
         self.texto = QLabel()
         pie = QHBoxLayout()
         pie.setSpacing(4)
-        for texto, nombre in (("No cambia tu pieza ·", "pista_vista"), ("Esc", "tecla_vista"), ("para salir", "pista_vista")):
+        for texto, nombre in (("No cambia tu pieza ·", "pista_cubo"), ("Esc", "tecla_cubo"), ("para salir", "pista_cubo")):
             pie.addWidget(QLabel(texto, objectName=nombre), 0, Qt.AlignVCenter)
         pie.addStretch(1)
-        salir = QPushButton("Salir", objectName="salir_vista", focusPolicy=Qt.NoFocus)
+        salir = QPushButton("Salir", objectName="salir_cubo", focusPolicy=Qt.NoFocus)
         salir.clicked.connect(lambda _=False: self.salir())
         pie.addSpacing(8)
         pie.addWidget(salir)
