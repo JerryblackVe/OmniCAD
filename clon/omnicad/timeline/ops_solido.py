@@ -828,8 +828,12 @@ class OpBobina(_OpCrear):
     def ejecutar(self, estado, ctx):
         p = self.p
         plano = ent.como_plano(_resolver(p["plano"], estado)) if p["plano"] else geo.Plano("XY")
-        centro = (ent.como_punto(_resolver(p["centro"], estado)) if p["centro"]
-                  else p["centro_xyz"] if p.get("centro_xyz") else plano.origen)   # centro_xyz: el clic sobre el plano
+        try:        # centro_xyz: el clic sobre el plano
+            clic = [float(v) for v in p.get("centro_xyz") or ()]
+        except (TypeError, ValueError):
+            raise ErrorOperacion("centro_xyz admite solo números (mm), no expresiones: para que siga un parámetro usá "
+                                 "como centro (center) un punto de boceto acotado.") from None
+        centro = ent.como_punto(_resolver(p["centro"], estado)) if p["centro"] else clic or plano.origen
         datos = {"revoluciones": None, "altura": None, "paso": None}
         for k in self.DATOS[p["tipo"]]:
             datos[k] = ctx.evaluar(p[k], "escalar" if k == "revoluciones" else "longitud")
