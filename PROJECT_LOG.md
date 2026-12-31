@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · B-2465 (0.5.5).** Ctrl+Z dentro de la tarjeta deshace también el arrastre del tamaño de Rosca, y Rehacer (Ctrl+Y, Ctrl+Shift+Z) vale para las asas de cualquier tarjeta. Prueba: `test_b2465_ctrl_z_tamano_rosca.py`.
 - **2026-12-31 · P-659 (0.5.5).** La barra Ver adentro, Separar y Solo esto se repliega en su solapa «Explorar» y recuerda cómo quedó (`vista/barra_explorar_abierta`); nombre y captura aprobados por Gerardo. Prueba en `test_p645_menu_vista.py`.
 - **2026-12-31 · B-2487 (0.5.5).** Empalme de las 8 aristas de las tapas del asa: 0,3, 0,5 y 2 daban forma inválida; respaldo con las caras planas como B-spline (`_empalme_sin_planos`). `test_b2487_empalme_tapas_planas`; 115 archivos de empalme en verde. Queda la lentitud: B-2491.
 - **2026-12-31 · Skills de agentes (0.5.5).** Revisadas contra las herramientas nuevas desde la 0.5.1 (2: `verify_design` ya estaba, se sumó `get_separated_image`); el SDK no cambió. Fila nueva P-658.
