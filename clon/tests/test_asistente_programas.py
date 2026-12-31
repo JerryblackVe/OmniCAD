@@ -137,6 +137,10 @@ def test_errores_en_castellano(texto, frase):
     assert frase in mensajes.en_criollo(texto, "Claude Code", "claude")
 
 
+def test_una_clave_rechazada_se_dice_en_castellano():
+    assert "La clave no sirve" in mensajes.en_criollo("HTTP 401: invalid x-api-key")
+
+
 def test_cancelar_corta_un_programa_que_tarda(programa):
     agente, _ = programa("opencode", tarda=20)
     cortar = threading.Event()

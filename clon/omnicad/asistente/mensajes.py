@@ -34,6 +34,6 @@ def en_criollo(texto, nombre="", comando=""):
         return "No me pude conectar. Si es Ollama o LM Studio, abrilo y probá de nuevo."
     if SIN_RED.search(texto):
         return "No hay conexión a internet (o la dirección está mal)."
-    if nombre and SIN_SESION.search(texto):
-        return pedir_sesion(nombre, comando)
+    if SIN_SESION.search(texto):
+        return pedir_sesion(nombre, comando) if nombre else "La clave no sirve. Tocá «Cambiar» y pegala de nuevo."
     return None

@@ -267,3 +267,32 @@ def test_la_tarjeta_de_plan_entra_en_el_panel_angosto(abrir):
         t.setFixedWidth(ancho)
         QTest.qWait(30)
         assert t.botones.direction() == direccion
+
+
+def test_cambiar_de_ia_no_borra_la_direccion_propia_y_una_ruta_nueva_se_busca(abrir, mundo):
+    p = abrir(proveedor="local", base_url="http://localhost:1234/v1")
+    p.seccion.elegir("openai")
+    assert p.ventana.prefs["asistente/base_url"] == ""
+    p.seccion.elegir("local")
+    assert p.ventana.prefs["asistente/base_url"] == "http://localhost:1234/v1"
+    mundo["codex"] = "/y/codex"                                       # escrita en Preferencias
+    p.ventana.prefs["asistente/ruta_codex"] = "/y/codex"
+    p.actualizar_cabecera()
+    for _ in range(100):
+        if p.seccion.rutas["codex"]:
+            break
+        QTest.qWait(10)
+    assert p.seccion.lista("codex")
+
+
+def test_cancelar_justo_al_terminar_igual_vuelve_atras():
+    from omnicad.asistente.proveedores.base import ProveedorFalso, Respuesta
+    from omnicad.ui.asistente import _Trabajo
+    herramientas = type("H", (), {"modo": "hacer", "definiciones": lambda self: []})()
+    t = _Trabajo(ProveedorFalso([Respuesta("listo")]), [], None, herramientas, "", 0)
+    visto = []
+    t.termino.connect(visto.append)
+    t.cancelado = lambda: False          # el bucle no llegó a enterarse
+    t.cancelar.set()
+    t.correr()
+    assert visto[0]["motivo"] == "cancelado"

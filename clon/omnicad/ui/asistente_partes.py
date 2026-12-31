@@ -112,6 +112,7 @@ class SeccionIA(QWidget):
         self.rutas = None             # {tipo: ruta o None}; None mientras no se miró la PC
         self._pedido = None
         self._refrescar = False
+        self._rutas_pedidas = None
         self._lista = {"modelos": [], "variantes": {}, "motivo": ""}
         g = QGridLayout(self)
         g.setContentsMargins(0, 0, 0, 0)
@@ -209,7 +210,7 @@ class SeccionIA(QWidget):
             agente_local.opencode_ayuda.cache_clear()
             llavero.olvidar()
             self._pedido, self._refrescar = None, True
-        rutas = {t: self.prefs[f"asistente/ruta_{t}"] for t in config.AGENTES_LOCALES}
+        rutas = self._rutas_pedidas = self._rutas_escritas()
 
         def mirar():
             encontradas = modelos.detectar_clis(rutas)
@@ -220,6 +221,9 @@ class SeccionIA(QWidget):
 
         basura.hilo(mirar, name="asistente-buscar").start()
 
+    def _rutas_escritas(self):
+        return {t: self.prefs[f"asistente/ruta_{t}"] for t in config.AGENTES_LOCALES}
+
     def _llego_deteccion(self, rutas):
         self.rutas = rutas
         self.mostrar()
@@ -227,6 +231,8 @@ class SeccionIA(QWidget):
 
     def mostrar(self):
         """Vuelve a armar lo que se ve según las preferencias."""
+        if self._rutas_pedidas not in (None, self._rutas_escritas()):
+            self.buscar()               # en Preferencias cambió dónde está un programa
         actual = self.proveedor
         self.ia.blockSignals(True)
         self.ia.clear()
@@ -312,7 +318,9 @@ class SeccionIA(QWidget):
         if proveedor != self.proveedor:
             self._guardar(self.prefs["asistente/modelo"], self.prefs["asistente/variante"])
             modelo, variante = self.prefs[f"asistente/modelo_{proveedor}"], self.prefs[f"asistente/variante_{proveedor}"]
-            self.prefs["asistente/base_url"] = ""      # la dirección propia era de la otra
+            anterior = self.proveedor                  # la dirección propia es de cada una: se guarda, no se pierde
+            self.prefs[f"asistente/base_url_{anterior}"] = self.prefs["asistente/base_url"]
+            self.prefs["asistente/base_url"] = self.prefs[f"asistente/base_url_{proveedor}"]
             self.prefs["asistente/modelo"], self.prefs["asistente/variante"] = modelo, variante
         self.prefs["asistente/proveedor"] = proveedor
         self.mostrar()

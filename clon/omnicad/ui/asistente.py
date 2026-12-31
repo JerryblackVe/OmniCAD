@@ -581,6 +581,8 @@ class _Trabajo(QObject):
         except Exception as e:  # noqa: BLE001 — el hilo no tiene a quién avisar si no es por la señal
             self.evento.emit("error", f"{type(e).__name__}: {e}")
             resultado = {"motivo": "error"}
+        if self.cancelar.is_set() and resultado["motivo"] == "fin":
+            resultado["motivo"] = "cancelado"      # el programa terminó justo al cancelar: igual se vuelve atrás
         if resultado["motivo"] == "cancelado" and self.sobre_tope and not self.cancelar.is_set():
             resultado["motivo"] = "tope_gasto"
         self.listo = True

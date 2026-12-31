@@ -43,7 +43,7 @@ DEFECTOS = {
     "permisos": "una_vez",   # cuándo pregunta (IA-15): cada_paso, una_vez o nunca (asistente/herramientas.PERMISOS)
     "ver_herramientas": False,   # el chat muestra una línea por herramienta que usa la IA (IA-15)
     # B-1049: el modelo y el esfuerzo que cada proveedor tenía elegidos («modelo» y «variante» son los del elegido)
-    **{f"{k}_{p}": "" for p in PROVEEDORES for k in ("modelo", "variante")},
+    **{f"{k}_{p}": "" for p in PROVEEDORES for k in ("modelo", "variante", "base_url")},
     "ventana_suelta": True,    # P-675: el panel flota (False = pegado al costado)
     "ventana_lugar": "",       # «x,y,ancho,alto» de la ventana suelta
 }
