@@ -98,6 +98,7 @@ from . import geometria as geo
 from . import holgura_rosca
 
 TOL = 1e-6
+TOPE_ROCE = 0.2      # mm: hasta esta tolerancia de vértice un cruce entre aristas y vértices es un contacto (B-2478)
 
 
 # ---------------------------------------------------------------- utilidades internas
@@ -182,14 +183,29 @@ def _fusionar_costuras(forma):
     return u.Shape()
 
 
-def _cruza_mas_que(entrada, resultado, avisos=None):
+def _solo_roces(forma, cantidad):
+    """B-2478: True si los `cantidad` cruces de `forma` son solo entre aristas y vértices y caen dentro de la tolerancia
+    de un vértice. Un empalme que termina en una astilla de 0,00015 mm (dos caras casi coplanares) deja al kernel
+    contactos así: BOPAlgo los cuenta como cruces y ninguna cara atraviesa a otra."""
+    from . import revision                  # local: revision carga medio núcleo
+    n, problemas, completo = revision._autointersecciones_seguras(forma, cantidad, 5.0)
+    roces = {f"Autointersección entre {a} y {b}." for a in ("arista", "vértice") for b in ("arista", "vértice")}
+    if not completo or len(problemas) != n or any(p["mensaje"] not in roces or p["punto"] is None for p in problemas):
+        return False
+    vertices = [(np.array(_np(BRep_Tool.Pnt_s(v))), min(BRep_Tool.Tolerance_s(v), TOPE_ROCE))
+                for v in (TopoDS.Vertex(x) for x in _unicos(forma, TopAbs_VERTEX))]
+    return all(any(np.linalg.norm(np.asarray(p["punto"]) - q) <= t for q, t in vertices) for p in problemas)
+
+
+def _cruza_mas_que(entrada, resultado, avisos=None, roces=False):
     """B-157: True si `resultado` tiene más autointersecciones que `entrada`. Un cuerpo que ya venía cruzado (p. ej. un
     compuesto de cajas superpuestas) no bloquea el empalme o el chaflán; la entrada se mide solo si el resultado cruza.
     B-571: se miden solo las caras cerca de las que cambiaron (un cruce nuevo toca una cara nueva); una rosca modelada
     lejos esperaba el tope entero de 5 s en cada recálculo. Si la zona falla, se mide todo como antes.
     B-855: si alguno de los conteos no llega (frío), NO se rechaza (principio de Gerardo: una operación que hoy anda
     en una pieza real no puede fallar porque la compuerta no llegó a contar; medido 24/11: el desfase de la cara plana
-    de un cuerpo roscado sale en 0,13 s y su zona analiza en 19,5 s con n=0); con `avisos` queda el aviso de siempre."""
+    de un cuerpo roscado sale en 0,13 s y su zona analiza en 19,5 s con n=0); con `avisos` queda el aviso de siempre.
+    `roces` (empalme y chaflán): los contactos dentro de la tolerancia no cuentan (`_solo_roces`)."""
     from . import revision                  # local: revision carga medio núcleo
     try:
         resultado, entrada = _zona_cambiada(entrada, resultado)
@@ -209,7 +225,7 @@ def _cruza_mas_que(entrada, resultado, avisos=None):
         if avisos is not None and problemas:
             avisos.append(problemas[0]["mensaje"])
         return False
-    return n > (n_antes or 0)
+    return n > (n_antes or 0) and not (roces and _solo_roces(resultado, n))
 
 
 def _zona_cambiada(entrada, resultado):
@@ -1205,7 +1221,8 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
     # B-2057: a un resultado roto `_validar` (ShapeFix) a veces le saca el sólido y lo da por válido (cáscara al revés)
     if (len(geo.solidos(resultado)) < len(geo.solidos(forma))
             or (geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0)
-            or _cruza_mas_que(forma, resultado, avisos) or _volumen_al_reves(forma, resultado, empalmadas, vecinas)):
+            or _cruza_mas_que(forma, resultado, avisos, roces=True)
+            or _volumen_al_reves(forma, resultado, empalmadas, vecinas)):
         raise geo.ErrorGeometria("Empalme: el radio no entra.")
     return resultado
 
@@ -1593,7 +1610,8 @@ def chaflan(forma, grupos, *, cadena_tangente=True, esquina="chaflan", avisos=No
             resultado = _mezclar(forma, resultado, alcance, min(float(g.get(k) or 0) for g in grupos
                                                                 for k in ("distancia", "distancia2") if g.get(k)))
     if ((geo.solidos(resultado) and geo.volumen_exacto(resultado) <= 0)
-            or _cruza_mas_que(forma, resultado, avisos) or _volumen_al_reves(forma, resultado, elegidas, arista_caras)):
+            or _cruza_mas_que(forma, resultado, avisos, roces=True)
+            or _volumen_al_reves(forma, resultado, elegidas, arista_caras)):
         raise geo.ErrorGeometria("Chaflán: la distancia no entra.")
     return resultado
 
