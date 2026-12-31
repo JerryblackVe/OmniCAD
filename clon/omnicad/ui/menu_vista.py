@@ -20,7 +20,14 @@ from ..timeline.parametros import LONGITUD
 from .campo_expresion import evaluador
 from .campo_medida import en_pantalla, en_unidad
 from .comando import ContextoComando
-from .manipuladores import Flecha, GestorManipuladores
+from .manipuladores import (
+    APUNTA_A_CAMARA,
+    Flecha,
+    GestorManipuladores,
+    _empezar_en_pantalla,
+    dir_visible,
+    fraccion_visible,
+)
 
 # (modo, clave de la acción, nombre, globo)
 BOTONES = (("adentro", "ver_adentro", "Ver adentro", "Corta la vista para mirar el interior. No cambia tu pieza."),
@@ -30,6 +37,19 @@ PLANOS = (("XZ", "De frente"), ("YZ", "De costado"), ("XY", "Desde arriba"))
 
 
 TAPA_LENTA_S = 0.04      # si la cara del corte tarda más, al correrlo se ve solo el corte y la cara llega al frenar
+
+
+class _FlechaFija(Flecha):
+    """P-653: quieta sobre la pieza al girar la vista. Las de los comandos se inclinan hacia un costado cuando apuntan a
+    la cámara, y un corte se mira casi siempre de frente: parecía que la flecha daba vueltas sola."""
+    inclinable = False
+
+    def empezar(self, g, pos, sub):
+        if fraccion_visible(g.visor, self.direccion) >= APUNTA_A_CAMARA:
+            return super().empezar(g, pos, sub)
+        base = self.puntos(g)[0]                    # de frente se la ve de punta: sigue al mouse por la pantalla
+        est = _empezar_en_pantalla(g, pos, base, dir_visible(g.visor, self.direccion, base))
+        return None if est is None else {**est, "v0": g.valor(self.clave), "signo": 1.0}
 
 
 class _FlechaCorte(GestorManipuladores):
@@ -52,7 +72,8 @@ class _PanelCorte:
 
     def manipuladores(self, _ctx, _valores):
         t = self.menu.tramo
-        return [Flecha("corrido", t.inicio, t.normal, minimo=t.minimo, maximo=t.maximo, estricto=False)] if t else []
+        return [_FlechaFija("corrido", t.inicio, t.normal, minimo=t.minimo, maximo=t.maximo,
+                            estricto=False)] if t else []
 
     @property
     def valores(self):

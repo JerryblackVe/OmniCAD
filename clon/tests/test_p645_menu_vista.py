@@ -291,6 +291,27 @@ def test_ver_adentro_se_corre_con_la_flecha_la_barra_y_la_medida(ventana, app_qt
     assert m.asa is None and not ventana.visor._capas.get("manipuladores")
 
 
+def test_la_flecha_del_corte_no_gira_con_la_vista_y_de_frente_se_arrastra(ventana, app_qt):
+    """P-653 (video de Gerardo: «¿no debería quedarse en su posición?»)."""
+    _armar(ventana)
+    m, visor = ventana.menu_vista, ventana.visor
+    m.poner("adentro")
+    flecha = m.asa.manips[0]
+    for rumbo in (-90.0, -88.0, -80.0, -45.0, 30.0, 90.0):         # -90: justo de frente
+        visor._fijar_direccion(rumbo, 0.0)
+        cola, punta = flecha.puntos(m.asa)
+        assert np.allclose((punta - cola) / np.linalg.norm(punta - cola), m.tramo.normal), rumbo
+        assert np.allclose(cola, m.tramo.inicio + m.tramo.normal * m.corrido), rumbo
+    visor._fijar_direccion(-90.0, 0.0)
+    app_qt.processEvents()
+    (cola, _punta), _ok = m.asa.pantalla(flecha.puntos(m.asa))
+    p, antes = QPoint(*map(round, cola)), m.corrido
+    QTest.mousePress(visor, Qt.LeftButton, Qt.NoModifier, p)
+    QTest.mouseMove(visor, p + QPoint(20, -20))
+    QTest.mouseRelease(visor, Qt.LeftButton, Qt.NoModifier, p + QPoint(20, -20))
+    assert abs(m.corrido - antes) > 0.5 and np.isfinite(m.corrido)
+
+
 def test_ver_adentro_se_invierte_sin_mover_el_corte(ventana, app_qt):
     """P-651 (Gerardo: «agrega también inversión en la vista de sección»)."""
     _armar(ventana)
