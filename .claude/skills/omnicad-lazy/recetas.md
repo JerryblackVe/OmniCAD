@@ -23,7 +23,7 @@
 
 ## Colores y muestra 3D
 - `set_appearance` por cuerpo, color `#rrggbb`.
-- `export_viewer` hace la muestra 3D en un `.html`. Hasta la 0.5.1 pinta todo de un color: para ver colores, `export` a `.glb`.
+- `export_viewer` hace la muestra 3D en un `.html`. Cómo se usa: skill `omnicad`, «Visor 3D».
 - Abrila vos. Windows: `powershell -NoProfile -c "Start-Process vista.html"`. Linux: `xdg-open vista.html`.
 
 ## Impresión (FDM)

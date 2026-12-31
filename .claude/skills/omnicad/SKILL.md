@@ -47,9 +47,9 @@ Reglas que evitan rehacer trabajo:
 - Si te equivocás en un paso que sí se aplicó: `undo` (y `redo`).
 - Para la receta completa del documento: `get_recipe` y `apply_recipe`.
 
-## Vista previa 3D para el usuario
+## Visor 3D para el usuario (ofrecelo al terminar una pieza o tras un cambio)
 
-Al final del `execute_code` que arma la pieza: `llamar("export_viewer", {"path": "<carpeta>/<pieza>_visor.html", "overwrite": True})` (un `.html` sin internet, para girarla; la malla no pasa por la conversación). Abrilo si tenés navegador y sacá UNA captura (vale por `get_viewport_image`); si no, pasá la ruta. Comparala con lo pedido. Tras un `set_parameter`, llamala de nuevo.
+Al final del `execute_code` que arma la pieza: `llamar("export_viewer", {"path": "<carpeta>/<pieza>_visor.html", "overwrite": True})` (un `.html` sin internet; la malla no pasa por la conversación). Ahí la persona ve los colores, gira, corta, separa las piezas, anima el armado y revisa la impresión. También toca un punto, escribe el cambio y con «Copiar para la IA» te pega `Pieza «Tapa» (cuerpo op1.c1), punto (x, y, z) mm del modelo, en una cara que mira…: su pedido`: buscá esa cara con `find_faces` (ese cuerpo y `nearest:[x,y,z]`), hacé el cambio y volvé a exportar. Abrilo si tenés navegador y sacá UNA captura (vale por `get_viewport_image`); si no, pasá la ruta. Comparala con lo pedido. Tras un `set_parameter`, llamala de nuevo.
 
 ## Selectores de caras y aristas (estilo CadQuery)
 
