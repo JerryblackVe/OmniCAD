@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · Prueba omnicad-test: Mover fácil con el video de Gerardo.** 83 cuadros, ventana Linux y mouse real en Windows (VM 2223) sobre 740f0d1e7. Altas B-2597 a B-2601 y P-735. `docs/auditorias/mover_facil_2026-12-31.md`; datos en ~/coordinador/mover_facil/.
 - **2026-12-31 · B-2574 (0.5.5).** Si la vista previa falla al arrastrar un entero, el freno (B-345) escribía 6.0 en la tarjeta; `Panel.set_valor` guarda ahora el entero que se ve. `test_b2574_arrastrar_la_flecha_de_cantidad_deja_un_entero`.
 - **2026-12-31 · Prueba omnicad-test: plugins con mouse real en Windows.** VM 2223, 59e0f4372, perfil limpio. Andan B-2568, B-2548 y B-2556; siguen B-2547 y B-2576; B-2572 a Sin verificar; altas B-2493 a B-2495. Capturas en ~/coordinador/plugins/windows/.
 - **2026-12-31 · B-2556 (0.5.5).** Cortar y unir 2.1.6: con la parte A partida en varios cuerpos, los conectores iban solo al primero; ahora cada pedazo recibe los que lo tocan (`motor.lo_que_toca`). U y peine de 3 patas en las pruebas del plugin (198 OK).

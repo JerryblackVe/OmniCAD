@@ -217,6 +217,7 @@ Brechas de programas que se usan solo de inspiración, hoy en `docs/referencia/`
 | [auditorias/limpieza_filas_2026-12-31.md](auditorias/limpieza_filas_2026-12-31.md) | Limpieza de las filas de nivel 2 y 3 de `bugs.md`: 361 revisadas, 9 sacadas con su prueba, qué mirar |
 | [auditorias/plugins_2026-12-31.md](auditorias/plugins_2026-12-31.md) | Auditoría de los 5 plugins de fábrica usados como una persona (MCP/CLI y ventana de Linux): 35 fallas (B-2547 a B-2581) y 24 mejoras (P-681 a P-704), con capturas en `auditorias/plugins_2026-12-31/` |
 | [auditorias/mover_2026-12-31.md](auditorias/mover_2026-12-31.md) | Revisión de Mover/copiar y de todo lo que desplaza piezas, usado como una persona: 3 fallas (B-2582 a B-2584), 6 mejoras (P-705 a P-710) y la propuesta «Mover fácil» con su muestra para aprobar |
+| [auditorias/mover_facil_2026-12-31.md](auditorias/mover_facil_2026-12-31.md) | Auditoría de «Mover fácil» con el video de Gerardo: dónde se trabó y por qué, 5 fallas (B-2597 a B-2601) y una propuesta para girar (P-735) |
 | [auditorias/prueba_nocturna_2026-10-31.md](auditorias/prueba_nocturna_2026-10-31.md) | Todo lo que falta probar sobre el código final y en qué orden correrlo de noche (se borra a medida que queda verde). Script: `scripts/cierre_completo.sh` |
 | [novedades/](novedades/) | Novedades mensuales de Fusion, Blender y Rhino. **Generado**: `scripts/novedades.py` |
 | [diseno/](diseno/), [img/](img/) | Imágenes de referencia y del README |
