@@ -917,6 +917,9 @@ class Documento:
         sin_correr = copy.copy(op)      # sus dependencias propias, sin lo que sumó al calcularse
         sin_correr._usados = set()
         sin_correr.p = dict(op.p, objetivo="", objetivos=[])
+        for clave in ("hasta", "hasta2"):      # B-2502: hasta dónde llega no es de dónde nace
+            if clave in op.p:
+                sin_correr.p[clave] = None
         if len(llevan) == 1:
             suyos = {k for k in antes.componentes if lleva(k) == comp}
 

@@ -339,3 +339,22 @@ def test_combinar_de_antes_se_recalcula_igual():
         d.pop("seguir", None)
     s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
     assert [m["porta"] for m in _volumenes(s)] == pytest.approx([4500, 3000, 5000])
+
+
+@pytest.mark.parametrize("operacion, volumen", [("cut", 4550), ("join", None)])
+def test_extruir_hasta_una_cara_de_la_pieza_sigue(operacion, volumen):
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [0, 0], "corner2": [3, 3]}])
+    cara = _ok(s, "find_faces", body="porta", selector=">Z")["result"]["faces"][0]["id"]
+    assert not _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, extent="to_object", to=cara, operation=operacion,
+                         target=["porta"]))
+    v = [m["porta"] for m in _volumenes(s)]
+    assert v == pytest.approx([volumen or v[0]] * 3) and v[0] != pytest.approx(5000)
+
+
+def test_cortar_todo_sigue_hacia_los_dos_lados():
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [0, 0], "corner2": [3, 3]}])
+    _ok(s, "extrude", sketch=_paso(s).nombre, extent="all", operation="cut", target=["porta"])
+    v = [m["porta"] for m in _volumenes(s)]
+    assert v == pytest.approx([v[0]] * 3) and v[0] < 5000
