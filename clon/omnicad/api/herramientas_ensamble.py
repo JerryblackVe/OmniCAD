@@ -1268,7 +1268,8 @@ def _simular(doc, op, params):
 @herramienta("motion_study", "ensamble", "Estudio de movimiento (ENSAMBLAR › Estudio de movimiento): recorre una unión "
              "por varios valores y, para cada uno, dice dónde quedan los componentes y, con check_interference, qué "
              "cuerpos chocan. NO cambia el documento. values da los valores (grados o mm); si no, de start a end en "
-             "steps pasos (una unión que gira va de 0 a 360 si no se dan).")
+             "steps pasos (una unión que gira va de 0 a 360 si no se dan). Con check_interference y muchos cuerpos "
+             "puede pasar el tiempo de espera del cliente MCP: pedí pocos pasos por llamada (5) y repartí el recorrido.")
 def motion_study(sesion, joint: str, values: list[float] | None = None, start: float | None = None,
                  end: float | None = None, steps: int = 13, motion: Movimiento | None = None,
                  check_interference: bool = False, bodies: list[str] | None = None):

@@ -148,7 +148,7 @@ Fuente: <https://modelcontextprotocol.io/docs/develop/connect-local-servers> (ub
 - Más simple: `omnicad setup --cliente opencode --aplicar` (ver arriba).
 - Si ya existe, sumá solo la clave `omnicad` dentro de `mcp`.
 - `command` es una lista (el comando y sus argumentos juntos), no un texto más una lista.
-- `timeout` está en milisegundos y es lo que espera OpenCode para pedir las herramientas (por defecto 5000). El servidor tardó 1,3 s en arrancar en esta PC; 30000 deja margen para un arranque en frío.
+- `timeout` está en milisegundos. Cubre el arranque y el pedido de herramientas y, en algunas versiones, también cada llamada: un video o un estudio de movimiento pasan los 30 s, así que van 600000 (10 minutos).
 
 ```json
 {
@@ -158,7 +158,7 @@ Fuente: <https://modelcontextprotocol.io/docs/develop/connect-local-servers> (ub
       "type": "local",
       "command": ["C:/OmniCAD/clon/.venv/Scripts/python.exe", "-m", "omnicad.servidor_mcp"],
       "enabled": true,
-      "timeout": 30000
+      "timeout": 600000
     }
   }
 }
@@ -214,13 +214,14 @@ del BOM y lo del `--` en PowerShell salen de probar la CLI real, no de la docume
 
 - Archivo: `~/.codex/config.toml` (en Windows, `%USERPROFILE%\.codex\config.toml`). También sirve `.codex/config.toml` dentro del proyecto, pero solo si el proyecto es de confianza.
 - Cada servidor es una tabla `[mcp_servers.<nombre>]`.
-- `startup_timeout_sec` es el tiempo que tiene el servidor para arrancar (por defecto 10).
+- `startup_timeout_sec` es el tiempo que tiene el servidor para arrancar (por defecto 10) y `tool_timeout_sec` el de cada llamada (por defecto 60; un video puede pasarlo).
 
 ```toml
 [mcp_servers.omnicad]
 command = "C:/OmniCAD/clon/.venv/Scripts/python.exe"
 args = ["-m", "omnicad.servidor_mcp"]
 startup_timeout_sec = 30
+tool_timeout_sec = 600
 ```
 
 - Por comando (equivale a lo de arriba, sin el tiempo de arranque): `codex mcp add omnicad -- C:/OmniCAD/clon/.venv/Scripts/python.exe -m omnicad.servidor_mcp`
@@ -258,7 +259,7 @@ Fuente: <https://cursor.com/docs/mcp> (ubicaciones, formato `mcpServers`, tabla 
 
 - Archivo del proyecto: `.gemini/settings.json`. Del usuario: `~/.gemini/settings.json`.
 - Si el archivo ya existe, sumá solo la clave `omnicad` dentro de `mcpServers`.
-- `timeout` está en milisegundos.
+- `timeout` está en milisegundos y corta cada llamada (por defecto 600000).
 - Los servidores stdio solo conectan en carpetas de confianza: si `gemini mcp list` los muestra como Disconnected, corré `gemini trust` en la carpeta.
 
 ```json
@@ -267,7 +268,7 @@ Fuente: <https://cursor.com/docs/mcp> (ubicaciones, formato `mcpServers`, tabla 
     "omnicad": {
       "command": "C:/OmniCAD/clon/.venv/Scripts/python.exe",
       "args": ["-m", "omnicad.servidor_mcp"],
-      "timeout": 30000
+      "timeout": 600000
     }
   }
 }

@@ -34,7 +34,7 @@ NOMBRE = "omnicad"                      # nombre del servidor MCP y de la skill
 HERMANAS = ("omnicad-plugins", "omnicad-lazy")      # van con `omnicad`: hacer plugins (P-285) y control para modelos flojos (P-635)
 ARGS_MCP = ["-m", "omnicad.servidor_mcp"]
 ESQUEMA_OPENCODE = "https://opencode.ai/config.json"
-TIMEOUT_OPENCODE_MS = 30000             # el arranque en frío puede pasar los 5 s por defecto de OpenCode
+TIMEOUT_OPENCODE_MS = 600000            # E-06: también corta las llamadas largas (video, estudio de movimiento)
 
 _buscar = shutil.which                  # reemplazables en las pruebas: nunca se corre `claude` de verdad
 _ejecutar = subprocess.run

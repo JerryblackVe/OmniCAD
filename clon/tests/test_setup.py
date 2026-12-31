@@ -73,7 +73,7 @@ def instantanea(carpeta):
 
 
 ENTRADA_OPENCODE = {"type": "local", "command": [PYTHON, "-m", "omnicad.servidor_mcp"], "enabled": True,
-                    "timeout": 30000}
+                    "timeout": 600000}
 ENTRADA_CLAUDE = {"type": "stdio", "command": PYTHON, "args": ["-m", "omnicad.servidor_mcp"], "env": {}}
 ENTRADA_CLINE = {"transport": {"type": "stdio", "command": PYTHON, "args": ["-m", "omnicad.servidor_mcp"]}}
 AJUSTES_CLINE = Path(".cline") / "data" / "settings" / "cline_mcp_settings.json"

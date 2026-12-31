@@ -5162,7 +5162,7 @@ Vínculo de movimiento (ENSAMBLAR › Vínculo de movimiento): la unión 2 se mu
 
 ### `motion_study`
 
-Estudio de movimiento (ENSAMBLAR › Estudio de movimiento): recorre una unión por varios valores y, para cada uno, dice dónde quedan los componentes y, con check_interference, qué cuerpos chocan. NO cambia el documento. values da los valores (grados o mm); si no, de start a end en steps pasos (una unión que gira va de 0 a 360 si no se dan).
+Estudio de movimiento (ENSAMBLAR › Estudio de movimiento): recorre una unión por varios valores y, para cada uno, dice dónde quedan los componentes y, con check_interference, qué cuerpos chocan. NO cambia el documento. values da los valores (grados o mm); si no, de start a end en steps pasos (una unión que gira va de 0 a 360 si no se dan). Con check_interference y muchos cuerpos puede pasar el tiempo de espera del cliente MCP: pedí pocos pasos por llamada (5) y repartí el recorrido.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6224,7 +6224,7 @@ Devuelve el estado de la escena en un instante del guion gráfico (matrices y vi
 
 ### `export_animation_video`
 
-Publica la animación como GIF animado o secuencia de imágenes PNG, renderizando cada cuadro con el renderizador por software (como PUBLICAR de ANIMACIÓN, sin abrir la ventana).
+Publica la animación como GIF animado o secuencia de imágenes PNG, renderizando cada cuadro con el renderizador por software (como PUBLICAR de ANIMACIÓN, sin abrir la ventana). Tarda según cuadros, tamaño y cuerpos: puede pasar el tiempo de espera del cliente MCP sin dejar archivo; en ese caso bajá fps, width y height.
 
 - Modifica el documento: no.
 - Parámetros:
