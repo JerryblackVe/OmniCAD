@@ -427,9 +427,9 @@ COMANDOS = [type(f"Construir_{k}", (GeometriaConstruccion,),
                  {"CLAVE": k, "TITULO": TITULOS[d[0]][d[1]], "ICONO": k, "CLASE_OP": d[0], "TIPO_CONSTR": d[1],
                   "AYUDA": f"CONSTRUIR › {d[2]}."}) for k, d in METODOS.items()]
 CATALOGO_LOCAL = {c.CLAVE: c for c in COMANDOS}
-INFO_SCU = ("Seleccione el punto de referencia para el sistema de coordenadas.\n\n"
-            "A continuación, ajuste el ángulo y el desfase desde la posición original.")
-CONSEJOS_SCU = "Con el puntero sobre una cara, mantenga Ctrl para forzar a los puntos de esa cara."
+INFO_SCU = ("Elegí el punto de referencia para el sistema de coordenadas.\n\n"
+            "Después ajustá el ángulo y el desfase desde la posición original.")
+CONSEJOS_SCU = "Con el puntero sobre una cara, mantené Ctrl para forzar a los puntos de esa cara."
 
 
 def _hay_origen(v):

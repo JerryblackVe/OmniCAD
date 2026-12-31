@@ -415,7 +415,7 @@ def menu_boceto(v, item):
     m.addSeparator()
     m.addAction("Editar boceto", lambda: vista_boceto(v, clave, "edit"))
     m.addAction("Redefinir el plano de boceto", lambda: v._elegir_plano(f"redefinir:{clave}",
-                "Seleccione el nuevo plano del boceto   (Esc: cancelar)"))
+                "Elegí el nuevo plano del boceto   (Esc: cancelar)"))
     m.addAction("Seleccionar el plano de boceto", lambda: vista_boceto(v, clave, "select_plane"))
     m.addAction("Configurar", v.acciones["configurar"].trigger)
     m.addSeparator()

@@ -592,6 +592,9 @@ def avisar_componentes_vacios(estado, ctx, componentes):
                       "sus uniones ya no mueven ni sujetan nada. Borralo o pasale otro cuerpo.")
 
 
+CORTE_SIN_MATERIAL = "El corte no quitó material: revisá hacia qué lado va."
+
+
 def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", tipo="solido", apoyos=None, limites=None):
     """Aplica una forma recién creada según FeatureOperations. `objetivo`: id de un cuerpo, lista de ids
     ("Objetos para cortar" de Fusion) o vacío = automático (los cuerpos sólidos que toca; P-257: con base, sin los que solo se apoyan). `apoyos`: función que da
@@ -722,7 +725,7 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
                 ctx.aviso(f"{principal.nombre}: {texto}")
         return [principal.id]
 
-    afectados = []
+    afectados, quito, avisado = [], False, False
     for c in objetivos:
         if not lista and not _toca(c, herramienta):
             continue
@@ -732,8 +735,11 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
         # cambió, la herramienta tocaba
         if lista and operacion == "cortar" and _mismo_volumen(c.forma, nueva) and not geo.se_tocan(c.forma, herramienta):
             ctx.aviso(f"La herramienta no toca a {c.nombre}: no le cortó nada.")
+            avisado = True
         for texto in avisos:
             ctx.aviso(f"{c.nombre}: {texto}")
+        if operacion == "cortar" and not quito:     # B-2472; tolerancia fina: un agujerito en una placa grande sí corta
+            quito = not _mismo_volumen(c.forma, nueva, 1e-9)
         if geo.esta_vacia(nueva) and operacion == "intersecar":      # T-22: igual que Combinar, nada se borra
             raise ErrorOperacion(f"El resultado quedó vacío: no toca a {c.nombre}.")
         if geo.esta_vacia(nueva):
@@ -745,13 +751,15 @@ def aplicar_resultado(estado, ctx, op_id, herramienta, operacion, objetivo="", t
             afectados += poner_resultado(estado, ctx, op_id, c, nueva)
     if not afectados:
         ctx.aviso("La herramienta no toca ningún cuerpo: no cambió nada.")
+    elif operacion == "cortar" and not (quito or avisado) and CORTE_SIN_MATERIAL not in ctx.avisos:
+        ctx.aviso(CORTE_SIN_MATERIAL)       # la herramienta solo apoyaba en la cara (B-2472)
     return afectados
 
 
-def _mismo_volumen(a, b):
+def _mismo_volumen(a, b, relativo=1e-6):
     """True si la integral exacta (barata) no ve cambio de volumen entre `a` y `b`: un corte que no tocó."""
     va = geo.volumen_exacto(a)
-    return abs(va - geo.volumen_exacto(b)) <= max(abs(va), 1.0) * 1e-6
+    return abs(va - geo.volumen_exacto(b)) <= max(abs(va), 1.0) * relativo
 
 
 def _dependencia_de_cuerpo(cid):
@@ -1381,6 +1389,7 @@ class OpBoceto(Operacion):
         if boceto.proyecciones:
             self._conservar_lado_cotas(boceto)
         self._textos_parametricos = {}
+        crecidos = {}                                  # id de texto → cuánto cambió su altura
         for c in boceto.curvas.values():               # {parámetro} dentro de un texto (el fx de Fusion)
             if isinstance(c, Texto):
                 try:
@@ -1395,6 +1404,8 @@ class OpBoceto(Operacion):
                     altura = ctx.evaluar(c.altura_expr)
                     if c.altura_a and c.altura > 0:           # el % de Fusion no cambia con la altura; los mm, sí
                         c.espaciado *= altura / c.altura
+                    if c.marco and c.altura > 0 and abs(altura - c.altura) > 1e-9:
+                        crecidos[c.id] = altura / c.altura
                     c.altura = altura
                 except ErrorExpresion as e:
                     ctx.aviso(f"{self.nombre}: altura del texto «{c.altura_expr}»: {e}")
@@ -1407,7 +1418,11 @@ class OpBoceto(Operacion):
             except ErrorBoceto as e:                   # aviso y no error: los proyectos viejos abren igual
                 ctx.aviso(f"{self.nombre}: {e}")
         # FL-22: con la resolución anterior de este paso, el solver reusa las partes que no cambiaron (REN-03)
+        marcos = {t.id: _giro_del_marco(boceto, t) for t in boceto.curvas.values() if isinstance(t, Texto) and t.marco}
         res = _SOLVER_PREVIO[self.id] = resolver(boceto, valores, previo=_SOLVER_PREVIO.get(self.id))
+        if res.ok and _derechos_los_marcos(boceto, marcos):
+            res = _SOLVER_PREVIO[self.id] = resolver(boceto, valores)
+        _marcos_con_la_altura(boceto, crecidos)
         if not res.ok:
             ctx.aviso(res.descripcion())
         elif res.aviso:                     # «ok» con algo aproximado: también al recalcular, no solo en la ventana
@@ -1432,6 +1447,51 @@ class OpBoceto(Operacion):
         d = super().a_dict()
         d["boceto"] = self.boceto.a_dict()
         return d
+
+
+def _giro_del_marco(b, t):
+    """(u, v): los lados de abajo y de la izquierda del marco del texto `t`."""
+    (ax, ay), (bx, by), (cx, cy) = (b.coords(p) for p in (t.punto, *t.marco))
+    return (bx - ax, by - ay), (cx - ax, cy - ay)
+
+
+def _derechos_los_marcos(boceto, antes):
+    """B-2476: las cotas de ancho y alto de un marco no tienen sentido, así que al correrse el ancla el solver puede
+    dejarlo espejado o dado vuelta (letras al revés). Se vuelve a armar del lado que tenía, desde su ancla nueva; True si tocó alguno."""
+    tocado = False
+    for tid, (u0, v0) in antes.items():
+        t = boceto.curvas[tid]
+        u, v = _giro_del_marco(boceto, t)
+        if min(math.hypot(*u0), math.hypot(*v0)) < 1e-9:
+            continue
+        espejado = (u[0] * v[1] - u[1] * v[0]) * (u0[0] * v0[1] - u0[1] * v0[0]) < 0
+        lados = set(boceto._lineas_auxiliares(t))
+        con_angulo = any(c.tipo == "angulo" and lados & set(c.entidades) for c in boceto.cotas.values())
+        media_vuelta = not con_angulo and u[0] * u0[0] + u[1] * u0[1] < 0       # una cota de ángulo sí puede girarlo
+        if not (espejado or media_vuelta):
+            continue
+        der, arriba = t.marco
+        esquinas = set(boceto.puntos_de(lados)) - {t.punto, der, arriba}
+        ax, ay = boceto.coords(t.punto)
+        lu, lv = math.hypot(*u) / math.hypot(*u0), math.hypot(*v) / math.hypot(*v0)
+        for pid, xy in ((der, (u0[0] * lu, u0[1] * lu)), (arriba, (v0[0] * lv, v0[1] * lv)),
+                        *((p, (u0[0] * lu + v0[0] * lv, u0[1] * lu + v0[1] * lv)) for p in esquinas)):
+            boceto.puntos[pid].x, boceto.puntos[pid].y = ax + xy[0], ay + xy[1]
+        tocado = True
+    return tocado
+
+
+def _marcos_con_la_altura(boceto, crecidos):
+    """B-2476: el marco de un texto acotado estira las letras (`marco_base`). Si «Text height» cambió y el marco lo siguió,
+    ese crecimiento ya está en la altura: sin esto las letras crecían dos veces."""
+    for o in boceto.objetos.values():
+        razon = crecidos.get(o.get("texto_automatico"))
+        if razon is None or "marco_base" not in o:
+            continue
+        _u, v = _giro_del_marco(boceto, boceto.curvas[o["texto_automatico"]])
+        alto_base = o["marco_base"][3]                  # el que tenía el marco antes del cambio
+        if abs(math.hypot(*v) - alto_base) > 1e-6 * alto_base:
+            o["marco_base"] = [x * razon for x in o["marco_base"]]     # las letras ya crecieron: su caja también
 
 
 def aristas_de_origen(origen, estado):
