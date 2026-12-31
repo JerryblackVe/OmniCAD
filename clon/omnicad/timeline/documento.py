@@ -1604,12 +1604,15 @@ class Documento:
         return operaciones
 
     def parametros_usados(self):
-        """{nombre de parámetro: [pasos que lo usan]} recorriendo todas las expresiones del timeline."""
-        usos = {}
-        for op in self.operaciones:
-            for expr in op.expresiones():
-                for nombre in nombres_usados(expr):
-                    usos.setdefault(nombre, set()).add(op.nombre)
+        """{nombre de parámetro: [pasos que lo usan]}: las expresiones del timeline y lo que cada paso leyó al calcularse
+        (P-636: los radios de cada conjunto de un empalme, por ejemplo, no salen en `expresiones()`)."""
+        usos, tabla = {}, {p.nombre for p in self.parametros}
+        for i, op in enumerate(self.operaciones):
+            nombres = {n for expr in op.expresiones() for n in nombres_usados(expr)}
+            if i < len(self._usados):
+                nombres |= self._usados[i] & tabla
+            for nombre in nombres:
+                usos.setdefault(nombre, set()).add(op.nombre)
         return usos
 
     def renombrar_parametro(self, viejo, nuevo):
@@ -1620,7 +1623,7 @@ class Documento:
         operaciones, desde = list(self.operaciones), len(self.operaciones)
         for i, op in enumerate(operaciones):
             nueva = op.copia()
-            if nueva.renombrar_parametro(viejo, nuevo):
+            if nueva.renombrar_parametro(viejo, nuevo, i < len(self._usados) and viejo in self._usados[i]):
                 operaciones[i], desde = nueva, min(desde, i)
         conocidos = {c.nombre for o in (*self.operaciones, *operaciones) if isinstance(o, OpBoceto) for c in o.boceto.cotas.values()}
         tabla, contador = self._tabla_cotas(operaciones, conocidos, tabla)

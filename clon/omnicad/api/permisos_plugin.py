@@ -33,7 +33,7 @@ LEE = frozenset("""
     list_tool_catalog map_to_face measure_angle measure_distance motion_study motion_study_pose parameter_sweep pick_appearance
     ray_hit_bodies search_help select_bodies select_by_boundary select_by_seed_and_boundary select_entities select_vector_objects
     simplify_stroke sketch_view suggest_auto_constraints suggest_move_axes thread_info
-    list_vector_object_parts validate_vector_objects
+    list_vector_object_parts validate_vector_objects verify_design
 """.split())
 
 # pide «cambia»

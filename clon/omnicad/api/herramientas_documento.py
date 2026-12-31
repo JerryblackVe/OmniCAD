@@ -307,6 +307,8 @@ def recompute_all(sesion):
     sesion.doc.recalcular(0)
     fallidos = [{"id": op.id, "name": op.nombre, "message": r.mensaje}
                 for op, r in zip(sesion.doc.operaciones, sesion.doc.resultados, strict=False) if r.estado == "error"]
+    from .herramientas_revision import avisar_partidos
+    avisar_partidos(sesion, sesion.doc.estado_final.cuerpos.values())
     return {"steps": len(sesion.doc.operaciones), "seconds": round(time.perf_counter() - inicio, 3),
             "failed_steps": fallidos}
 

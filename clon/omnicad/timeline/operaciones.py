@@ -858,9 +858,13 @@ class Operacion:
         """El nombre de la medida `clave` (de `claves_macro`) en una macro."""
         return self.ROTULOS_MACRO.get(clave, clave.replace("_", " "))
 
-    def renombrar_parametro(self, viejo, nuevo):
-        """Actualiza las expresiones de este paso (de una copia: `Documento.renombrar_parametro`). True si cambió algo."""
-        cambios = {e: renombrar_en(e, viejo, nuevo) for e in self.expresiones()
+    def renombrar_parametro(self, viejo, nuevo, leido=False):
+        """Actualiza las expresiones de este paso (de una copia: `Documento.renombrar_parametro`). True si cambió algo.
+        `leido`: el paso consultó `viejo` al calcularse; entonces se miran también las cadenas anidadas de `p`."""
+        textos = list(self.expresiones())
+        if leido:
+            textos += _cadenas({k: v for k, v in self.p.items() if k not in self.OPCIONES})
+        cambios = {e: renombrar_en(e, viejo, nuevo) for e in textos
                    if isinstance(e, str) and viejo in nombres_usados(e)}
         if cambios:                 # una opción medida="total" no es el parámetro `total`
             self.p = {k: v if k in self.OPCIONES else _reemplazar_textos(v, cambios) for k, v in self.p.items()}
@@ -1210,8 +1214,8 @@ class OpBoceto(Operacion):
     def claves_modelo(self):
         return []                # los parámetros de un boceto son sus cotas
 
-    def renombrar_parametro(self, viejo, nuevo):
-        cambio = super().renombrar_parametro(viejo, nuevo)
+    def renombrar_parametro(self, viejo, nuevo, leido=False):
+        cambio = super().renombrar_parametro(viejo, nuevo, leido)
         return renombrar_en_boceto(self.boceto, viejo, nuevo) or cambio
 
     def dependencias(self):
@@ -1694,6 +1698,15 @@ class _OpConPerfiles(Operacion):
 
 
 DIRECCIONES = {"un_lado": "Un lado", "dos_lados": "Dos lados", "simetrica": "Simétrica"}
+
+
+def _cadenas(x):
+    """Las cadenas de `x` a cualquier profundidad, sin las de «tipo» (como `_reemplazar_textos`)."""
+    if isinstance(x, dict):
+        x = [v for k, v in x.items() if k != "tipo"]
+    if isinstance(x, list):
+        return [s for v in x for s in _cadenas(v)]
+    return [x] if isinstance(x, str) else []
 
 
 def _reemplazar_textos(x, cambios):
