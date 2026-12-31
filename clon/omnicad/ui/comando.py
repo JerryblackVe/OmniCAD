@@ -581,7 +581,7 @@ def buscar_misma(lista, hit, estado):
     Lo tocado sobre una previa que cambia el cuerpo (Unir) trae otra firma para la misma cara del modelo (B-338).
     `hit` se resuelve una vez; lo elegido ya trae su forma (resolver cada uno costaba ~3 ms)."""
     r = hit["ref"]
-    pelada = lambda x: {k: v for k, v in x.items() if k not in ("texto", "entorno")} if isinstance(x, dict) else x  # noqa: E731 — H2: con o sin «texto» es la misma letra
+    pelada = lambda x: {k: v for k, v in x.items() if k not in ("texto", "entorno", "normales")} if isinstance(x, dict) else x  # noqa: E731 — H2: con o sin «texto» es la misma letra
     igual = next((h for h in lista if pelada(h["ref"]) == pelada(r)), None)
     if igual is not None or not isinstance(r, dict) or r.get("cuerpo") is None:   # una ref de texto («Destino A») no tiene subforma
         return igual

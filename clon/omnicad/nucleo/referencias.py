@@ -159,7 +159,7 @@ def firma(sub, caja=None):
     return f
 
 
-_NO_CUENTAN = ("entorno", "completada", "historia")
+_NO_CUENTAN = ("entorno", "normales", "completada", "historia")
 
 
 class Referencia(dict):
@@ -200,7 +200,7 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
         if posicion:
             ref["indice"], ref["de"] = posicion - 1, mapa.Size()
             if forma is not None:
-                niveles, cuerpo, medidas = _entornos(forma)
+                niveles, cuerpo, medidas, normales = _entornos(forma)
                 nivel = niveles[ref["tipo"]]
                 propio = nivel[posicion - 1]
                 ordenes = []        # [n.º de orden entre las iguales, cuántas son] para vecindades de 1, 2 y 3 pasos
@@ -214,6 +214,7 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
                     vecina = [round(float(x), 6) for x in medidas[ref["tipo"]][iguales[m - 1 if m else 1]][3:]]
                 ref["entorno"] = [*propio, *cuerpo, ordenes, [*rigidas, _huella_geometria(forma)], vecina,
                                   _familia(medidas[ref["tipo"]], posicion - 1)]
+                ref["normales"] = normales
     return Referencia(ref)
 
 
@@ -237,13 +238,16 @@ def _con_vecinas(color, de_cara, caras_de):
 
 
 def _entornos(forma):
-    """({tipo: [(e0, e1, e2) por subforma, en el orden de `subformas`]}, huellas del cuerpo, {tipo: medidas}).
+    """({tipo: [(e0, e1, e2) por subforma, en el orden de `subformas`]}, huellas del cuerpo, {tipo: medidas}, normales).
     `e0` es el tipo de
     superficie o curva, su orientación y las caras de al lado; cada nivel suma las vecinas de un paso más. No usa
     medidas (ni posición, ni tamaño, ni radio): una cota editada no lo cambia, aunque reordene la topología.
 
     Del cuerpo van cuatro: sus vecindades sin orden, sus ejes del más corto al más largo y sus caras en orden, con y
     sin orientación. Si en orden coinciden sin orientación pero no con ella, el cuerpo se giró.
+
+    `normales` son los autovalores de Σ n·nᵀ (normales planas y ejes de cilindros y conos): un giro los conserva y una
+    cota que inclina una cara no, así que separan «se giró» de «cambió un ángulo» (B-2471).
 
     Las medidas son (tamaño, radio, distancia al centro del cuerpo, x, y, z del medio) por subforma, sacadas de sus
     vértices: girar o trasladar el cuerpo no cambia las tres primeras, venga en el orden que venga, y no cuestan una
@@ -279,6 +283,7 @@ def _entornos(forma):
         base_a.append((geom, _direccion(direccion_curva(a), False) if geom == "linea" else None))
         radios_a.append(c.Circle().Radius() if geom == "circulo" else 0.0)
     color, libre, radios_c = [], [], []
+    suma = np.zeros((3, 3))
     for c in caras:
         sup = BRepAdaptor_Surface(c)
         geom = _SUPERFICIES.get(sup.GetType(), "otra")
@@ -287,9 +292,11 @@ def _entornos(forma):
             pln = sup.Plane()
             signo = -1.0 if al_reves == pln.Position().Direct() else 1.0
             resto = _direccion([signo * v for v in _xyz(pln.Axis().Direction())])
+            suma += np.outer(_xyz(pln.Axis().Direction()), _xyz(pln.Axis().Direction()))
         elif geom in ("cilindro", "cono"):
             eje = (sup.Cylinder() if geom == "cilindro" else sup.Cone()).Axis()
             resto = (_direccion(_xyz(eje.Direction()), False), al_reves)
+            suma += np.outer(_xyz(eje.Direction()), _xyz(eje.Direction()))
         else:
             resto = al_reves
         radios_c.append(sup.Cylinder().Radius() if geom == "cilindro" else
@@ -310,7 +317,8 @@ def _entornos(forma):
     de_cara_v = [sorted({v for k in propias for v in de_vertices[k]}) for propias in de_cara]
     medidas = {"cara": _medidas(puntos, de_cara_v, radios_c), "arista": _medidas(puntos, de_vertices, radios_a),
                "vertice": _medidas(puntos, [[v] for v in range(len(puntos))], [0.0] * len(puntos))}
-    e = _ENTORNOS[id(forma)] = (forma, {t: list(zip(*v, strict=True)) for t, v in niveles.items()}, cuerpo, medidas)
+    e = _ENTORNOS[id(forma)] = (forma, {t: list(zip(*v, strict=True)) for t, v in niveles.items()}, cuerpo, medidas,
+                                [round(float(x), 4) for x in np.linalg.eigvalsh(suma)])
     while len(_ENTORNOS) > 16:
         _ENTORNOS.popitem(last=False)
     return e[1:]
@@ -353,6 +361,15 @@ def _huella_geometria(forma):
     return e[1]
 
 
+def _mismos_angulos(ref, normales):
+    """¿Las caras guardan entre sí los ángulos que tenían? Sin el dato (referencia anterior a B-2471, o un archivo con
+    otra cosa) se supone que sí, como antes."""
+    antes = ref.get("normales")
+    if not (isinstance(antes, list) and len(antes) == 3 and all(type(x) in (int, float) and abs(x) < 1e15 for x in antes)):
+        return True
+    return bool(np.allclose(antes, normales, rtol=0, atol=1e-3))
+
+
 def _movida(ref, medidas, firmas, i, reordenado):
     """True si el cuerpo pudo haberse girado sin que lo vean las orientaciones del entorno (las caras vinieron en otro
     orden): hay subformas con las medidas rígidas de la referida y la elegida no es ninguna, o hay varias y las caras
@@ -379,6 +396,7 @@ def _fuera(forma, punto):
 # ---------------------------------------------------------------- avisos de una referencia dudosa
 _DUDAS = ContextVar("dudas_de_referencia", default=None)
 _ABRIENDO = ContextVar("abriendo_proyecto", default=False)
+_CERCA_CON_OTRO_ANGULO, _VENTAJA_CON_OTRO_ANGULO = 0.25, 3     # ver el final de `resolver`
 _RAZON_DUDA = 1.5       # otra candidata a menos de 1,5 veces la distancia de la elegida: puede ser esa
 
 
@@ -523,7 +541,7 @@ def _al_dia(ref):
     c = ref.get("completada")
     if not isinstance(c, dict):
         return ref
-    return {**ref, **{k: c[k] for k in ("firma", "indice", "de", "entorno", "historia") if k in c}}
+    return {**ref, **{k: c[k] for k in ("firma", "indice", "de", "entorno", "normales", "historia") if k in c}}
 
 
 def _mismo_soporte(f, g):
@@ -572,7 +590,7 @@ def completar(forma, ref):
         dudas = [] if len(mismas) == 1 and mismas[0].IsSame(sub) else dudas
     if sub is not None and not dudas:
         nueva = referencia(ref.get("cuerpo"), sub, forma)
-        datos = {k: nueva[k] for k in ("firma", "indice", "de", "entorno") if k in nueva}
+        datos = {k: nueva[k] for k in ("firma", "indice", "de", "entorno", "normales") if k in nueva}
         igual = resolver(forma, {**ref, **datos})
         if igual is None or not igual.IsSame(sub):
             datos = None
@@ -651,7 +669,7 @@ def resolver(forma, ref, umbral=0.35):
     if not _entorno_valido(entorno):
         entorno = None
     avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
-    seguro = reordenado = faltan = girado = False
+    seguro = reordenado = faltan = girado = inclinado = False
     tope = 0            # hasta qué nivel coincide la vecindad más parecida
     movido, cortado, repartido = _cambios_de_historia(ref)
     # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
@@ -659,9 +677,10 @@ def resolver(forma, ref, umbral=0.35):
     if entorno and not movido and i is not None and distancias[i] <= 1e-6 and entorno[8][3] == _huella_geometria(forma):
         return subs[i]
     if entorno:
-        niveles, cuerpo, medidas = _entornos(forma)
+        niveles, cuerpo, medidas, normales = _entornos(forma)
         # Girado: las normales del entorno ya no dicen nada; vale la firma sola y el paso queda con aviso siempre.
-        girado = avisar = entorno[5] == cuerpo[2] and entorno[6] != cuerpo[3]
+        inclinado = not _mismos_angulos(ref, normales)      # cambió un ángulo (B-2471)
+        girado = avisar = entorno[5] == cuerpo[2] and entorno[6] != cuerpo[3] and not inclinado
         reordenado = ref.get("de") == len(subs) and entorno[6] != cuerpo[3]
         geom = ref["firma"]["geom"]       # otra superficie o curva no compite (salvo las firmas libres viejas)
         hondo = [next((n for n in (3, 2, 1) if list(e[:n]) == entorno[:n]), 0)
@@ -724,6 +743,12 @@ def resolver(forma, ref, umbral=0.35):
              and i == _del_orden(entorno, hondo)
              and (i == de_firma or entorno[7][tope - 1][1] == 1 == hondo.count(tope))
              and not any(k != i and _quieta(ref, g, con_tamano=True) for k, g in enumerate(firmas)))
+    # B-2471: al cambiar un ángulo, las caras de al lado miran a otro lado y la vecindad no puede coincidir. Con las
+    # mismas subformas, la elegida en su posición, que además es la de la firma y sin ninguna otra ni cerca, es ella.
+    otra = min((d for k, d in enumerate(distancias) if k != i), default=math.inf)
+    firme = firme or (inclinado and not (movido or quitado or repartido) and bool(dudas and dudas[2])
+                      and en_su_posicion and i == de_firma
+                      and distancias[i] <= _CERCA_CON_OTRO_ANGULO and otra >= _VENTAJA_CON_OTRO_ANGULO * distancias[i])
     if not firme and (avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True)))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
