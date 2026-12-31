@@ -30,6 +30,7 @@ _OPCIONES = {
     "general/tamano_viewcube": ("automatico", ["automatico", "grande", "normal", "pequeno", "diminuto"]),
     "general/espacio_repite": (False, [False, True]),
     "general/info_herramientas": (True, [False, True]),
+    "general/avisar_versiones": (True, [False, True]),
     "navegador/no_desplegar_al_seleccionar": (False, [False, True]),
     "general/autoguardado_min": (1, list(range(1, 61))),
     "interfaz/modo": ("simple", ["simple", "experto"]),

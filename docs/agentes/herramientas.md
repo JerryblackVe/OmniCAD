@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-514 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+515 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 73 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 74 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 76 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -35,6 +35,7 @@ Archivo, escena, timeline y deshacer.
 
 | Herramienta | Modifica | Resumen |
 |---|---|---|
+| [`check_for_update`](#check_for_update) | no | Consulta en las Releases de GitHub si hay una versión nueva de OmniCAD (usa internet; no manda datos; no baja ni instala nada). |
 | [`export_mesh`](#export_mesh) | no | Guardar como malla: 3MF, STL binario/ASCII u OBJ, unidades, un archivo o uno por cuerpo y refinado con recuento de triángulos. |
 | [`get_scene_info`](#get_scene_info) | no | Resumen del documento: nombre, archivo, cambios sin guardar, unidades, cuerpos (id, nombre, tipo, volumen mm³, área mm², caja envolvente y, en las superficies, normal: un punto y la dirección del lado positivo), bocetos (plano y perfiles), componentes (id, nombre, fijo, cuerpos, matriz 4×4 en mm), uniones (tipo, componente 1 que se mueve y 2, valores: rotation en grados, slide en mm), grupos rígidos, construcción (planos, ejes y puntos), cantidad de pasos del timeline y parámetros. summary=true: solo nombres y cantidades (para modelos grandes). |
 | [`select_bodies`](#select_bodies) | no | Selecciona cuerpos en la ventana y los revela en el navegador. |
@@ -108,6 +109,14 @@ Archivo, escena, timeline y deshacer.
 | [`manage_feature_groups`](#manage_feature_groups) | sí | Carpetas del timeline (Fusion: Organize features into groups). action=create junta dos o más pasos (steps, con name opcional); rename le cambia el nombre a una carpeta (group, name); ungroup borra la carpeta y deja sus pasos sueltos, en el mismo orden (Edit Group › Expand); list las muestra todas. |
 | [`duplicate_feature`](#duplicate_feature) | sí | Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismos parámetros, con id nuevo y nombre «X (1)», en el puesto donde el timeline inserta un paso nuevo (el marcador). |
 | [`export_viewer`](#export_viewer) | no | Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles y su color. |
+
+### `check_for_update`
+
+Consulta en las Releases de GitHub si hay una versión nueva de OmniCAD (usa internet; no manda datos; no baja ni instala nada).
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call check_for_update --doc pieza.omnicad`
 
 ### `export_mesh`
 

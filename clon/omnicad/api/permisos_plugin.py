@@ -103,7 +103,7 @@ NUNCA = frozenset("""
     answer_plugin_questions app_screenshot assistant_ask build_usage_report cancel_plugin_job capture_viewport
     create_plugin_signing_key
     list_plugin_signers sign_plugin trust_plugin_signer untrust_plugin_signer verify_plugin_signature
-    cancel_plugin_optimization cancel_plugin_task check_plugin_package close_document_tab detect_assistant_clis
+    cancel_plugin_optimization cancel_plugin_task check_for_update check_plugin_package close_document_tab detect_assistant_clis
     diagnose_native_plugin discard_recoverable_document download_plugin drag_plugin_handle execute_code
     export_workspace find_in_window fire_plugin_timers forget_recent_document get_assistant_chat get_assistant_config
     get_native_isolation_status get_native_publisher_status get_plugin_data get_plugin_dependencies
