@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from omnicad.asistente import config  # noqa: E402
 from omnicad.asistente.herramientas import Herramientas  # noqa: E402
-from omnicad.asistente.mensajes import en_criollo
+from omnicad.asistente.mensajes import ajeno, en_criollo, para_mostrar
 from omnicad.asistente.proveedores import agente_local  # noqa: E402
 from omnicad.asistente.proveedores.agente_local import AgenteLocal  # noqa: E402
 _STANDALONE = agente_local.opencode_standalone     # la real: el fixture `lanzar` la tapa
@@ -217,7 +217,7 @@ def test_codex_sin_cupo_un_solo_error_y_que_hacer(lanzar):
     msg = "Selected model is at capacity. Please try a different model."
     salida = [CODEX[0], CODEX[1], {"type": "error", "message": msg}, {"type": "turn.failed", "error": {"message": msg}}]
     r, eventos = correr(AgenteLocal("codex"), lanzar, ProcesoFalso(salida, returncode=1))
-    assert [d for t, d in eventos if t == "error"] == ["Codex: " + msg]
+    assert [d for t, d in eventos if t == "error"] == [ajeno("Codex", msg)]
     avisos = [d for t, d in eventos if t == "aviso"]
     assert len(avisos) == 1 and "«Modelo»" in avisos[0]
     assert r["motivo"] == "error"
@@ -772,6 +772,15 @@ def test_probar_hace_un_pedido_de_verdad_sin_herramientas(lanzar, tipo, modelo):
         assert json.loads(pedido["archivos"]["mcp.json"]) == {"mcpServers": {}}
 
 
+def test_ningun_aviso_sale_en_ingles(lanzar):
+    """B-2490 (Gerardo: «nada debe salir en inglés los avisos»): un error que no se reconoce tampoco."""
+    p = ProcesoFalso([{"type": "error", "error": {"data": {"message": "Session not found: something weird"}}}], returncode=1)
+    _, eventos = correr(AgenteLocal("opencode"), lanzar, p)
+    assert "something weird" in eventos[0][1]                       # queda para el registro
+    assert para_mostrar(eventos[0][1], "OpenCode", "opencode") == \
+        "OpenCode no pudo contestar. Probá de nuevo o elegí otra IA."
+
+
 def test_modelo_que_no_existe_en_castellano():
     assert "Elegí otro" in en_criollo("OpenCode: Model unavailable: nvidia/no-existe", "OpenCode", "opencode")
 
@@ -812,4 +821,4 @@ def test_esperar_a_la_persona_no_corta_ni_avisa(lanzar, monkeypatch):
     threading.Timer(0.05, lambda: setattr(agente, "ultimo", float("inf"))).start()
     threading.Timer(1.0, soltar.set).start()
     _, eventos = correr(agente, lanzar, ProcesoMudo(soltar))
-    assert not any("contest" in str(d) for _, d in eventos)
+    assert not any("no contest" in str(d) for _, d in eventos)

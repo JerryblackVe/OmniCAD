@@ -58,8 +58,8 @@ def cli(monkeypatch, tmp_path):
 def test_opencode_lista_modelos_y_variantes_sin_shell_y_con_timeout(cli):
     cli.salidas = {"models": OPENCODE}
     r = modelos.modelos_disponibles("opencode")
-    assert r["modelos"] == ["opencode/big-pickle", "openai/gpt-6.1-sol", "opencode/beam-free"]
-    assert r["no_van"] == ["opencode/beam-free"]                      # P-655: van al final y en gris
+    assert r["modelos"] == ["openai/gpt-6.1-sol", "opencode/beam-free", "opencode/big-pickle"]
+    assert r["no_van"] == ["opencode/beam-free", "opencode/big-pickle"]                      # P-655: van al final y en gris
     assert r["variantes"]["opencode/beam-free"] == ["low", "medium", "high"] and r["variantes"]["opencode/big-pickle"] == []
     assert r["fabrica"] == "" and r["motivo"] == ""
     argv, espera = cli.llamadas[0]
@@ -91,6 +91,15 @@ def test_b1054_codex_con_un_modelo_en_su_config_que_no_esta_en_su_cuenta(cli, tm
     modelos._memoria.clear()
     cli.salidas = {"debug": CODEX}                     # el de su config está en su cuenta: va ese
     assert modelos.codex_sin_elegir() == "gpt-6.1-sol"
+
+
+def test_opencode_gratis_por_su_costo_aunque_el_nombre_no_lo_diga(cli):
+    """P-655: en cualquier cuenta; uno pago de OpenCode y uno gratis de otro proveedor siguen disponibles."""
+    cli.salidas = {"models": "".join(f"{m}\n{json.dumps({'cost': c}, indent=2)}\n" for m, c in [
+        ("opencode/nuevo", {"input": 0, "output": 0}), ("opencode/pago", {"input": 1, "output": 5}),
+        ("nvidia/x", {"input": 0, "output": 0})])}
+    r = modelos.modelos_disponibles("opencode")
+    assert r["no_van"] == ["opencode/nuevo"] and r["modelos"] == ["opencode/pago", "nvidia/x", "opencode/nuevo"]
 
 
 def test_claude_code_alias_y_nombres_sin_lanzar_nada(cli):

@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 
 from . import config
+from .mensajes import DETALLE
 from .proveedores.agente_local import AGENTES, GRATIS_DE_OPENCODE, SEGURO, correr_corto, ejecutable
 
 # Alias y nombres: https://code.claude.com/docs/en/model-config y
@@ -55,12 +56,13 @@ def _correr(tipo, ruta, *args):
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"{AGENTES[tipo][0]} no respondió en {ESPERA} s") from None
     if r.returncode != 0:
-        raise RuntimeError(r.stderr.decode("utf-8", "replace").strip()[-200:] or f"código de salida {r.returncode}")
+        raise RuntimeError(f"{AGENTES[tipo][0]} no respondió bien{DETALLE}" +
+                           (r.stderr.decode("utf-8", "replace").strip()[-200:] or f"código de salida {r.returncode}"))
     return r.stdout.decode("utf-8", "replace")
 
 
 def _opencode(ruta):
-    """{modelo: [variantes]} en el orden de `opencode models --verbose`; los avisos sueltos del CLI se saltean."""
+    """({modelo: [variantes]}, los gratis de OpenCode Zen) en el orden de `opencode models --verbose`; los avisos sueltos del CLI se saltean."""
     def es_modelo(linea):
         return "/" in linea and SEGURO.match(linea)
 
@@ -70,7 +72,7 @@ def _opencode(ruta):
         if "--verbose" not in str(e) and "unknown" not in str(e).lower():
             raise
         texto = ""
-    salida, i = {}, 0
+    salida, gratis, i = {}, set(), 0
     decodificar = json.JSONDecoder().raw_decode
     while (llave := texto.find("{", i)) >= 0:
         lineas = texto[i:llave].strip().splitlines()
@@ -80,11 +82,15 @@ def _opencode(ruta):
             i = llave + 1
             continue
         if lineas and es_modelo(lineas[-1].strip()):
-            salida[lineas[-1].strip()] = list(datos.get("variants") or {}) if isinstance(datos, dict) else []
+            modelo, datos = lineas[-1].strip(), datos if isinstance(datos, dict) else {}
+            salida[modelo] = list(datos.get("variants") or {})
+            costo = datos.get("cost")
+            if modelo.startswith("opencode/") and isinstance(costo, dict) and not (costo.get("input") or costo.get("output")):
+                gratis.add(modelo)
     if not salida:              # versión sin --verbose o con otro formato: al menos los nombres
         lineas = ANSI.sub("", _correr("opencode", ruta, "models")).splitlines()
         salida = {x.strip(): [] for x in lineas if es_modelo(x.strip())}
-    return salida
+    return salida, gratis | {m for m in salida if GRATIS_DE_OPENCODE.match(m)}
 
 
 def _codex(ruta):
@@ -167,8 +173,8 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
         if proveedor == "claude_code":
             resultado["modelos"], resultado["fabrica"], resultado["variantes"] = _claude()
         elif proveedor == "opencode":
-            resultado["variantes"] = _opencode(ruta)
-            resultado["no_van"] = [m for m in resultado["variantes"] if GRATIS_DE_OPENCODE.match(m)]
+            resultado["variantes"], gratis = _opencode(ruta)
+            resultado["no_van"] = [m for m in resultado["variantes"] if m in gratis]
             resultado["modelos"] = [m for m in resultado["variantes"] if m not in resultado["no_van"]] + resultado["no_van"]
         elif proveedor == "codex":
             resultado["variantes"], resultado["fabrica"] = _codex(ruta)
@@ -180,7 +186,8 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
         if proveedor in AGENTES and not resultado["modelos"]:
             raise RuntimeError(f"{AGENTES[proveedor][0]} no devolvió ningún modelo")
     except Exception as e:  # noqa: BLE001 — salida de otro programa o de la red: se informa, nunca rompe Preferencias
-        resultado["motivo"] = (str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}")[:300]
+        resultado["motivo"] = (str(e) if isinstance(e, RuntimeError) else
+                               f"no pude leer la lista{DETALLE}{type(e).__name__}: {e}")[:300]
     if resultado["modelos"] or not resultado["motivo"]:
         _memoria[clave] = resultado        # una falla no queda guardada: el próximo intento vuelve a probar
     elif clave in _memoria:                # ↻ que falla: sigue la última lista buena, sin mostrar el error (B-1049)

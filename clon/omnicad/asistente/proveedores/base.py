@@ -17,6 +17,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from ..mensajes import DETALLE
+
 
 class ErrorProveedor(Exception):
     """Falla al hablar con la API; el mensaje es para el usuario y nunca lleva la clave."""
@@ -52,11 +54,11 @@ def pedir_json(url, cuerpo, encabezados, timeout, clave=None):
         else:
             mensaje = f"{host} rechazó el pedido (HTTP {e.code})."
         if detalle:
-            mensaje += f" Detalle: {detalle[:300]}"
+            mensaje += DETALLE + detalle[:300]
     except TimeoutError:
         mensaje = f"{host} no respondió en {timeout} s."
     except OSError as e:  # URLError y cortes de conexión
-        mensaje = f"No se pudo conectar con {host}: {getattr(e, 'reason', e)}."
+        mensaje = f"No se pudo conectar con {host}.{DETALLE}{getattr(e, 'reason', e)}"
     except ValueError:
         mensaje = f"{host} devolvió una respuesta que no es JSON."
     raise ErrorProveedor(mensaje) from None

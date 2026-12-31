@@ -51,7 +51,9 @@ from PySide6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDockWidget, QFil
 
 from .. import api
 from ..api.errores import ErrorAPI, error
-from ..asistente import adjuntos, bucle, config, historial, marca, mensajes
+from ..asistente import adjuntos, bucle, config, historial, marca
+from ..asistente import mensajes as mensajes_ia
+from .. import registro_uso
 from ..asistente.herramientas import MODOS, Herramientas
 from ..asistente.prompt import armar_sistema, cargar_prompts, resumen_seleccion
 from ..asistente.proveedores.agente_local import AGENTES, AgenteLocal, matar
@@ -118,10 +120,13 @@ def _usd(valor):
     return f"{valor:.4f}".replace(".", ",") + " USD"
 
 
+MOTIVOS = {"CANCELLED": "cancelado", "APP_BUSY": "OmniCAD está ocupado", "TOOL_NOT_AVAILABLE": "no se puede en este modo"}
+
+
 def resumen_herramienta(nombre, respuesta):
-    """Línea plegada de una herramienta: «✓ extrude → op5» o «✗ fillet: OPERATION_FAILED»."""
+    """Línea plegada de una herramienta: «✓ extrude → op5» o «✗ fillet: no salió»."""
     if not respuesta.get("ok"):
-        return f"✗ {nombre}: {respuesta.get('error_kind', 'ERROR')}"
+        return f"✗ {nombre}: {MOTIVOS.get(respuesta.get('error_kind'), 'no salió')}"
     resultado = respuesta.get("result")
     paso = resultado.get("feature") if isinstance(resultado, dict) else None
     return f"✓ {nombre}" + (f" → {paso['id']}" if isinstance(paso, dict) and paso.get("id") else "")
@@ -583,7 +588,8 @@ class _Trabajo(QObject):
             self.evento.emit("error", str(e))
             resultado = {"motivo": "error"}
         except Exception as e:  # noqa: BLE001 — el hilo no tiene a quién avisar si no es por la señal
-            self.evento.emit("error", f"{type(e).__name__}: {e}")
+            self.evento.emit("error", f"Algo falló en OmniCAD con este pedido. Probá de nuevo.{mensajes_ia.DETALLE}"
+                             f"{type(e).__name__}: {e}")
             resultado = {"motivo": "error"}
         if self.cancelar.is_set() and resultado["motivo"] == "fin":
             resultado["motivo"] = "cancelado"      # el programa terminó justo al cancelar: igual se vuelve atrás
@@ -1059,14 +1065,14 @@ class PanelAsistente(QDockWidget):
             self._mostrar_uso()
 
     def _decir_error(self, texto, nombre="", comando=""):
-        """El error en castellano y con qué hacer; el original queda al pasar el mouse (B-2541)."""
-        frase = mensajes.en_criollo(texto, nombre, comando)
-        if self._error_dicho and self._error_dicho in (frase, texto):
+        """El error en castellano y con qué hacer (B-2541); lo que dijo el otro programa va solo al registro (B-2490)."""
+        frase = mensajes_ia.para_mostrar(texto, nombre, comando)
+        if self._error_dicho == frase:
             return                           # el mismo, dicho dos veces
         self._error_dicho = frase
-        etiqueta = self._agregar_texto(f"⚠ {frase or texto}", "error")
-        if frase:
-            etiqueta.setToolTip(texto)
+        self._agregar_texto(f"⚠ {frase}", "error")
+        if registro_uso.activo is not None:
+            registro_uso.activo.emitir("asistente_error", {"ia": nombre, "detalle": texto[-300:]})
 
     def _decidir(self, si):
         self.tarjeta = None

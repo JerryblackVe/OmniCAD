@@ -183,7 +183,7 @@ def test_modo_explicar_no_cambia_el_documento(panel, ventana):
     escribir(panel, "como hago una caja")
     assert panel.enviar() and esperar(panel)
     assert ventana.doc.operaciones == []
-    assert lineas_herramienta(panel) == ["✗ create_box: TOOL_NOT_AVAILABLE"]
+    assert lineas_herramienta(panel) == ["✗ create_box: no se puede en este modo"]
 
 
 @pytest.mark.parametrize("como", ["clic", "esc"])
@@ -207,7 +207,7 @@ def test_cancelar_corta_el_pedido(panel, ventana, como):
     assert panel.b_enviar.text() == "Cancelando…"
     pulsado.set()
     assert esperar(panel)
-    assert ventana.doc.operaciones == [] and lineas_herramienta(panel) == ["✗ create_box: CANCELLED"]
+    assert ventana.doc.operaciones == [] and lineas_herramienta(panel) == ["✗ create_box: cancelado"]
     assert panel.b_enviar.text() == "Enviar" and panel.modo.isEnabled()
 
 
@@ -499,7 +499,7 @@ def test_rechazar_la_tarjeta_no_cambia_el_documento(panel, ventana, como):
     else:
         QTest.keyClick(panel.campo, Qt.Key_Escape)
     assert esperar(panel, aplicar=False)
-    assert receta(ventana.doc) == antes and lineas_herramienta(panel) == ["✗ create_box: CANCELLED"]
+    assert receta(ventana.doc) == antes and lineas_herramienta(panel) == ["✗ create_box: cancelado"]
     assert any("No aprobaste" in t for t in textos_chat(panel))
     assert not panel.lista.findChildren(type(panel.b_enviar), "deshacer_pedido")
 
@@ -594,7 +594,7 @@ def test_app_busy_se_ve_en_el_chat(panel, ventana, monkeypatch):
     panel.guion = [Respuesta(herramientas=[caja(1)]), Respuesta(herramientas=[caja(2)]), Respuesta(texto="ok")]
     escribir(panel, "caja")
     assert panel.enviar() and esperar(panel)
-    assert lineas_herramienta(panel) == ["✗ create_box: APP_BUSY"] * 2
+    assert lineas_herramienta(panel) == ["✗ create_box: OmniCAD está ocupado"] * 2
     avisos = [t for t in textos_chat(panel) if "Terminá o cancelá el comando abierto" in t]
     assert len(avisos) == 1 and "Extruir" in avisos[0]
 

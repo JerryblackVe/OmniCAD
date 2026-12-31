@@ -27,7 +27,7 @@ from .. import NOMBRE_APP
 from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
-from ..asistente.mensajes import en_criollo
+from ..asistente.mensajes import para_mostrar
 from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
 from ..api import espacio_trabajo as espacio
 from ..api.errores import ErrorAPI
@@ -1559,7 +1559,7 @@ class DialogoPreferencias(QDialog):
         c.blockSignals(False)
         n = len(resultado["modelos"])
         motivo = "" if n else resultado["motivo"]
-        texto = f"✗ {motivo}" if motivo else f"{n} modelos"
+        texto = f"✗ {para_mostrar(motivo)}" if motivo else f"{n} modelos"
         if motivo and pedido[0] in config_asistente.AGENTES_LOCALES:    # 1 renglón; el detalle, al pasar el mouse
             if SIN_MEMORIA.search(motivo):          # B-1053: Windows no pudo lanzar el CLI
                 motivo = "falta memoria, cerrá programas y tocá ↻"
@@ -1568,7 +1568,7 @@ class DialogoPreferencias(QDialog):
                                                   else " no respondió bien")
             texto = f"✗ No disponible: {motivo}"
         self.estado_modelos.setText(texto)
-        self.estado_modelos.setToolTip(resultado["motivo"])
+        self.estado_modelos.setToolTip(para_mostrar(resultado["motivo"]))
         temas.poner_rol(self.estado_modelos, "error" if motivo else "tenue")
         self._llenar_variantes()
 
@@ -1630,14 +1630,14 @@ class DialogoPreferencias(QDialog):
                     anduvo, texto = False, str(e)
                 comando = AGENTES[proveedor.tipo][1]
                 emitir(f"✓ Conectó: el modelo respondió «{texto[:40]}»." if anduvo else
-                       f"✗ {en_criollo(texto, proveedor.nombre, comando) or texto[:200]}")
+                       f"✗ {para_mostrar(texto, proveedor.nombre, comando)}")
                 return
             try:
                 r = proveedor.responder("", [{"rol": "usuario", "contenido": [
                     {"tipo": "texto", "texto": "Respondé solo OK."}]}], [])
                 emitir(f"✓ Conectó: el modelo respondió «{r.texto.strip()[:40]}».")
             except Exception as e:  # noqa: BLE001 — ErrorProveedor y cualquier falla rara se muestran igual
-                emitir(f"✗ {e}")
+                emitir(f"✗ {para_mostrar(str(e))}")
 
         threading.Thread(target=probar, daemon=True, name="probar_conexion").start()
 

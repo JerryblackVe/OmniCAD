@@ -11,7 +11,10 @@ MODELO_NO_VA = re.compile(r"model.{0,60}(not supported|not found|does not exist)
 # P-655: OpenCode atiende sus modelos gratis solo si el pedido sale de OpenCode tal como viene; con el agente de OmniCAD
 # contesta esto aunque la persona no haya gastado nada
 SOLO_OPENCODE = re.compile(r"free usage limit|free models work in opencode", re.I)
-AVISO_SOLO_OPENCODE = "OpenCode no deja usar este modelo gratis desde OmniCAD. Elegí otro en «Modelo», arriba."
+AVISO_SOLO_OPENCODE = ("OpenCode no deja usar este modelo gratis desde OmniCAD. Elegí otro en «Modelo», arriba. Si no hay "
+                       "otro, conectá una cuenta: abrí una terminal, corré «opencode» y escribí /connect.")
+# B-2490 (Gerardo: «nada debe salir en inglés»): lo que dijo otro programa va detrás de esto, y a la persona no se le muestra
+DETALLE = " Detalle técnico: "
 VIEJO = re.compile(r"unknown option|unrecognized (option|argument)|unexpected argument", re.I)
 SIN_SESION = re.compile(r"not logged in|run /login|please log ?in|\b401\b|unauthori[sz]ed|authentication_error", re.I)
 NADIE_ESCUCHA = re.compile(r"10061|connection refused|econnrefused|errno 111|actively refused", re.I)
@@ -21,13 +24,26 @@ SIN_RED = re.compile(r"getaddrinfo|name or service not known|name resolution|net
                      r"11001|certificate_verify|enotfound", re.I)
 
 
+def ajeno(nombre, detalle):
+    """Un error con las palabras de otro programa: la frase para la persona y, aparte, lo que dijo."""
+    return f"{nombre} no pudo contestar. Probá de nuevo o elegí otra IA.{DETALLE}{detalle}"
+
+
+def para_mostrar(texto, nombre="", comando=""):
+    """Lo que ve la persona: siempre en castellano, sin las palabras del otro programa."""
+    return en_criollo(texto, nombre, comando) or texto.split(DETALLE)[0]
+
+
 def pedir_sesion(nombre, comando):
+    if comando == "opencode":
+        return "Falta conectar una cuenta en OpenCode: abrí una terminal, corré «opencode» y escribí /connect."
     return f"¿{nombre} está logueado? Abrí una terminal, corré «{comando}» y entrá con tu cuenta."
 
 
 def en_criollo(texto, nombre="", comando=""):
     """La frase en castellano para un error conocido; None si no se reconoce (se muestra como vino).
     `nombre` y `comando`: el programa de IA ("" = un servicio por clave o local)."""
+    texto = texto.split(DETALLE)[-1]
     if SOLO_OPENCODE.search(texto):
         return AVISO_SOLO_OPENCODE
     if VIEJO.search(texto):

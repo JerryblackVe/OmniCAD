@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QBoxLayout, QComboBox, QFrame, QGridLayout, QHBox
 
 from .. import llavero
 from ..asistente import config, modelos
+from ..asistente.mensajes import para_mostrar
 from ..asistente.proveedores import agente_local
 from ..asistente.proveedores.anthropic import CON_ESFUERZO
 from . import basura, iconos, temas
@@ -279,7 +280,7 @@ class SeccionIA(QWidget):
         motivo = self._lista["motivo"] if self._pedido and self._pedido[0] == self.proveedor else ""
         self.modelo.setToolTip("<br>".join(t for t in (
             elegido or (f"El de siempre: {fabrica}" if fabrica else "El que use el programa."),
-            f"No pude traer la lista: {motivo}" if motivo else "") if t))
+            f"No pude traer la lista: {para_mostrar(motivo)}" if motivo else "") if t))
         self.modelo.blockSignals(False)
         self._mostrar_chips()
 
@@ -305,6 +306,9 @@ class SeccionIA(QWidget):
         otro = valor and valor not in self.chips and posibles
         self.nota.setText(f"En Preferencias elegiste «{valor}»." if otro else
                           NO_PIENSA if puede and len(set(posibles) & set(self.chips)) < 3 else "")
+        if p == "opencode" and self._lista["modelos"] and self._lista["modelos"] == self._lista.get("no_van"):
+            self.nota.setText("OpenCode solo tiene modelos gratis y no los deja usar desde OmniCAD. Conectá una cuenta: "
+                              "abrí una terminal, corré «opencode» y escribí /connect.")      # P-655: usuario nuevo
         self.nota.setVisible(bool(self.nota.text()))
 
     # ------------------------------------------------------------ elegir

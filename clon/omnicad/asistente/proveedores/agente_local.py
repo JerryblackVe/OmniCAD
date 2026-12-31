@@ -40,10 +40,12 @@ from .. import precios
 from ..bucle import SIN_RESPUESTA
 from ..mensajes import (
     AVISO_SOLO_OPENCODE,
+    DETALLE,
     MODELO_NO_VA,
     SIN_CUPO,
     SIN_MEMORIA,
     SOLO_OPENCODE,
+    ajeno,
     en_criollo,
     pedir_sesion,
 )
@@ -58,7 +60,7 @@ AGENTES = {
     "opencode": ("OpenCode", "opencode", "omnicad_"),
 }
 SEGURO = re.compile(r"^[\w.:/@+-]*$")      # modelos, variantes e ids de sesión: nada que cmd.exe interprete
-GRATIS_DE_OPENCODE = re.compile(r"^opencode/.+-free$")      # P-655: los rechaza OpenCode (mensajes.SOLO_OPENCODE)
+GRATIS_DE_OPENCODE = re.compile(r"^opencode/(.+-free|big-pickle)$")  # P-655: los rechaza OpenCode (mensajes.SOLO_OPENCODE)
 
 
 def _mcp(documento=None):
@@ -522,7 +524,7 @@ class AgenteLocal:
                 if evento.get("subtype") == "error_max_budget_usd":
                     estado["tope"] = True
                 elif evento.get("is_error") or evento.get("subtype") != "success":
-                    error(f"Claude Code terminó con error: {evento.get('result') or evento.get('subtype')}")
+                    error(ajeno(self.nombre, evento.get("result") or evento.get("subtype")))
         elif self.tipo == "opencode":
             self.sesion = evento.get("sessionID") or self.sesion
             parte = evento.get("part") or {}
@@ -548,8 +550,7 @@ class AgenteLocal:
                                "cache": cache.get("read") or 0, **estimado})
             elif tipo == "error":
                 e = evento.get("error") or {}
-                error("OpenCode: " + str((e.get("data") or {}).get("message") or e.get("message") or e.get("name")
-                                         or e))
+                error(ajeno(self.nombre, (e.get("data") or {}).get("message") or e.get("message") or e.get("name") or e))
         else:
             item = evento.get("item") or {}
             if tipo == "thread.started":
@@ -566,7 +567,7 @@ class AgenteLocal:
                 emitir("uso", {"entrada": u.get("input_tokens") or 0, "salida": u.get("output_tokens") or 0,
                                "costo_usd": None, "cache": u.get("cached_input_tokens") or 0})
             elif tipo in ("turn.failed", "error"):
-                error("Codex: " + str((evento.get("error") or {}).get("message") or evento.get("message") or evento))
+                error(ajeno(self.nombre, (evento.get("error") or {}).get("message") or evento.get("message") or evento))
 
     # ------------------------------------------------------------ un pedido
     def correr(self, texto, sistema, modo, al_evento=None, cancelado=None, adjuntos=()):
@@ -643,7 +644,7 @@ class AgenteLocal:
                                            cwd=fija, env={**entorno_cli(self.ruta), **extra}, **LANZAR)
             except OSError as e:
                 falta = " A la PC le falta memoria: cerrá programas y probá de nuevo." if SIN_MEMORIA.search(str(e)) else ""
-                raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}): {e}{falta}") from None
+                raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}).{falta}{DETALLE}{e}") from None
             errores = deque(maxlen=40)
             lector = threading.Thread(target=lambda: errores.extend(
                 l.decode("utf-8", "replace").rstrip() for l in proceso.stderr), daemon=True)
@@ -708,12 +709,12 @@ class AgenteLocal:
         elif mudo.is_set():
             detalle = " ".join(errores)[-500:]
             emitir("error", f"{self.nombre} no contestó en {self.tope_callado} s" +
-                   (f": {detalle}" if detalle else ". Elegí otro modelo y probá de nuevo."))
+                   ". Elegí otro modelo y probá de nuevo." + (DETALLE + detalle if detalle else ""))
             resultado["motivo"] = "error"
         elif estado["error"] or proceso.returncode != 0:
             if not estado["error"]:
                 detalle = " ".join(errores)[-500:] or f"código de salida {proceso.returncode}"
-                emitir("error", f"{self.nombre} terminó con error: {detalle}")
+                emitir("error", ajeno(self.nombre, detalle))
             comando = AGENTES[self.tipo][1]
             sesion = pedir_sesion(self.nombre, comando)
             if (NO_LOGUEADO.search(" ".join(errores) + estado["error"])      # y no es otra cosa que ya se reconoce

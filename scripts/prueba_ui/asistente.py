@@ -1019,7 +1019,7 @@ def pedido():
             QTest.mouseClick(tarjeta.b_cancelar, Qt.LeftButton)
         esperar(p, aplicar=False)
         A.reg(AR, f"{como}: no se hace nada y el chat lo dice", v.doc.a_dict() == receta
-              and lineas(p)[-1] == "✗ create_box: CANCELLED" and any("No aprobaste" in t for t in textos(p)[-3:]),
+              and lineas(p)[-1] == "✗ create_box: cancelado" and any("No aprobaste" in t for t in textos(p)[-3:]),
               f"{lineas(p)[-1]} | {textos(p)[-1]}")
 
     p.modo.setCurrentIndex(p.modo.findData("guiar"))
@@ -1090,7 +1090,7 @@ def pedido():
     esperar(p)
     aviso = [t for t in textos(p) if "Terminá o cancelá el comando abierto" in t]
     A.reg(AR, "con un comando abierto, el chat avisa claro que hay que terminarlo o cancelarlo",
-          abierto is not None and lineas(p)[-1] == "✗ create_box: APP_BUSY" and len(aviso) == 1, aviso[-1:])
+          abierto is not None and lineas(p)[-1] == "✗ create_box: OmniCAD está ocupado" and len(aviso) == 1, aviso[-1:])
     A.foto(v, "asistente_app_busy")
     if v.panel is not None:
         v.panel.cancelar()
@@ -1102,7 +1102,7 @@ def pedido():
     escribir(p, "como hago una caja", Qt.Key_Return)
     esperar(p)
     A.reg(AR, "modo Explicar no cambia el documento", len(v.doc.operaciones) == n and lineas(p)[-1] ==
-          "✗ create_box: TOOL_NOT_AVAILABLE", lineas(p)[-1])
+          "✗ create_box: no se puede en este modo", lineas(p)[-1])
     # IA-8: la pregunta de cómo se hace va a la ayuda local y la respuesta cita la fuente.
     p.guion = [Respuesta(herramientas=[PedidoHerramienta("a1", "search_help", {"query": "empalme"})]),
                Respuesta(texto="Con fillet (fuente: herramienta fillet).")]
@@ -1132,7 +1132,7 @@ def pedido():
         suelta.set()
         esperar(p)
         A.reg(AR, f"{como} corta el pedido: no se crea nada", cancelando and len(v.doc.operaciones) == n
-              and lineas(p)[-1] == "✗ create_box: CANCELLED" and p.b_enviar.text() == "Enviar", lineas(p)[-1])
+              and lineas(p)[-1] == "✗ create_box: cancelado" and p.b_enviar.text() == "Enviar", lineas(p)[-1])
     p.crear_proveedor = lambda _cfg: ProveedorFalso(p.guion)
     QTest.keyClick(p.campo, Qt.Key_Escape)
     A.reg(AR, "Esc sin pedido en curso devuelve el foco al visor", QApplication.focusWidget() is v.visor

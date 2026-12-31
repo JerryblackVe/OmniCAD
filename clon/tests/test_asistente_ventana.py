@@ -350,6 +350,12 @@ def test_los_gratis_de_opencode_en_gris_y_el_error_una_sola_vez(abrir):
     s._pedido = ("opencode", "", "", "")
     s._lista = {"modelos": ["openai/x", "opencode/beam-free"], "variantes": {}, "no_van": ["opencode/beam-free"], "motivo": ""}
     s._mostrar_modelos()
+    assert "/connect" not in s.nota.text()
+    s._lista["modelos"] = s._lista["no_van"]                 # usuario nuevo, sin cuenta: qué hacer
+    s._mostrar_modelos()
+    assert "/connect" in s.nota.text()
+    s._lista["modelos"] = ["openai/x", "opencode/beam-free"]
+    s._mostrar_modelos()
     modelo = s.modelo.model()
     assert modelo.item(1).isEnabled() and not modelo.item(2).isEnabled()
     assert "No disponible" in s.modelo.itemData(2, Qt.ToolTipRole)
