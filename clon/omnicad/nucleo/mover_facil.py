@@ -262,9 +262,11 @@ def imanes(mn, mx, otras, umbral, ejes=(0, 1)):
                                           (mn[eje], omn[eje], 2, "borde"), (mx[eje], omx[eje], 2, "borde"),
                                           (centro[eje], oc, 3, "centro")):
                 cands.append((suyo - mio, suyo, orden, f"{que} de {nombre}", nombre))
-        cands = [c for c in cands if abs(c[0]) < umbral]
+        # el centro con centro de otra pieza tira más fuerte: es lo que se busca y, si no, lo tapan sus bordes
+        fuerza = lambda c: 1.6 if c[2] == 3 and c[4] else 1.0  # noqa: E731
+        cands = [c for c in cands if abs(c[0]) < umbral * fuerza(c)]
         if cands:
-            d, coord, _o, texto, nombre = min(cands, key=lambda c: (round(abs(c[0]), 6), c[2]))
+            d, coord, _o, texto, nombre = min(cands, key=lambda c: (round(abs(c[0]) / fuerza(c), 6), c[2]))
             corr[eje] = d
             hallados.append((eje, float(coord), texto, nombre))
     return corr, hallados

@@ -118,7 +118,7 @@ def test_iman_a_borde_y_centro_con_cartel_y_guia(abrir):
     v, _p, c = abrir()
     _arrastrar_pieza(v, c, -20, 6)                        # y de la pieza quedaría en [-4, 16]: el borde de la base es 15
     assert np.allclose(c.pos[:2], [-20, 5])
-    assert "borde de Cuerpo1" in c.cartel and c.cartel.startswith("Pegada a: ")
+    assert "borde de Cuerpo1" in c.cartel and c.cartel.startswith("Alineada con: ")      # no se tocan
     assert "mover_facil_guias" in v.visor._capas
     _arrastrar_pieza(v, c, 0, -4)
     assert np.allclose(c.pos[:2], [-20, 0]) and "centro de" in c.cartel
@@ -585,3 +585,50 @@ def test_juntar_un_perno_con_su_agujero_queda_concentrico(abrir):
     assert pos is not None, motivo
     mn, mx = mf.caja(c.pieza, pos)
     assert np.allclose((mn + mx)[:2] / 2, 0, atol=1e-4)
+
+
+def test_tarjeta_despues_medida_y_enter_aplica_sin_cerrar(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+
+    def teclear(texto):
+        for letra in texto:
+            QTest.keyClicks(QApplication.focusWidget(), letra)
+
+    def enter():
+        QTest.keyClick(QApplication.focusWidget(), Qt.Key_Return)
+        QApplication.processEvents()
+
+    campo = p.widgets["dy"]
+    campo.setFocus()
+    campo.selectAll()
+    teclear("35")
+    QApplication.processEvents()
+    QTest.mouseClick(c.caja_medida, Qt.LeftButton, pos=c.caja_medida.rect().center())
+    QApplication.processEvents()
+    teclear("20")
+    enter()
+    assert not p.cerrando and np.allclose(c.pos[:2], (0, 20))        # sigue para el mismo lado y no cierra
+    v.visor.setFocus()                                               # y tecleando directo sobre el dibujo
+    teclear("1 cm")
+    enter()
+    assert not p.cerrando and np.allclose(c.pos[:2], (0, 10))
+
+
+def test_escrito_mal_en_la_tarjeta_se_explica_en_palabras_simples(abrir):
+    _v, p, _c = abrir()
+    _c.elegir(PIEZA)
+    for mal in ("", "hola"):
+        p.widgets["dx"].setText(mal)
+        p._calcular_previa()
+        assert p.mensaje.text() == "Escribí un número, por ejemplo 20"
+
+
+def test_la_barra_no_salta_entre_clics(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    antes = c.barra.pos()
+    for hacer in (lambda: c.girar(90), c.apoyar, lambda: c.girar(90)):
+        hacer()
+        QApplication.processEvents()
+        assert c.barra.pos() == antes

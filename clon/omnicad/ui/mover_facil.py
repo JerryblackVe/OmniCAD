@@ -7,7 +7,7 @@ recalcula recién al aceptar (ver `comandos/mover_facil.py`). Los valores viven 
 import math
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, Qt
+from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QTimer, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
 
@@ -135,7 +135,7 @@ class ControlMoverFacil(QObject):
         self.juntando = self.previa = None     # el paso de «Juntar» y la posición que muestra antes del segundo clic
         self.union = None                      # (punto, eje, clase) de lo último que se juntó
         self.resalte = None                    # el rasgo que se va a tocar
-        self._rasgos = {}
+        self._rasgos, self._indices = {}, {}
         self.direccion = np.array([1.0, 0.0])  # hacia dónde se corrió por última vez (la medida escrita va para ahí)
         self.modo = "plano"                    # qué muestra la medida: plano | altura | giro
         self.copiar, self._corrido_copia = False, None
@@ -143,12 +143,14 @@ class ControlMoverFacil(QObject):
         self._drag = self._original = None
         self.dibujo = _Dibujo(self)
         self.dibujo.show()
-        self._armar_medida()
+        self.lugar_barra = None        # se elige al tomar la pieza y no se mueve entre clics ni al arrastrar
         self._armar_barra()
         self.visor.installEventFilter(self)
         panel.installEventFilter(self)         # la tarjeta se acomoda después de abrir: los botones se corren con ella
-        self.visor.camara_cambiada.connect(self.refrescar)
+        self.visor.camara_cambiada.connect(self._reacomodar)
         self.visor.set_filtro(None)            # los clics son del control: sin resaltes en el lugar viejo
+        for clave in CLAVES:
+            panel.widgets[clave].editingFinished.connect(self.completar)
         self.cargar()
         if elegida in self.piezas:
             self.elegir(elegida)
@@ -158,7 +160,7 @@ class ControlMoverFacil(QObject):
     # ------------------------------------------------------------ piezas
     def cargar(self):
         """Las piezas a la vista, con la malla que ya dibuja el visor (sin volver a teselar)."""
-        self.estado, self.piezas, self._rasgos = self.ctx.estado, {}, {}
+        self.estado, self.piezas, self._rasgos, self._indices = self.ctx.estado, {}, {}, {}
         self._mallas = {m["id"]: m["v"] for m in self.visor._mallas if len(m["v"])}
         self._aristas = {m["id"]: m["seg"] for m in self.visor._mallas if len(m["seg"])}
         if self.pieza and self.pieza.id not in self._mallas:
@@ -189,7 +191,7 @@ class ControlMoverFacil(QObject):
         self.pieza = self.preparar(ident)
         self.pos, self.direccion, self.modo = np.zeros(6), np.array([1.0, 0.0]), "plano"
         self.eje_giro, self.angulo, self.fuerte = 2, 0.0, None
-        self.pivote = self.union = None
+        self.pivote = self.union = self.lugar_barra = None
         self.salir_de_juntar()
         self.copiar, self._corrido_copia, self.cartel, self.guias = False, None, "", []
         self.boton_copiar.setChecked(False)
@@ -197,6 +199,11 @@ class ControlMoverFacil(QObject):
 
     def movida(self):
         return bool(np.any(np.abs(self.pos[:3]) > 1e-6) or np.any(np.abs((self.pos[3:] + 180) % 360 - 180) > 1e-6))
+
+    def _reacomodar(self):
+        """La vista o el tamaño cambiaron: la barra vuelve a elegir lugar."""
+        self.lugar_barra = None
+        self.refrescar()
 
     def pendiente(self):
         return self.pieza is not None and (self.copiar or self.movida())
@@ -235,6 +242,17 @@ class ControlMoverFacil(QObject):
         pos[2] = altura - self.altura(pos)
         return pos
 
+    def completar(self):
+        """Al salir de un campo, lo escrito queda con su unidad («20» → «20 mm»). Si está mal, no se toca."""
+        if self.pieza is None or self.visor is None:
+            return
+        try:
+            pos = self.leer(self.panel.valores)
+        except (ValueError, ErrorExpresion):
+            return
+        if np.allclose(pos, self.pos, atol=0.01):
+            self.escribir(self.pos)
+
     # ------------------------------------------------------------ choques
     def choca_con(self, pos, ignorar=()):
         """La primera pieza en la que quedaría metida, o None."""
@@ -260,12 +278,20 @@ class ControlMoverFacil(QObject):
             meta[:3] += corr
         meta[2] += max(0.0, self.piso() - self.altura(meta))
         pos, freno = self._frenar(meta, ignorar)
-        textos = [t for eje, _c, t, _n in hallados if abs(pos[eje] - meta[eje]) < 1e-3]
-        if freno is not None and not any(freno.nombre in t for t in textos):
-            textos.insert(0, f"cara de {freno.nombre}")
-        self.cartel = "Pegada a: " + " y ".join(dict.fromkeys(textos)) if textos else ""
+        self.cartel = self._que_quedo(pos, [(t, n) for eje, _c, t, n in hallados if abs(pos[eje] - meta[eje]) < 1e-3], freno)
         self.guias = [(eje, c, n) for eje, c, _t, n in hallados if abs(pos[eje] - meta[eje]) < 1e-3]
         self.escribir(pos)
+
+    def _que_quedo(self, pos, hallados, freno):
+        """El cartel del imán: «Pegada a» es solo lo que de verdad toca; lo demás queda «Alineada con»."""
+        toca = {o.nombre for o in self.otras() if mf.se_tocan(self.pieza, pos, o)}
+        pegada = [t for t, n in hallados if n in toca or t == "la cama"]
+        alineada = [t for t, n in hallados if t not in pegada]
+        if freno is not None and not any(freno.nombre in t for t in pegada):
+            pegada.insert(0, f"cara de {freno.nombre}")
+        partes = [f"{verbo} {' y '.join(dict.fromkeys(t))}" for verbo, t in (("Pegada a:", pegada),
+                                                                             ("Alineada con:", alineada)) if t]
+        return " · ".join(partes)
 
     # ------------------------------------------------------------ botones
     def centro_giro(self):
@@ -555,31 +581,28 @@ class ControlMoverFacil(QObject):
         self.escribir(meta)
 
     # ------------------------------------------------------------ medida y barra
-    def _armar_medida(self):
-        self.medida = QFrame(self.visor, objectName="medida_facil")
-        fila = QHBoxLayout(self.medida)
-        fila.setContentsMargins(8, 3, 3, 3)
-        self.nombre_medida = QLabel()
+    def _armar_barra(self):
+        """El único flotante: la medida y, al lado, los botones."""
+        self.barra = QFrame(self.visor, objectName="barra_facil")
+        fila = QHBoxLayout(self.barra)
+        fila.setContentsMargins(6, 5, 5, 5)
+        fila.setSpacing(4)
+        self.nombre_medida = QLabel(objectName="nombre_medida")
+        self.nombre_medida.setFixedWidth(self.nombre_medida.fontMetrics().horizontalAdvance("Inclinar") + 12)
         self.caja_medida = QLineEdit(toolTip="Medida: escribí un número y apretá Enter")
-        self.caja_medida.setFixedWidth(88)
+        self.caja_medida.setFixedWidth(84)
         self.caja_medida.setAccessibleName("Medida")
         self.caja_medida.installEventFilter(self)
         fila.addWidget(self.nombre_medida)
         fila.addWidget(self.caja_medida)
-        self.medida.hide()
-
-    def _armar_barra(self):
-        self.barra = QFrame(self.visor, objectName="barra_facil")
-        fila = QHBoxLayout(self.barra)
-        fila.setContentsMargins(5, 5, 5, 5)
         botones = []
         for texto, ayuda, hacer, marcable in (
-                ("⇥ Juntar", "Juntar: tocá una parte de tu pieza y después adónde va", self.juntar, True),
-                ("⇆ Dar vuelta", "Dar vuelta sobre la unión", lambda _=False: self.dar_vuelta(), False),
-                ("↻ Girar 90°", "Girar un cuarto de vuelta", lambda _=False: self.girar(90), False),
-                ("↓ Apoyar", "Apoyar: bajar hasta tocar la cama", lambda _=False: self.apoyar(), False),
+                ("Juntar", "Juntar: tocá una parte de tu pieza y después adónde va", self.juntar, True),
+                ("Dar vuelta", "Dar vuelta sobre la unión", lambda _=False: self.dar_vuelta(), False),
+                ("Girar 90°", "Girar un cuarto de vuelta", lambda _=False: self.girar(90), False),
+                ("Apoyar", "Apoyar: bajar hasta tocar la cama", lambda _=False: self.apoyar(), False),
                 ("Copiar", "Copiar: deja la original y mueve una igual", self.poner_copia, True),
-                ("+ Unir", "Unir con la pieza que toca", lambda _=False: self.unir(), False)):
+                ("Unir", "Unir con la pieza que toca", lambda _=False: self.unir(), False)):
             b = QToolButton(text=texto, toolTip=ayuda, checkable=marcable, focusPolicy=Qt.NoFocus)
             b.clicked.connect(hacer)
             fila.addWidget(b)
@@ -634,6 +657,31 @@ class ControlMoverFacil(QObject):
         self.refrescar()
 
     # ------------------------------------------------------------ dibujo
+    def _resaltar(self, m):
+        """La pieza elegida se ve sólida: teñida por las caras que miran a la cámara y con el borde de esas caras."""
+        v, pieza = self.visor, self.pieza
+        verde = temas.rgb_f(temas.color("acento"))
+        vertices = pieza.v @ m[:3, :3].T + m[:3, 3]
+        tris = vertices[pieza.t]
+        mirada = v.rayo(QPointF(v.width() / 2, v.height() / 2))[1]
+        de_frente = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]) @ mirada < -1e-9
+        if not pieza.cerrada:                        # una superficie se ve de los dos lados
+            de_frente[:] = True
+        v.set_capa("mover_facil_tinte", [("tris", tris[de_frente].reshape(-1, 3), verde, 0.35)])
+        if pieza.es_caja:          # una malla pesada se marca con su caja: mover todas sus aristas trababa el arrastre
+            segmentos = pieza.tris[:, [0, 1, 1, 2]].reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+        else:
+            if pieza.id not in self._indices:      # qué vértice de la malla es cada punta de arista (se busca una vez)
+                donde = {tuple(p): i for i, p in enumerate(np.round(pieza.v, 3))}
+                puntas = np.round(np.asarray(self._aristas.get(pieza.id, np.zeros((0, 3))), float), 3)
+                self._indices[pieza.id] = np.array([donde.get(tuple(p), -1) for p in puntas], int).reshape(-1, 2)
+            par = self._indices[pieza.id]
+            visto = np.zeros(len(vertices) + 1, bool)
+            visto[pieza.t[de_frente]] = True
+            visto[-1] = True                        # una punta que no está en la malla no esconde su arista
+            segmentos = vertices[par[visto[par].all(1)].ravel()] if len(par) else np.zeros((0, 3))
+        v.set_capa("mover_facil_elegida", [("lineas", segmentos, verde, 2.5)])
+
     def refrescar(self):
         """Mueve la malla dibujada y acomoda flecha, punto, medida, botones y guías."""
         if self.visor is None:
@@ -643,7 +691,6 @@ class ControlMoverFacil(QObject):
         self.dibujo.raise_()
         if self.pieza is None:
             self.asas = None
-            self.medida.hide()
             self.barra.hide()
             self.cartel = self.cartel or "Tocá una pieza y arrastrala"
             self.donde_cartel = QPointF(v.width() / 2 - 100, 12)
@@ -664,12 +711,7 @@ class ControlMoverFacil(QObject):
                                                               temas.rgb_f(temas.color("texto_tenue")), 0.45)])
         self._poner_guias()
         m = mf.matriz(self.pieza, visto)
-        aristas = self._aristas.get(ident)
-        if self.pieza.es_caja:          # una malla pesada se marca con su caja: mover todas sus aristas trababa el arrastre
-            t = self.pieza.tris
-            aristas = t[:, [0, 1, 1, 2]].reshape(-1, 3)
-        v.set_capa("mover_facil_elegida", None if aristas is None else
-                   [("lineas", aristas @ m[:3, :3].T + m[:3, 3], temas.rgb_f(temas.color("acento")), 2.0)])
+        self._resaltar(m)
         v.update()
         mvp = v.matriz_mvp()
         mn, mx = mf.caja(self.pieza, self.pos)
@@ -677,7 +719,6 @@ class ControlMoverFacil(QObject):
         esquinas = [q for q in esquinas if q is not None]
         if not esquinas:
             self.asas = None
-            self.medida.hide()
             self.barra.hide()
             self.dibujo.update()
             return
@@ -753,48 +794,53 @@ class ControlMoverFacil(QObject):
         return QRect(int(x), int(y), ancho, alto)
 
     def _ubicar_widgets(self, dibujo):
-        self.boton_vuelta.setVisible(self.union is not None)
         nombre, texto = self.valor_medida()
         self.nombre_medida.setText(nombre)
         if not self.caja_medida.hasFocus():
             self.caja_medida.setText(texto)
             self.caja_medida.setStyleSheet("")
-        otra, motivo = self.para_unir() if self._drag is None else (None, "")
+        self.boton_vuelta.setEnabled(self.union is not None)
+        self.boton_vuelta.setToolTip("Dar vuelta sobre la unión" if self.union is not None
+                                     else "No disponible: primero usá «Juntar»")
         if self._drag is None:
+            otra, motivo = self.para_unir()
             self.boton_unir.setEnabled(otra is not None)
             self.boton_unir.setToolTip("Unir con la pieza que toca" if otra is not None else f"No disponible: {motivo}")
         v = self.visor
         mvp = v.matriz_mvp()
         zonas = [(r, 100) for r in self._cubierto()]
         for o in self.otras():
-            q = [v.proyectar((x, y, z), mvp) for x in (o.mn[0], o.mx[0]) for y in (o.mn[1], o.mx[1])
-                 for z in (o.mn[2], o.mx[2])]
-            if o.id != self.pieza.id and all(q):
-                xs, ys = [p.x() for p in q], [p.y() for p in q]
-                zonas.append((QRect(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)), int(max(ys) - min(ys))), 6))
+            r = self._en_pantalla([(x, y, z) for x in (o.mn[0], o.mx[0]) for y in (o.mn[1], o.mx[1])
+                                   for z in (o.mn[2], o.mx[2])], mvp)
+            if o.id != self.pieza.id and r is not None:
+                zonas.append((r, 6))
         for _linea, p in self.asas["aros"].values():
             zonas.append((QRect(int(p.x()) - 14, int(p.y()) - 14, 28, 28), 40))
         if self.asas["flecha"]:
             p = self.asas["flecha"][1]
             zonas.append((QRect(int(p.x()) - 14, int(p.y()), 28, ALTO_FLECHA), 40))
-        self.medida.setVisible(self.juntando is None)
-        for w in (self.medida, self.barra) if self.juntando is None else (self.barra,):
-            w.adjustSize()
-            r = self._colocar(w.width(), w.height(), dibujo, zonas)
-            w.setGeometry(r)
-            zonas.append((r, 100))
-            w.show()
-            w.raise_()
+        self.barra.adjustSize()
+        tarjeta = zonas[0][0] if zonas and not self.panel.isHidden() else QRect()
+        if self.lugar_barra is None or self.lugar_barra.intersects(tarjeta):
+            self.lugar_barra = self._colocar(self.barra.width(), self.barra.height(), dibujo, zonas)
+        self.barra.setGeometry(QRect(self.lugar_barra.topLeft(), self.barra.size()))
+        self.barra.show()
+        self.barra.raise_()
         fm = self.dibujo.fontMetrics()
-        ancho = fm.horizontalAdvance(self.cartel) + 20
-        junto = self.medida.geometry() if self.juntando is None else dibujo
+        junto = dibujo                              # el cartel, pegado a la pieza
         if self.resalte is not None:               # «Juntar»: el nombre, al lado de lo que se va a tocar
-            q = [v.proyectar(x, mvp) for x in self.resalte["dibujo"]]
-            if all(q):
-                xs, ys = [p.x() for p in q], [p.y() for p in q]
-                junto = QRect(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)) + 1, int(max(ys) - min(ys)) + 1)
-        r = self._colocar(ancho, fm.height() + 10, junto, [*zonas, (dibujo, 20)])
+            junto = self._en_pantalla(self.resalte["dibujo"], mvp) or junto
+        r = self._colocar(fm.horizontalAdvance(self.cartel) + 20, fm.height() + 10, junto,
+                          [*zonas, (dibujo, 20), (self.barra.geometry(), 100)])
         self.donde_cartel = QPointF(r.topLeft())
+
+    def _en_pantalla(self, puntos, mvp):
+        """El rectángulo de pantalla que ocupan esos puntos del mundo, o None si alguno queda detrás de la cámara."""
+        q = [self.visor.proyectar(x, mvp) for x in puntos]
+        if not all(q):
+            return None
+        xs, ys = [p.x() for p in q], [p.y() for p in q]
+        return QRect(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)) + 1, int(max(ys) - min(ys)) + 1)
 
     def _poner_guias(self):
         """Las líneas amarillas del imán: a lo largo de la coordenada pegada, abarcando las dos piezas."""
@@ -930,6 +976,12 @@ class ControlMoverFacil(QObject):
 
     def soltar(self):
         self._drag, self.fuerte = None, None
+        if self.pieza is not None:          # solo si la pieza arrastrada quedó abajo de la barra se busca otro lugar
+            mn, mx = mf.caja(self.pieza, self.pos)
+            r = self._en_pantalla([(x, y, z) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])],
+                                  self.visor.matriz_mvp())
+            if r is not None and self.lugar_barra is not None and r.intersects(self.lugar_barra):
+                self.lugar_barra = None
         self.refrescar()
 
     def subir(self, mm):
@@ -952,15 +1004,25 @@ class ControlMoverFacil(QObject):
                     self.visor.setFocus()
                     self.refrescar()
                 return True                 # Enter en la medida aplica el número; no sigue hasta la tarjeta
-            if t == QEvent.FocusIn:
-                self.caja_medida.selectAll()
+            if t in (QEvent.FocusIn, QEvent.MouseButtonRelease):
+                # después del clic, que si no deja el cursor en el medio y lo escrito se pega al número que había
+                QTimer.singleShot(0, self.caja_medida.selectAll)
             return False
         if obj is self.panel:
             if t in (QEvent.Move, QEvent.Resize, QEvent.Show) and self.visor is not None:
                 self.refrescar()
             return False
+        if (t in (QEvent.KeyPress, QEvent.ShortcutOverride) and self.pieza is not None and self.juntando is None
+                and e.text() and e.text() in "0123456789-.," and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
+            if t == QEvent.KeyPress:           # un número tecleado sobre el dibujo va a la medida, no se pierde
+                self.caja_medida.setFocus(Qt.ShortcutFocusReason)
+                self.caja_medida.setText(e.text())
+                self.caja_medida.deselect()
+                QTimer.singleShot(0, self.caja_medida.deselect)
+            e.accept()
+            return True
         if t == QEvent.Resize:
-            self.refrescar()
+            self._reacomodar()
         elif t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
             return self.apretar(e.position())
         elif t == QEvent.MouseButtonDblClick and e.button() == Qt.LeftButton:
@@ -1017,14 +1079,15 @@ class ControlMoverFacil(QObject):
         v, self.visor = self.visor, None
         v.removeEventFilter(self)
         self.panel.removeEventFilter(self)
-        v.camara_cambiada.disconnect(self.refrescar)
+        v.camara_cambiada.disconnect(self._reacomodar)
         if self.pieza is not None:
             v.transformaciones.pop(self.pieza.id, None)
         v.set_capa("mover_facil_original", None)
         v.set_capa("mover_facil_elegida", None)
+        v.set_capa("mover_facil_tinte", None)
         v.set_capa("mover_facil_guias", None)
         v.unsetCursor()
-        for w in (self.dibujo, self.medida, self.barra):
+        for w in (self.dibujo, self.barra):
             w.hide()
             w.deleteLater()
         v.update()

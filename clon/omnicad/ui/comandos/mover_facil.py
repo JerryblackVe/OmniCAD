@@ -62,8 +62,8 @@ class MoverFacil(Comando):
             raise ErrorComando("Tocá una pieza para moverla.")
         try:
             return c.leer(v)
-        except ErrorExpresion:
-            raise
+        except ErrorExpresion as e:           # «Expresión vacía», «Nombre desconocido»: en palabras de todos
+            raise ErrorComando("Escribí un número, por ejemplo 20") from e
         except ValueError as e:
             raise ErrorComando(str(e)) from e
 
@@ -76,6 +76,12 @@ class MoverFacil(Comando):
         pos = self._leer(v)
         if not np.allclose(pos, c.pos, atol=0.01):      # lo cambiaron escribiendo en la tarjeta
             c.avisar_metida(pos)
+            if not np.allclose(pos[:2], c.pos[:2], atol=0.01):   # la medida sigue lo último que se cambió
+                c.modo = "plano"
+                if np.linalg.norm(pos[:2]) > 1e-6:
+                    c.direccion = pos[:2] / np.linalg.norm(pos[:2])
+            elif abs(pos[2] - c.pos[2]) > 0.01:
+                c.modo = "altura"
             c.pos, c.union = pos, None
         c.refrescar()
 
