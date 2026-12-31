@@ -963,7 +963,8 @@ def _calcular(num, estado):
             fuentes = frozenset(nombrados or _cuerpos_de_forma(ent.forma, estado))
             op_fuentes[idx_f] = (oid, fuentes, formas[idx_f][0])
             suyas = [(h, o) for h, o, _objetivo, t in estado.herramientas.get(oid, ()) if o in ("unir", "cortar") and t == "solido"]
-            if not suyas and num.get("version_repetir") not in (1, 2):      # B-2550: chaflán, empalme
+            solido = formas[idx_f][1] == "solido"                 # el retoque de una superficie no tiene volumen
+            if not suyas and solido and num.get("version_repetir") not in (1, 2):      # B-2550: chaflán, empalme
                 suyas = _herramientas_del_retoque(estado, oid)
             if suyas and num.get("version_repetir") != 1:
                 op_herramientas[idx_f] = (suyas, fuentes)
@@ -1253,7 +1254,7 @@ def _misma_pieza(cand, pieza, agregadas=()):
     """B-2254: ¿`cand` es la misma pieza que `pieza`, puesta en otro lado? Mismas medidas y cada cara suya apoya en una
     superficie que `pieza` también tiene: un cilindro que entra en la caja de un cubo no es un cubo. Y al revés, contando
     las herramientas que los pasos le pusieron (`agregadas`, sobre `pieza`): un bloque liso no es la pieza escalonada."""
-    # shortcut: un chaflán o empalme no deja herramienta y ahí no se mira al revés (un bloque liso pasa por una pieza
+    # shortcut: en un paso de antes (version_repetir 2) un chaflán o empalme no tiene herramienta y ahí no se mira al revés (un bloque liso pasa por una pieza
     # escalonada de la misma caja); hace falta la pieza de antes del paso, que hoy el núcleo no guarda
     from OCP.BRep import BRep_Tool
     from OCP.BRepTools import BRepTools

@@ -1960,5 +1960,7 @@ def test_en_cara_cilindrica_la_fila_da_la_vuelta_entera(activar):
     op = sesion.doc.operaciones[-1].id
     angulos = sorted(round(math.degrees(math.atan2(y, x)) % 360) for x, y, _z in _centros(sesion, op))
     assert angulos == list(range(30, 360, 30))
-    _llamar(sesion, "edit_feature", feature=op, params={"version_repetir": 2})
+    _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 14})       # la 13ª cae en el original: no se repite
+    assert len(_cuerpos_del(sesion, op)) == 11
+    _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 12, "version_repetir": 2})
     assert len(_cuerpos_del(sesion, op)) == 5

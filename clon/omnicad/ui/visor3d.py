@@ -2058,6 +2058,7 @@ class Visor3D(QOpenGLWidget):
         self.filtro = set(filtros) if filtros else None
         # con perfiles elegibles, una letra resalta (y elige) todo su texto; el panel lo apaga en campos de uno solo
         self.texto_entero = bool(self.filtro and "perfil" in self.filtro)
+        self.cuerpo_primero = False      # B-2576: lo vuelve a prender la tarjeta para su campo activo
         if self.filtro is None:
             self.cuerpos_de_previa = frozenset()
             self.formas_para_elegir = None
