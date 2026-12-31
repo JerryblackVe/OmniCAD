@@ -15,6 +15,7 @@ from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fus
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_Transform
 from OCP.BRepCheck import BRepCheck_Analyzer
+from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp, BRepGProp_Face
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
@@ -173,6 +174,17 @@ def _compuesto(formas):
     for f in formas[1:]:
         total = _unir(total, f)
     return total
+
+
+def lo_que_toca(herramienta, pieza):
+    """Los sólidos de `herramienta` (un conector cada uno) que tocan `pieza`, en una sola forma; None si ninguno."""
+    suyos, e = [], TopExp_Explorer(herramienta, TopAbs_SOLID)
+    while e.More():
+        d = BRepExtrema_DistShapeShape(e.Current(), pieza)
+        if d.IsDone() and d.Value() < 1e-6:
+            suyos.append(e.Current())
+        e.Next()
+    return _compuesto(suyos)
 
 
 # ------------------------------------------------------------------ el corte
