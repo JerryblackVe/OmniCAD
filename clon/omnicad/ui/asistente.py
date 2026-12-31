@@ -718,6 +718,9 @@ class PanelAsistente(QDockWidget):
                                           f"{adjuntos.MAXIMO} por pedido. También: Ctrl+V con una imagen copiada, o "
                                           "arrastrar archivos al panel.")
         self.b_clip.clicked.connect(self.elegir_archivos)
+        linea = QFrame(objectName="linea_asistente")
+        linea.setFixedHeight(1)
+        lay.addWidget(linea)
         lay.addWidget(self.campo)
         self.aviso_permisos = QLabel(AVISO_SIN_PREGUNTAR, objectName="aviso_permisos", wordWrap=True,
                                      toolTip=DETALLE_SIN_PREGUNTAR)

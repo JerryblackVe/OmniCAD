@@ -5,7 +5,7 @@ La clave solo pasa del campo tapado a `llavero.guardar`: no va a preferencias, a
 """
 from PySide6.QtCore import QSize, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from .. import llavero
@@ -295,6 +295,7 @@ class SeccionIA(QWidget):
         else:
             posibles = ()
         puede = self.lista(p)
+        self.modelo.setEnabled(puede)
         for clave, b in self.chips.items():
             hay = puede and clave in posibles
             b.setEnabled(hay)
@@ -385,6 +386,8 @@ class TarjetaFaltaIA(QFrame):
 
     def __init__(self):
         super().__init__(objectName="tarjeta_ia")
+        self.setMinimumWidth(90)         # en angosto los botones bajan (resizeEvent) en vez de cortarse
+        self._con_boton = []             # (fila, lo que mide su texto) de cada «texto · botón»
         v = QVBoxLayout(self)
         v.setContentsMargins(10, 8, 10, 8)
         v.setSpacing(5)
@@ -426,27 +429,44 @@ class TarjetaFaltaIA(QFrame):
         self.clave.returnPressed.connect(self._guardar)
         pie = QLabel("Después de instalar, tocá «Buscar de nuevo».", wordWrap=True)
         temas.poner_rol(pie, "tenue")
-        v.addWidget(pie)
+        pie.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.b_buscar = QPushButton("Buscar de nuevo", objectName="boton_primario", autoDefault=False,
                                     toolTip="<b>Buscar de nuevo</b><br>Vuelve a mirar qué IA hay en esta PC.")
         self.b_buscar.clicked.connect(self.buscar.emit)
-        v.addWidget(self.b_buscar, 0, Qt.AlignRight)
+        abajo = QBoxLayout(QBoxLayout.LeftToRight)
+        abajo.addWidget(pie, 1)
+        abajo.addWidget(self.b_buscar, 0, Qt.AlignRight)
+        v.addLayout(abajo)
+        self._con_boton.append((abajo, self.b_buscar, 110))
         self.cerrar_formulario()
 
     def _fila(self, v, titulo, detalle, texto, nombre, ayuda):
         fila = QWidget(objectName="fila_ia")
         fila.setAttribute(Qt.WA_StyledBackground, True)
-        h = QHBoxLayout(fila)
+        h = QBoxLayout(QBoxLayout.LeftToRight, fila)
         h.setContentsMargins(0, 0, 0, 0)
-        etiqueta = QLabel(f"<b>{titulo}</b><br>{detalle}", wordWrap=True)
-        etiqueta.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        etiqueta.ensurePolished()
-        etiqueta.setMinimumWidth(etiqueta.fontMetrics().horizontalAdvance("Claude Code") + 12)   # el nombre, entero
+        textos = QVBoxLayout()
+        textos.setSpacing(0)
+        for texto_fila, rol in ((titulo, None), (detalle, "tenue")):
+            etiqueta = QLabel(texto_fila, wordWrap=True)
+            etiqueta.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            etiqueta.ensurePolished()
+            etiqueta.setMinimumWidth(etiqueta.fontMetrics().horizontalAdvance("Claude Code") + 12)   # el nombre, entero
+            if rol:
+                temas.poner_rol(etiqueta, rol)
+            textos.addWidget(etiqueta)
         fila.boton = QPushButton(texto, objectName=nombre, autoDefault=False, toolTip=ayuda)
-        h.addWidget(etiqueta, 1)
-        h.addWidget(fila.boton, 0, Qt.AlignVCenter)
+        h.addLayout(textos, 1)
+        h.addWidget(fila.boton, 0, Qt.AlignVCenter | Qt.AlignLeft)
         v.addWidget(fila)
+        self._con_boton.append((h, fila.boton, 110))
         return fila
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        for fila, boton, texto in self._con_boton:
+            entra = self.width() >= texto * self.fontMetrics().height() // 15 + boton.sizeHint().width() + 30
+            fila.setDirection(QBoxLayout.LeftToRight if entra else QBoxLayout.TopToBottom)
 
     def mostrar(self, rutas, alguna):
         self.frase.setText("La que elegiste no está lista. Elegí otra arriba o:" if alguna else

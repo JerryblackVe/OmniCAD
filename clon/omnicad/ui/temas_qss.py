@@ -137,6 +137,7 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #sugerencia_asistente { border-radius: ${radio_mediano}px; }
 #tarjeta_ia { background: $tarjeta; border: 1px solid $borde; border-radius: 10px; }
 #fila_ia { border-top: 1px solid $borde_suave; padding-top: 4px; }
+#linea_asistente { background: $borde; }
 
 #navegador { background: $panel; border: 1px solid $borde; border-radius: ${radio_grande}px; }
 #cabecera_navegador { background: $panel_cabecera; border: 0; border-bottom: 1px solid $borde;
