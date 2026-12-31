@@ -16,8 +16,9 @@ guardar un archivo 3MF para OrcaSlicer con las placas ya armadas.
 - **Guardar para imprimir**: opcional. Escribe un .3mf con una placa por hoja, listo para OrcaSlicer.
 - **Girar para que entren**, **Entre piezas** y **Desde el borde** (en «Más opciones») ajustan el espacio.
 
-Corre una segunda vez sin duplicar: el plugin anota en el archivo qué copias hizo y las rehace. Una pieza que copiaste
-o renombraste vos, aunque se llame «X · copia 2», no se toca.
+Corre una segunda vez sin duplicar: el plugin anota en el archivo qué copias hizo y las rehace, también si cambiaste una
+medida del original. Una copia que moviste o a la que le hiciste algo encima queda como está, cuenta como una de las
+pedidas y te avisa (no va en el 3MF). Una pieza que copiaste o renombraste vos, aunque se llame «X · copia 2», no se toca.
 
 ## Límites
 

@@ -34,8 +34,8 @@ DE_FABRICA = {"patrones_pro": {"version": "1.16.2", "permisos": ("lee", "cambia"
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
               "trace_pro": {"version": "1.4.4", "permisos": ("lee", "cambia", "archivos"),
                             "sha256": "18e500ff27e7e41bb55161ef4cd711075bd71112671fab6db3f5adc0f634c50f"},
-              "organizador_3d": {"version": "0.5.7", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
-                                 "sha256": "d59f9df6c853360647d7898a3878ab99dfcb6d44f30cb4f4b36f636004646366"}}
+              "organizador_3d": {"version": "0.5.8", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
+                                 "sha256": "21016136daca139f2d3be6ad448d0f37c8bb744a11695a0eaeb60ee2dd1a8000"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)

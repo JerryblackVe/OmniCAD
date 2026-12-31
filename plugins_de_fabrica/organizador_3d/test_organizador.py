@@ -132,6 +132,15 @@ def con(**cambios):
 assert org.copias_anteriores(con(), {"b": anotado}) == {"b": "a"}                             # intacta: se rehace
 assert org.copias_anteriores(con(bounding_box={"min": [5.0, 0.0, 0.0], "max": [15.0, 10.0, 5.0]}), {"b": anotado}) == {}   # la movió
 assert org.copias_anteriores(con(volume=480.0), {"b": anotado}) == {}                         # le hizo algo encima
+# B-2568: si el original pasó de 500 a 800 mm³ y la copia quedó igual, cambió con él; si no, le hicieron algo encima.
+def par(v_original, v_copia):
+    return [{**fichas[0], "volume": v_original}, con(volume=v_copia)[1]]
+assert org.copias_anteriores(par(800.0, 800.0), {"b": anotado}) == {"b": "a"} and org.copias_cambiadas(par(800.0, 800.0), {"b": anotado}) == {}
+assert org.copias_anteriores(par(800.0, 480.0), {"b": anotado}) == {} and org.copias_cambiadas(par(800.0, 480.0), {"b": anotado}) == {"b": "a"}
+# La copia cambiada no se copia ni se borra, y cuenta: pedidas 3, ya hay 1 → el plugin pone 2 (nunca menos del original).
+assert org.piezas_elegidas(par(500.0, 480.0), None, {"b": anotado}) == (["a"], [])
+assert org.piezas_elegidas(par(500.0, 480.0), ["b"], {"b": anotado}) == (["a"], [])                  # tocarla es tocar su original
+assert org.cantidades({"cantidad": 3, "_hechas": {"a": 1}}, ["a"]) == [2] and org.cantidades({"cantidad": 1, "_hechas": {"a": 2}}, ["a"]) == [1]
 # Una pieza hecha a mano y llamada «X · copia 2» (no anotada) no se borra aunque el plugin anote otras.
 manual = [*con(), {"id": "c", "name": "X · copia 2", "type": "solid", "volume": 5.0}]
 assert org.piezas_elegidas(manual, None, {"b": anotado}) == (["a", "c"], ["b"])
@@ -258,7 +267,7 @@ def de_punta_a_punta(carpeta):
     pedir(sesion, "rename", target=manual, new_name=f"{caja['name']} · copia 2")
     assert base and otra_vez(1)[0] == 2 and f"{caja['name']} · copia 2" in cuerpos(), cuerpos()
 
-    # «Resultado» cuenta lo que queda: con una copia movida a mano ya es una pieza más, igual que al aceptar; y Ctrl+Z.
+    # «Resultado» cuenta lo que queda: con una copia movida a mano cuenta como una de las pedidas, igual que al aceptar; y Ctrl+Z.
     sesion = api.Sesion()
     pedir(sesion, "create_box", length=40, width=20, height=5)
     otra_vez(2)
@@ -267,8 +276,8 @@ def de_punta_a_punta(carpeta):
     movida = next(c["id"] for c in pedir(sesion, "get_scene_info")["bodies"] if c["name"].endswith(" · copia 1"))
     pedir(sesion, "move_body", body=movida, translate=[0, 300, 0])
     previsto = org.resumen({**org.VALORES, "cantidad": 2}, sesion.doc.estado_final)
-    assert previsto == "4 piezas en 1 placa", previsto
-    assert otra_vez(2)[0] == 4 and len(cuerpos()) == 4, cuerpos()
+    assert previsto == "2 piezas en 1 placa", previsto
+    assert otra_vez(2)[0] == 2 and len(cuerpos()) == 2, cuerpos()
     pedir(sesion, "undo")
     pedir(sesion, "undo")
     assert len(cuerpos()) == 2, cuerpos()
@@ -293,6 +302,32 @@ def de_punta_a_punta(carpeta):
     for valores in ({"cantidad": 2, "cuerpos": [primera_pieza]}, {"cantidad": 2}):
         pedir(sesion, "plugin_organizador_3d__organizar", values=valores)
         assert len(cuerpos()) == 4, (valores, cuerpos())
+
+    # B-2568: cambiar una medida del original arrastra a sus copias; siguen siendo del plugin: 4 piezas, no 16.
+    sesion = api.Sesion()
+    paso = pedir(sesion, "create_box", length=60, width=40, height=10, name="Caja")
+    pedidas = ["Caja", "Caja · copia 1", "Caja · copia 2", "Caja · copia 3"]
+    assert paso and otra_vez(4) == (4, pedidas), cuerpos()
+    pedir(sesion, "edit_feature", feature="op1", params={"length": 100})
+    for _ in range(2):
+        assert otra_vez(4) == (4, pedidas), cuerpos()
+
+    # B-2568: una copia que la persona subió 25 mm no se mueve ni se borra, cuenta como una de las 3 y se avisa.
+    sesion = api.Sesion()
+    pedir(sesion, "create_box", length=60, width=40, height=10, name="Caja")
+    otra_vez(3)
+    def ficha(nombre):
+        return next(c for c in pedir(sesion, "get_scene_info")["bodies"] if c["name"] == nombre)
+    subida = ficha("Caja · copia 1")["id"]
+    pedir(sesion, "move_body", body=subida, translate=[0, 0, 25])
+    antes = ficha("Caja · copia 1")["bounding_box"]
+    for _ in range(2):
+        r = api.llamar(sesion, "plugin_organizador_3d__organizar", {"values": {"cantidad": 3}})
+        assert r["ok"] and cuerpos() == pedidas[:3], (r, cuerpos())
+        assert ficha("Caja · copia 1")["id"] == subida and ficha("Caja · copia 1")["bounding_box"] == antes
+        assert any("Caja · copia 1" in a for a in r.get("avisos", ())), r
+    # Pedir menos de las que hay cambiadas: se conservan igual.
+    assert otra_vez(1) == (2, pedidas[:2]), cuerpos()
 
     # Llenar la placa dos veces seguidas deja la misma cantidad.
     sesion = api.Sesion()

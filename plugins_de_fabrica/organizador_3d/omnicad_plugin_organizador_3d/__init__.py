@@ -6,6 +6,7 @@ No usa red ni modifica el núcleo de OmniCAD.
 Licencia GPL-3.0-or-later (texto en el archivo LICENSE de esta carpeta). Código propio de este plugin; usa numpy y
 scipy como bibliotecas (no se copió código de ellas ni de otros proyectos).
 """
+from collections import Counter
 from math import ceil, cos, isfinite, radians, sin, sqrt
 from time import monotonic
 from pathlib import Path
@@ -124,7 +125,8 @@ def cantidades(valores, ids):
     salida = [veces if i in repetir else cantidad for i in ids]
     if sum(salida) > LIMITE:
         raise ValueError("Máximo 150 piezas por vez.")
-    return salida
+    hechas = valores.get("_hechas") or {}           # copias cambiadas que se quedan: ya cuentan (B-2568)
+    return [max(1, n - hechas.get(i, 0)) for i, n in zip(ids, salida, strict=True)]
 
 
 def origen_placa(k, total, ancho, fondo):
@@ -482,25 +484,46 @@ OPCIONES_IMPRESORA["personalizada"] = "Otra (medida propia)"
 MARCA_COPIA = re.compile(r"(.+) · copia \d+")
 
 
-def _intacta(ficha, entrada):
-    """True si la copia sigue como la dejó este plugin (misma caja y volumen): si la persona la movió, la deformó o le
+def _mismo_volumen(a, b):
+    return abs(a - b) <= max(1e-3, 1e-4 * abs(b))
+
+
+def _intacta(ficha, entrada, original):
+    """True si la copia se puede rehacer sin perder trabajo: sigue como la dejó este plugin (misma caja y volumen), o
+    cambió de volumen y quedó igual que su original (cambió con él: B-2568). Si la persona la movió, la deformó o le
     hizo algo encima, ya es suya. Una entrada de 0.5.1 a 0.5.4 (solo el id del original) no guardó medidas: vale."""
     if not isinstance(entrada, dict):
         return True
+    volumen, antes = ficha.get("volume"), entrada.get("v")
+    if volumen is not None and antes is not None and not _mismo_volumen(volumen, antes):
+        return original.get("volume") is not None and _mismo_volumen(volumen, original["volume"])
     caja = ficha.get("bounding_box") or {}
     actual = [*caja.get("min", ()), *caja.get("max", ())]
-    if entrada.get("b") and (len(actual) != 6 or any(abs(a - b) > 0.05 for a, b in zip(actual, entrada["b"], strict=True))):
-        return False
-    volumen, antes = ficha.get("volume"), entrada.get("v")
-    return volumen is None or antes is None or abs(volumen - antes) <= max(1e-3, 1e-4 * abs(antes))
+    return not entrada.get("b") or (len(actual) == 6 and all(abs(a - b) <= 0.05 for a, b in zip(actual, entrada["b"], strict=True)))
+
+
+def _original(entrada):
+    return entrada["o"] if isinstance(entrada, dict) else entrada
+
+
+def _anotadas(cuerpos, registro):
+    """{id: lo anotado} de las copias que todavía existen junto a su original y siguen llamándose «X · copia N»."""
+    por_id = {c["id"]: c for c in cuerpos}
+    return {c: e for c, e in (registro or {}).items()
+            if c in por_id and _original(e) in por_id and MARCA_COPIA.fullmatch(por_id[c]["name"])}
 
 
 def copias_vigentes(cuerpos, registro):
-    """{id de copia: lo anotado de ella} de lo que sigue siendo copia de este plugin."""
+    """{id de copia: lo anotado de ella} de las que se pueden rehacer."""
     por_id = {c["id"]: c for c in cuerpos}
-    return {c: e for c, e in registro.items()
-            if c in por_id and (e["o"] if isinstance(e, dict) else e) in por_id
-            and MARCA_COPIA.fullmatch(por_id[c]["name"]) and _intacta(por_id[c], e)}
+    return {c: e for c, e in _anotadas(cuerpos, registro).items() if _intacta(por_id[c], e, por_id[_original(e)])}
+
+
+def copias_cambiadas(cuerpos, registro):
+    """{id de copia: id de su original} de las copias de este plugin que la persona cambió: no se mueven, no se borran
+    ni se copian, y cuentan como una de las pedidas."""
+    vigentes = copias_vigentes(cuerpos, registro)
+    return {c: _original(e) for c, e in _anotadas(cuerpos, registro).items() if c not in vigentes}
 
 
 def copias_anteriores(cuerpos, registro=None):
@@ -513,7 +536,7 @@ def copias_anteriores(cuerpos, registro=None):
     ninguna: no se borra NADA que la persona pueda haber hecho. Quedan las copias viejas, que se sacan a mano."""
     if registro is None:
         return {}
-    return {c: (e["o"] if isinstance(e, dict) else e) for c, e in copias_vigentes(cuerpos, registro).items()}
+    return {c: _original(e) for c, e in copias_vigentes(cuerpos, registro).items()}
 
 
 def copias_anotadas(sesion):
@@ -524,16 +547,20 @@ def copias_anotadas(sesion):
 
 
 def al_original(cuerpos, valores, registro=None):
-    """Los valores con cada copia de «Piezas que van más veces» cambiada por su original."""
-    viejas = copias_anteriores(cuerpos, registro)
-    return {**valores, "repetir": [viejas.get(i, i) for i in valores.get("repetir") or ()]}
+    """Los valores con cada copia de «Piezas que van más veces» cambiada por su original, y cuántas copias cambiadas
+    tiene cada original (`_hechas`: se descuentan de lo pedido)."""
+    cambiadas = copias_cambiadas(cuerpos, registro)
+    duenos = {**cambiadas, **copias_anteriores(cuerpos, registro)}
+    return {**valores, "repetir": [duenos.get(i, i) for i in valores.get("repetir") or ()],
+            "_hechas": dict(Counter(cambiadas.values()))}
 
 
 def piezas_elegidas(cuerpos, elegidas, registro=None):
     """(ids a acomodar, ids de copias viejas a rehacer). Sin elección van todos los sólidos y mallas originales."""
     viejas = copias_anteriores(cuerpos, registro)
+    duenos = {**copias_cambiadas(cuerpos, registro), **viejas}
     pedidas = elegidas or [c["id"] for c in cuerpos if c["type"] in ("solid", "mesh")]
-    ids = list(dict.fromkeys(viejas.get(i, i) for i in pedidas))
+    ids = list(dict.fromkeys(duenos.get(i, i) for i in pedidas))
     rehacer = [c for c, original in viejas.items() if original in ids]
     return [i for i in ids if i not in rehacer], rehacer
 
@@ -546,7 +573,7 @@ _ANOTADO = [None]          # lo anotado en el archivo (copias_anotadas): lo mant
 
 def _plan(piezas, valores, fijas=()):
     claves = ("impresora", "ancho", "fondo", "alto", "boquilla", "separacion", "margen", "girar", "modo", "cantidad",
-              "repetir", "veces")
+              "repetir", "veces", "_hechas")
     clave = repr(([valores.get(k) for k in claves],
                   [(p["id"], hash(p["tri"].round(3).tobytes())) for p in piezas], [tuple(round(v, 3) for v in f) for f in fijas]))
     if clave not in _PLANES:
@@ -628,7 +655,8 @@ def _contar(valores, estado):
     except (ValueError, KeyError) as e:
         return f"⚠ {str(e).splitlines()[0]}"
     placas = max(puesto["placa"] for puesto in plan) + 1
-    return (f"{len(plan)} {'pieza' if len(plan) == 1 else 'piezas'} en {placas} {'placa' if placas == 1 else 'placas'}")
+    total = len(plan) + sum(o in ids for o in copias_cambiadas(fichas, registro).values())
+    return (f"{total} {'pieza' if total == 1 else 'piezas'} en {placas} {'placa' if placas == 1 else 'placas'}")
 
 
 @plugin.evento("documento_abierto")
@@ -734,7 +762,12 @@ def aplicar(sesion, valores):
     total = max(puesto["placa"] for puesto in plan) + 1
     salidas = []
     nuevas = {}                     # las copias de esta vez → su original: lo único que la próxima vez se rehace
+    usados = {b["name"] for b in escena["bodies"] if b["id"] not in viejas}
     for indice, pieza in enumerate(piezas):
+        base = pieza["nombre"]
+        while marca := MARCA_COPIA.fullmatch(base):       # nunca «copia de copia»
+            base = marca[1]
+        numero = 0
         ubicaciones = [puesto for puesto in plan if puesto["i"] == indice]
         for j, puesto in enumerate(ubicaciones[1:] + ubicaciones[:1]):
             copiar = j < len(ubicaciones) - 1
@@ -751,7 +784,10 @@ def aplicar(sesion, valores):
                     if len(creados) != 1:
                         raise error("INVALID_ARGUMENTS", "No se pudo crear una copia individual.")
                     cuerpo_id = creados[0]["id"]
-                    llamar(sesion, "rename", {"target": cuerpo_id, "new_name": f"{pieza['nombre']} · copia {j + 1}"})
+                    numero += 1
+                    while f"{base} · copia {numero}" in usados:
+                        numero += 1
+                    llamar(sesion, "rename", {"target": cuerpo_id, "new_name": f"{base} · copia {numero}"})
                     nuevas[cuerpo_id] = pieza["id"]
                 else:
                     cuerpo_id = pieza["id"]
@@ -778,13 +814,16 @@ def aplicar(sesion, valores):
     # lo anotado lleva la caja y el volumen con que quedó cada copia: si la persona la toca, ya no es de este plugin
     nuevas = {c: {"o": o, "b": [round(v, 4) for v in (*reales[c]["bounding_box"]["min"], *reales[c]["bounding_box"]["max"])],
                   "v": reales[c].get("volume")} for c, o in nuevas.items()}
-    vigentes = copias_vigentes(escena["bodies"], registro) if registro is not None else copias_anteriores(escena["bodies"])
-    otras = {c: e for c, e in vigentes.items() if c not in viejas}
+    otras = {c: e for c, e in _anotadas(escena["bodies"], registro).items() if c not in viejas}
+    cambiadas = [por_id[c]["name"] for c, o in copias_cambiadas(escena["bodies"], registro).items() if o in ids]
+    if cambiadas:
+        cuales = f"«{cambiadas[0]}»" + (f" y {len(cambiadas) - 1} más" if len(cambiadas) > 1 else "")
+        sesion.avisar(f"No toqué {cuales} porque cambió: queda donde está" + (" y no va en el 3MF." if ruta else "."))
     plugin.guardar_datos(sesion, {"v": 1, "copias": {**otras, **nuevas}})
     _ANOTADO[0] = {**otras, **nuevas}
     dibujar_placas(sesion, total, ancho_placa, fondo_placa)
     ordenados = [cuerpo_id for cuerpo_id, _ in salidas]
-    resultado = {"pieces": len(ordenados), "plates": total, "bodies": ordenados, "fill_limit_reached": valores.get("modo") == "llenar" and len(plan) == LIMITE}
+    resultado = {"pieces": len(ordenados) + len(cambiadas), "plates": total, "bodies": ordenados, "fill_limit_reached": valores.get("modo") == "llenar" and len(plan) == LIMITE}
     if ruta:
         exportado = llamar(sesion, "export_mesh", {"path": ruta, "bodies": ordenados, "format": "3mf", "units": "mm", "structure": "un_archivo", "overwrite": sobrescribir, "create_folders": False})
         resultado["file"] = exportado["paths"][0]
