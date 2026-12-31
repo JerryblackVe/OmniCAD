@@ -439,8 +439,8 @@ class AgenteLocal:
                                             "permission": {"*": "deny", "omnicad_*": "allow"},
                                             # solo las de OmniCAD en el contexto: los MCP del usuario no gastan tokens
                                             "tools": {"*": False, "omnicad_*": True}}}}
-            if self.prueba:
-                config["mcp"] = {}
+            if self.prueba:      # ni el «omnicad» de la config de la persona: su catálogo sumaba 245 mil tokens (P-655)
+                config = {"agent": {"omnicad": {"mode": "primary", "prompt": prompt, "permission": {"*": "deny"}}}}
             ayuda = opencode_ayuda(self.ruta)
 
             def admite(opcion):      # B-2546: si la ayuda no nombra una opción (OpenCode 2), no se manda
@@ -467,9 +467,7 @@ class AgenteLocal:
                 # es la tarjeta Aplicar del panel (filtro del puente)
                 "-c", 'mcp_servers.omnicad.default_tools_approval_mode="approve"',
                 "-c", "mcp_servers.omnicad.required=true"]
-        if self.prueba:              # cada «mcp_servers…» va detrás de su «-c»
-            argv = [x for i, x in enumerate(argv)
-                    if not (x.startswith("mcp_servers.") or argv[i + 1:i + 2] and argv[i + 1].startswith("mcp_servers."))]
+        argv += ["-c", "mcp_servers.omnicad.enabled=false"] if self.prueba else []    # tampoco el de su config
         argv += ["-m", self.modelo] if self.modelo else []
         argv += ["-c", f'model_reasoning_effort="{self.variante}"'] if self.variante else []   # SEGURO ya lo validó
         imagenes = [ruta for ruta, tipo in archivos if tipo == "imagen"]

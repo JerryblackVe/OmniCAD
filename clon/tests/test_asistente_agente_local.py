@@ -22,6 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from omnicad.asistente import config  # noqa: E402
 from omnicad.asistente.herramientas import Herramientas  # noqa: E402
+from omnicad.asistente.mensajes import en_criollo
 from omnicad.asistente.proveedores import agente_local  # noqa: E402
 from omnicad.asistente.proveedores.agente_local import AgenteLocal  # noqa: E402
 _STANDALONE = agente_local.opencode_standalone     # la real: el fixture `lanzar` la tapa
@@ -760,8 +761,19 @@ def test_probar_hace_un_pedido_de_verdad_sin_herramientas(lanzar, tipo, modelo):
     assert not anduvo and "socket hang up" in texto
     pedido = lanzar[0]
     todo = " ".join(pedido["argv"]) + json.dumps(pedido["archivos"]) + pedido["kw"]["env"].get("OPENCODE_CONFIG_CONTENT", "")
-    assert modelo in todo and "--tools\", " not in todo and "omnicad.cli" not in todo and "mcp_servers." not in todo
-    assert all(b != "-c" for a, b in zip(pedido["argv"], pedido["argv"][1:], strict=False) if a == "-c")
+    assert modelo in todo
+    if tipo == "opencode":       # medido en la PC de Gerardo: con «omnicad_*» entraba el MCP de su config (245.735 tokens)
+        agente = json.loads(pedido["kw"]["env"]["OPENCODE_CONFIG_CONTENT"])
+        assert list(agente) == ["agent"] and agente["agent"]["omnicad"]["permission"] == {"*": "deny"}
+        assert "tools" not in agente["agent"]["omnicad"]
+    elif tipo == "codex":
+        assert "mcp_servers.omnicad.enabled=false" in pedido["argv"]
+    else:
+        assert json.loads(pedido["archivos"]["mcp.json"]) == {"mcpServers": {}}
+
+
+def test_modelo_que_no_existe_en_castellano():
+    assert "Elegí otro" in en_criollo("OpenCode: Model unavailable: nvidia/no-existe", "OpenCode", "opencode")
 
 
 def test_probar_dice_lo_que_contesto(lanzar):
