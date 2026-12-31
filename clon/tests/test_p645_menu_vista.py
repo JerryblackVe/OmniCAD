@@ -220,6 +220,8 @@ def test_mallas_copias_de_un_componente_y_cuatro_vistas(ventana, app_qt, tmp_pat
     assert len(m._corridas) == 4 and all(x.transformaciones.keys() == m._corridas.keys() for x in visores)
     m.poner("adentro")
     assert all(len(x.cortes) == 1 and not x.transformaciones for x in visores)
+    m.correr_corte(4)                                      # P-651: el corte se corre en las cuatro
+    assert all(np.allclose(x.cortes[0][1], visores[0].cortes[0][1]) and x._capas.get("analisis") for x in visores)
     m.salir()
     assert not any(x.cortes or x.transformaciones for x in visores)
 
@@ -248,3 +250,76 @@ def test_la_herramienta_separa_sin_tocar_el_modelo():
     assert len(r["result"]["bodies"]) == 2 and max(np.linalg.norm(v) for v in r["result"]["offsets"].values()) > 1
     assert s.doc.a_dict() == antes
     assert not api.llamar(s, "get_separated_image", {"amount": 2})["ok"]
+
+
+def _x_corte(ventana):
+    n, o = ventana.visor.cortes[0]
+    return float(np.dot(n, o))
+
+
+def test_ver_adentro_se_corre_con_la_flecha_la_barra_y_la_medida(ventana, app_qt):
+    """P-651 (Gerardo: «debería haber un manejador para correr la sección»)."""
+    _armar(ventana)                          # en X va de -10 a 40; el corte de costado nace en 15
+    ventana.doc.modificado = False
+    antes, m = _huella(ventana), ventana.menu_vista
+    m.poner("adentro")
+    _clic(app_qt, m.chips["YZ"])
+    assert _x_corte(ventana) == pytest.approx(15) and m.medida.text() == "25 mm"
+    flecha = m.asa.manips[0]
+    (a, b), _ok = m.asa.pantalla(flecha.puntos(m.asa))
+    medio, paso = (a + b) / 2, (b - a) / np.linalg.norm(b - a) * 40
+    p, q = QPoint(*map(round, medio)), QPoint(*map(round, medio + paso))
+    QTest.mousePress(ventana.visor, Qt.LeftButton, Qt.NoModifier, p)
+    QTest.mouseMove(ventana.visor, q)
+    QTest.mouseRelease(ventana.visor, Qt.LeftButton, Qt.NoModifier, q)
+    app_qt.processEvents()
+    assert _x_corte(ventana) > 16 and m.corrido == pytest.approx(_x_corte(ventana) + 10)
+    assert m.asa.arrastrando is False and not m.medida.hasFocus()
+    m.donde.setValue(0)
+    assert _x_corte(ventana) == pytest.approx(-9.9)
+    for texto, x in (("2 cm", 10), ("900", 39.9), ("-5", -9.9), ("cualquiera", -9.9), ("", -9.9)):
+        m.medida.setText(texto)
+        m.medida.editingFinished.emit()
+        assert _x_corte(ventana) == pytest.approx(x), texto
+    assert _huella(ventana) == antes and not ventana.doc.analisis
+    with m.sin_vista():
+        assert m.asa is None and not ventana.visor.cortes
+    assert _x_corte(ventana) == pytest.approx(-9.9)
+    _clic(app_qt, m.chips["XY"])             # otro lado: al medio de nuevo
+    assert m.corrido == pytest.approx(5)
+    m.salir()
+    assert m.asa is None and not ventana.visor._capas.get("manipuladores")
+
+
+def test_ver_adentro_se_invierte_sin_mover_el_corte(ventana, app_qt):
+    """P-651 (Gerardo: «agrega también inversión en la vista de sección»)."""
+    _armar(ventana)
+    ventana.doc.modificado = False
+    antes, m = _huella(ventana), ventana.menu_vista
+    m.poner("adentro")
+    m.cortar_desde("YZ")
+    m.correr_corte(30)
+    (n, o), = ventana.visor.cortes
+    _clic(app_qt, m.b_invertir)
+    (n2, o2), = ventana.visor.cortes
+    assert np.allclose(n2, -n) and np.allclose(o2, o) and m.b_invertir.isChecked()
+    m._costo_tapa = 1.0                      # pieza pesada: al correrlo sigue invertido
+    m.correr_corte(35)
+    assert np.allclose(ventana.visor.cortes[0][0], -n)
+    m._cortar()
+    assert np.allclose(ventana.visor.cortes[0][0], -n) and _huella(ventana) == antes
+    m.salir()
+    m.poner("adentro")                       # al volver a entrar arranca derecho
+    assert not m.invertido and not m.b_invertir.isChecked() and np.allclose(ventana.visor.cortes[0][0], n)
+
+
+def test_correr_el_corte_de_una_pieza_pesada_no_espera_la_cara(ventana, app_qt):
+    _armar(ventana)
+    m = ventana.menu_vista
+    m.poner("adentro")
+    m._costo_tapa = 1.0
+    m.correr_corte(3)
+    assert ventana.visor._capas.get("analisis") is None and m._tapa.isActive()
+    x = _x_corte(ventana)
+    QTest.qWait(250)
+    assert ventana.visor._capas.get("analisis") and _x_corte(ventana) == pytest.approx(x)
