@@ -17,8 +17,8 @@ from . import registrar
 
 class MoverFacil(Comando):
     CLAVE, TITULO, ICONO = "mover_facil", "Mover fácil", "mover_facil"
-    AYUDA = ("Tocá una pieza y arrastrala. La flecha (o Ctrl+↑/↓) la sube y la baja; los puntos de colores la giran de "
-             "a 15° (con Mayús, libre). De a 1 mm; se pega sola a las otras y frena. Con Alt, de a 0,1 y sin imán.")
+    AYUDA = ("Arrastrá la pieza. Flecha: sube y baja. Puntos de colores: giran (con Mayús, libre); la cruz es el punto "
+             "de giro. «Juntar»: tocá una parte y adónde va. Con Alt, de a 0,1 y sin imán.")
     SIN_OP = True            # no recalcula mientras se arrastra: la vista se mueve sola y el paso se crea al aceptar
     ERROR_EN_UN_RENGLON = True
     TARJETA_SIN_TAPAR = True
@@ -76,7 +76,7 @@ class MoverFacil(Comando):
         pos = self._leer(v)
         if not np.allclose(pos, c.pos, atol=0.01):      # lo cambiaron escribiendo en la tarjeta
             c.avisar_metida(pos)
-            c.pos = pos
+            c.pos, c.union = pos, None
         c.refrescar()
 
     def aplicar(self, v, ctx):

@@ -13,6 +13,7 @@ from omnicad.io_archivos import proyecto
 from omnicad.nucleo import consultas
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import mover_facil as mf
+from omnicad.nucleo import mover_facil_juntar as mj
 from omnicad.ui.comandos import CATALOGO, POR_TIPO
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
@@ -419,3 +420,150 @@ def test_arrastrar_no_salta_una_pieza(abrir):
     c.elegir(PIEZA)
     _arrastrar_pieza(v, c, -150, 0)
     assert c.pos[0] == -50                               # frena contra la base, no aparece del otro lado
+
+
+# ---------------------------------------------------------------- Juntar
+
+def _r(clase, p, d=None):
+    return mj.rasgo(clase, p, d, clase)
+
+
+def _llevar(m, p):
+    return m[:3, :3] @ p + m[:3, 3]
+
+
+@pytest.mark.parametrize("a,b,queda", [
+    (_r("punto", (1, 2, 3)), _r("punto", (4, 6, 8)), (4, 6, 8)),
+    (_r("punto", (1, 2, 3)), _r("linea", (10, 0, 0), (0, 1, 0)), (10, 2, 0)),
+    (_r("punto", (1, 2, 3)), _r("plano", (0, 0, 10), (0, 0, 1)), (1, 2, 10)),
+    (_r("linea", (1, 2, 3), (0, 1, 0)), _r("punto", (5, 9, 7)), (5, 2, 7)),
+    (_r("linea", (1, 2, 3), (1, 0, 0)), _r("linea", (10, 20, 30), (0, 1, 0)), (10, 20, 30)),
+    (_r("linea", (1, 2, 3), (0, 0, 1)), _r("plano", (0, 0, 10), (0, 0, 1)), (1, 2, 10)),
+    (_r("plano", (1, 2, 3), (1, 0, 0)), _r("punto", (5, 9, 7)), (5, 2, 3)),
+    (_r("plano", (1, 2, 3), (1, 0, 0)), _r("plano", (20, 5, 5), (1, 0, 0)), (20, 2, 3)),      # arrima: no centra
+])
+def test_juntar_cada_combinacion(a, b, queda):
+    matrices, _eje = mj.juntar(a, b)
+    m = matrices[0]
+    assert np.allclose(_llevar(m, a["p"]), queda) and np.isclose(np.linalg.det(m[:3, :3]), 1)
+    d = None if a["d"] is None else m[:3, :3] @ a["d"]
+    if a["clase"] == "linea" and b["clase"] == "linea":
+        assert np.allclose(np.cross(d, b["d"]), 0)
+    if a["clase"] == "linea" and b["clase"] == "plano":
+        assert np.isclose(d @ b["d"], 0)                                  # acostada sobre la cara
+    if a["clase"] == "plano" and b["clase"] == "plano":
+        assert np.allclose(d, -b["d"])                                    # enfrentadas
+    for otra in matrices:                                                 # todas respetan la unión
+        assert b["clase"] != "plano" or np.isclose((_llevar(otra, a["p"]) - b["p"]) @ b["d"], 0)
+
+
+def test_juntar_una_cara_con_un_borde_se_explica():
+    with pytest.raises(ValueError, match="no va contra un borde"):
+        mj.juntar(_r("plano", (0, 0, 0), (1, 0, 0)), _r("linea", (0, 0, 0), (0, 1, 0)))
+
+
+def _iso(v):
+    v.visor.vista("iso")
+    v.visor.objetivo = np.array([35.0, 0.0, 0.0])
+    v.visor.distancia = 250.0
+    v.visor.update()
+    QApplication.processEvents()
+
+
+def _tocar(v, punto3d):
+    pos = v.visor.proyectar(punto3d)
+    _mouse(v, QEvent.MouseButtonPress, pos)
+    _mouse(v, QEvent.MouseButtonRelease, pos)
+    QApplication.processEvents()
+
+
+def _pasar(v, punto3d):
+    pos = v.visor.proyectar(punto3d)
+    QApplication.sendEvent(v.visor, QMouseEvent(QEvent.MouseMove, pos, v.visor.mapToGlobal(pos), Qt.NoButton, Qt.NoButton,
+                                                Qt.NoModifier))
+    QApplication.processEvents()
+
+
+def test_juntar_cara_con_cara_muestra_la_previa_y_queda_apoyada(abrir, tmp_path):
+    v, p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    _boton(c, c.boton_juntar)
+    _pasar(v, (76, -4, 15))
+    assert c.cartel == "Esta cara" and c.resalte["clase"] == "plano"
+    _tocar(v, (76, -4, 15))                                       # paso 1: la cara de arriba de la pieza
+    assert c.juntando["a"]["texto"] == "Esta cara" and np.allclose(c.pos, 0)
+    _pasar(v, (-8, -5, 10))                                       # paso 2: la cara de arriba de la base
+    assert c.previa is not None and np.allclose(c.pos, 0), "la previa no mueve nada todavía"
+    assert np.allclose(mf.caja(c.pieza, c.previa), [(-10, -10, 10), (10, 10, 25)], atol=1e-6)
+    _tocar(v, (-8, -5, 10))
+    assert c.juntando is None and c.union is not None and c.boton_vuelta.isVisible()
+    assert np.allclose(mf.caja(c.pieza, c.pos), [(-10, -10, 10), (10, 10, 25)], atol=1e-6)    # apoyada, sin meterse
+    _boton(c, c.boton_girar)                                      # 90° sobre la unión
+    assert np.allclose(mf.caja(c.pieza, c.pos), [(-10, -10, 10), (10, 10, 25)], atol=1e-6)
+    _boton(c, c.boton_vuelta)
+    assert np.isclose(c.altura(c.pos), 10, atol=1e-6)             # dada vuelta, sigue apoyada del mismo lado
+    vista = mf.caja(c.pieza, c.pos)
+    pasos = len(v.doc.operaciones)
+    p.aceptar()
+    assert len(v.doc.operaciones) == pasos + 1
+    ruta = tmp_path / "j.omnicad"
+    proyecto.guardar(v.doc, ruta)
+    otro = proyecto.abrir(ruta)
+    assert np.allclose(geo.caja_envolvente(otro.estado_en(otro.marcador).cuerpos[PIEZA].forma), vista, atol=1e-4)
+    v.doc.deshacer()
+    assert len(v.doc.operaciones) == pasos
+
+
+@pytest.mark.parametrize("parte,destino,texto", [
+    ((70, -10, 15), (20, -15, 10), "Esta esquina"),
+    ((70, -5, 15), (20, -7, 10), "Este borde"),
+])
+def test_juntar_esquina_y_borde(abrir, parte, destino, texto):
+    v, _p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    c.juntar()
+    _tocar(v, parte)
+    a = c.juntando["a"]
+    assert a["texto"] == texto
+    _pasar(v, destino)
+    b = c.resalte
+    assert b["texto"] == texto
+    _tocar(v, destino)
+    assert c.juntando is None, c.cartel
+    m = mf.matriz(c.pieza, c.pos)
+    if texto == "Esta esquina":
+        assert np.allclose(_llevar(m, a["p"]), b["p"], atol=1e-5)
+    else:
+        assert np.allclose(_llevar(m, a["p"]), b["p"], atol=1e-5) and np.allclose(np.cross(m[:3, :3] @ a["d"], b["d"]), 0)
+    assert not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras()) and c.altura(c.pos) >= -1e-6
+
+
+def test_juntar_con_la_cama_y_esc_sale_solo_de_juntar(abrir):
+    v, p, c = abrir(z=30)
+    _iso(v)
+    c.elegir(PIEZA)
+    c.juntar()
+    QTest.keyClick(v.visor, Qt.Key_Escape)
+    assert v.panel is p and c.juntando is None and not c.boton_juntar.isChecked()
+    c.juntar()
+    _tocar(v, (76, -4, 45))
+    _tocar(v, (50, -60, 0))
+    assert np.isclose(c.altura(c.pos), 0, atol=1e-6) and np.isclose(abs(c.pos[3] - 180) % 180, 0, atol=1e-6)
+
+
+def test_punto_de_giro_se_arrastra_a_una_esquina_y_doble_clic_lo_devuelve(abrir):
+    v, _p, c = abrir(z=30)
+    c.elegir(PIEZA)
+    desde = c.asas["pivote"]
+    _arrastrar(v, desde, v.visor.proyectar((90, 10, 45)))
+    assert c.cartel == "Esta esquina" and np.allclose(c.centro_giro(), (90, 10, 45))
+    assert np.allclose(c.pos, 0), "llevar el punto de giro no mueve la pieza"
+    assert c.girar(90, 2)
+    assert np.allclose(mf.caja(c.pieza, c.pos), [(90, -10, 30), (110, 10, 45)], atol=1e-6)
+    pos = c.asas["pivote"]
+    for tipo in (QEvent.MouseButtonDblClick, QEvent.MouseButtonRelease):
+        _mouse(v, tipo, pos)
+    assert c.pivote is None and np.allclose(c.centro_giro(), (100, 0, 37.5))
+

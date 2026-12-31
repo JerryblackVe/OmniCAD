@@ -1,0 +1,170 @@
+# -*- coding: utf-8 -*-
+"""
+«Juntar» y el punto de giro de «Mover fácil»: qué se puede tocar de una pieza (esquinas, bordes, caras, redondos) y
+cómo moverla para que dos de esas partes queden juntas. Sin Qt.
+
+Una parte («rasgo») es un dict: `clase` "punto" | "linea" (borde recto o eje) | "plano" (cara), el punto `p`, la
+dirección `d` (de la línea, o hacia afuera de la cara), el `texto` que se le muestra al usuario y `dibujo` para
+resaltarlo (Kx3: un punto, una polilínea o triángulos).
+"""
+from itertools import product
+
+import numpy as np
+
+from . import consultas
+from . import referencias as refs
+from .mover_facil import rotacion
+
+Z = np.array([0.0, 0, 1])
+
+
+def rasgo(clase, p, d, texto, dibujo=None, redondo=False):
+    p = np.asarray(p, float)
+    if d is not None:
+        d = np.asarray(d, float) / (np.linalg.norm(d) or 1.0)
+    return {"clase": clase, "p": p, "d": d, "texto": texto, "redondo": redondo,
+            "dibujo": p[None] if dibujo is None else np.asarray(dibujo, float)}
+
+
+def de_vertice(p):
+    return rasgo("punto", p, None, "Esta esquina")
+
+
+def de_arista(arista, poli):
+    """(puntos, línea o None) de una arista: el medio de un borde, el centro de un círculo y el borde mismo."""
+    f = refs.firma_arista(arista)
+    if f["geom"] == "linea":
+        return ([rasgo("punto", f["medio"], None, "El medio de este borde")],
+                rasgo("linea", f["medio"], refs.direccion_curva(arista), "Este borde", poli))
+    if f["geom"] == "circulo":
+        centro, eje = consultas.eje_de_curva_circular(arista)
+        return ([rasgo("punto", centro, None, "El centro de este círculo")],
+                rasgo("linea", centro, eje, "Este círculo", poli, redondo=True))
+    return [rasgo("punto", f["medio"], None, "El medio de este borde")], None
+
+
+def de_cara(cara, triangulos):
+    """La cara como se la junta: plana, redonda (su eje) o, si es curva, su centro."""
+    f = refs.firma_cara(cara)
+    tris = np.asarray(triangulos, float).reshape(-1, 3)
+    if f["geom"] == "plano":
+        return rasgo("plano", f["centro"], f["normal"], "Esta cara", tris)
+    if f["geom"] in ("cilindro", "cono"):
+        o, d = consultas.eje_cara(cara, f["geom"])
+        return rasgo("linea", o + d * float((np.asarray(f["centro"]) - o) @ d), d, "Este redondo", tris, redondo=True)
+    return rasgo("punto", f["centro"], None, "El centro de esta cara", tris)
+
+
+def de_caja(mn, mx):
+    """(puntos, líneas, caras) de una caja: lo que se puede tocar de una malla."""
+    lados = list(zip(mn, mx, strict=True))
+    esquinas = np.array(list(product(*lados)), float)
+    puntos = [de_vertice(p) for p in esquinas]
+    lineas, caras = [], []
+    for i in range(8):
+        for eje in (4, 2, 1):
+            if not i & eje:
+                a, b = esquinas[i], esquinas[i + eje]
+                puntos.append(rasgo("punto", (a + b) / 2, None, "El medio de este borde"))
+                lineas.append(rasgo("linea", (a + b) / 2, b - a, "Este borde", [a, b]))
+    for eje in range(3):
+        for lado, signo in ((0, -1), (1, 1)):
+            c = esquinas[[((i >> (2 - eje)) & 1) == lado for i in range(8)]]
+            n = np.zeros(3)
+            n[eje] = signo
+            caras.append(rasgo("plano", c.mean(0), n, "Esta cara", c[[0, 1, 3, 0, 3, 2]]))
+            puntos.append(rasgo("punto", c.mean(0), None, "El centro de esta cara"))
+    return puntos, lineas, caras
+
+
+# ---------------------------------------------------------------- juntar
+
+def _giro(punto, eje, grados):
+    m = np.identity(4)
+    m[:3, :3] = rotacion(eje, grados)
+    m[:3, 3] = punto - m[:3, :3] @ punto
+    return m
+
+
+def _corrimiento(v):
+    m = np.identity(4)
+    m[:3, 3] = v
+    return m
+
+
+def _perpendicular(u):
+    """Un eje a 90° de `u`: el vertical si se puede (dar media vuelta sobre la cama no pone la pieza patas arriba)."""
+    for e in (Z, np.array([1.0, 0, 0])):
+        p = e - u * float(e @ u)
+        if np.linalg.norm(p) > 0.5:
+            return p / np.linalg.norm(p)
+    return np.array([0.0, 1, 0])
+
+
+def _entre(a, b, sobre):
+    """El giro más corto que lleva la dirección `a` a la `b`, hecho alrededor del punto `sobre`."""
+    eje = np.cross(a, b)
+    largo = float(np.linalg.norm(eje))
+    if largo < 1e-9:
+        return np.identity(4) if a @ b > 0 else _giro(sobre, _perpendicular(a), 180)
+    return _giro(sobre, eje / largo, np.degrees(np.arctan2(largo, a @ b)))
+
+
+NO_SE_PUEDE = {("plano", "linea"): "Una cara no va contra un borde: tocá otra cara, un punto o la cama"}
+
+
+def juntar(a, b):
+    """Formas de llevar el rasgo `a` (de la pieza que se mueve) sobre `b` (el destino), de la preferida a la menos:
+    (matrices 4×4 sobre lo que se ve ahora, eje de la unión). La unión queda donde va a parar `a["p"]`. Las siguientes
+    giran sobre la unión, por si la
+    primera queda metida en algo. Cara con cara se arrima derecho (sin centrar, que hundiría la pieza) y, si así no
+    llegan a tocarse, va al centro de la cara. Lanza ValueError con el motivo si esas dos partes no se juntan."""
+    ca, cb, pa, pb = a["clase"], b["clase"], a["p"], b["p"]
+    if (ca, cb) in NO_SE_PUEDE:
+        raise ValueError(NO_SE_PUEDE[ca, cb])
+    eje = b["d"] if cb != "punto" else a["d"] if ca != "punto" else Z
+    primeras = [np.identity(4)]
+    if ca == "plano" and cb == "plano":
+        primeras = [_entre(a["d"], -eje, pa)]
+    elif ca == "linea" and cb == "linea":
+        s = 1.0 if a["d"] @ eje >= 0 else -1.0
+        primeras = [_entre(a["d"], s * eje, pa), _entre(a["d"], -s * eje, pa)]
+    elif ca == "linea" and cb == "plano":
+        acostada = a["d"] - eje * float(a["d"] @ eje)
+        if np.linalg.norm(acostada) < 1e-6:
+            acostada = _perpendicular(eje)
+        primeras = [_entre(a["d"], acostada / np.linalg.norm(acostada), pa)]
+    falta = pb - pa                                   # el giro deja fijo el punto de `a`
+    if cb == "plano":
+        traslados = [eje * float(falta @ eje)]
+        if ca == "plano":
+            traslados.append(falta)
+    elif cb == "linea":
+        traslados = [falta if ca == "linea" else falta - eje * float(falta @ eje)]
+    elif ca == "plano":
+        eje = a["d"]
+        traslados = [eje * float(falta @ eje)]
+    elif ca == "linea":
+        traslados = [falta - eje * float(falta @ eje)]
+    else:
+        traslados = [falta]
+    matrices = []
+    for vuelta in (0, 180, 90, 270):
+        for primera in primeras:
+            for t in traslados:
+                m = _corrimiento(t) @ primera
+                matrices.append(_giro(pa + t, eje, vuelta) @ m)
+    if ca == cb == "punto":                # parada no entra (quedaría bajo la cama o metida): se prueba dada vuelta
+        matrices += [_giro(pb, lado, 180) @ m for lado in ((1, 0, 0), (0, 1, 0)) for m in matrices[:4]]
+    return matrices, eje
+
+
+def dar_vuelta(union, clase, vertices):
+    """Media vuelta sobre la unión: `union` = (punto, eje). Si era contra una cara, después se vuelve a apoyar del
+    mismo lado (no atraviesa). `vertices`: los de la pieza como está ahora."""
+    p, u = union
+    m = _giro(p, _perpendicular(u), 180)
+    if clase == "plano":
+        v = vertices @ m[:3, :3].T + m[:3, 3]
+        m = _corrimiento(u * float(p @ u - (v @ u).min())) @ m
+    return m
