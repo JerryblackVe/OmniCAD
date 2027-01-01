@@ -1410,6 +1410,8 @@ class MoverCopiar(Comando):
     @staticmethod
     def _ids_objetivo(ctx, v):
         """Cuerpos que se mueven: los elegidos o, con «Componentes» (SOL-39), todos los del componente y sus subcomponentes."""
+        if v.get("objeto") in ("caras", "bocetos"):      # no se mueve ningún cuerpo entero (lo que hubiera quedado elegido)
+            return []
         if v.get("objeto") == "componentes":
             from ...timeline.ops_ensamblar import familia
             comps = set().union(*(familia(ctx.estado, d) for d in _duenos(ctx.estado, v) if d in ctx.estado.componentes))
@@ -1447,13 +1449,16 @@ class MoverCopiar(Comando):
         from ...timeline import entidades as ent
         from .. import manipuladores as mp
         ids = self._ids_objetivo(ctx, v)
-        if not ids:
+        # Auditoría de Mover M3: caras y curvas de boceto también tienen asas, en el centro de lo elegido
+        sueltas = [h["forma"] for h in v.get(v.get("objeto")) or [] if h.get("forma") is not None] \
+            if v.get("objeto") in ("caras", "bocetos") else []
+        if not ids and not sueltas:
             return []
         L = lambda k: evaluar_o_cero(ctx, v.get(k))  # noqa: E731
         cajas = []
-        for c in ids:
+        for forma in [ctx.estado.cuerpos[c].forma for c in ids] + sueltas:
             try:
-                caja = geo.caja_envolvente(ctx.estado.cuerpos[c].forma)
+                caja = geo.caja_envolvente(forma)
             except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta
                 caja = None
             if caja:
@@ -1463,7 +1468,8 @@ class MoverCopiar(Comando):
         if (arrastrado := _punto_clic(v)) is not None:        # P-459: el punto de giro arrastrado
             centro = np.asarray(arrastrado, float)
         tipo = v.get("tipo")
-        imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if tipo in ("libre", "traslacion") else []
+        # sin imán ni freno para caras y curvas: engancharían contra el cuerpo del que salen
+        imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if ids and tipo in ("libre", "traslacion") else []
         E = np.identity(3)                  # P-458: ejes de la selección (plano o cara plana), como la tríada de Fusion
         if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
             try:
