@@ -69,6 +69,17 @@ def _puntos_radio(puntos, radius_type):
     return salida
 
 
+def _avisar_retroceso(sesion, grupos):
+    """B-2595: un retroceso de esquina más largo que la arista se recorta solo (al 45 %): se avisa."""
+    for elegidos, setback in grupos:
+        if setback is None:
+            continue
+        mm = Contexto(sesion.doc.parametros.valores()).evaluar(texto_expr(setback))
+        corta = min((e.firma.get("largo", 0.0) for _c, e in elegidos), default=0.0)
+        if mm > 0.45 * corta:
+            sesion.avisar(f"El retroceso de {mm:g} mm no entra en una arista de {corta:g} mm: se usa el 45 % de la arista.")
+
+
 def _conjunto_empalme(sesion, d, body):
     """Un elemento de `sets` de fillet → el dict de OpEmpalme.conjuntos."""
     if not isinstance(d, dict) or not d.get("edges"):
@@ -217,6 +228,14 @@ def fillet(sesion, edges: Elementos | None = None, radius: Expr | None = None, b
         extra["puntos_radio"] = _puntos_radio(radius_points, radius_type)
     if sets:
         extra["conjuntos"] = [_conjunto_empalme(sesion, d, body) for d in sets]
+        vistas = list(refs)
+        for conjunto in extra["conjuntos"]:      # B-2595: la tarjeta no deja repetir una arista en dos conjuntos
+            if any(r in vistas for r in conjunto["aristas"]):
+                raise error("INVALID_ARGUMENTS", "Una arista está en dos conjuntos: dejala en uno solo, cada arista lleva un radio.")
+            vistas += conjunto["aristas"]
+    _avisar_retroceso(sesion, [(elegidos, setback if corner_type == "setback" else None)]
+                      + [(_refs(sesion, d["edges"], "arista", d.get("body", body))[1], d.get("setback"))
+                         for d in sets or [] if d.get("corner_type") == "setback"])
     op = OpEmpalme(doc.nuevo_id(), nombre_nuevo(doc, "Empalme", OpEmpalme), aristas=refs,
                    tipo_radio={"constant": "constante", "chord": "cuerda", "variable": "variable",
                                "asymmetric": "asimetrico"}[radius_type], continuidad=continuity,
