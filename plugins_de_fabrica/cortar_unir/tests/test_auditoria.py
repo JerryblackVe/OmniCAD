@@ -101,3 +101,9 @@ def test_b2570_el_renglon_del_iman_entiende_los_campos_de_la_tarjeta(activo):  #
     hint = next(c for c in campos if c[0] == "tipo")[3]["grupo_hint"]
     assert hint({"tipo": "iman", "ancho": "8 mm", "profundidad": "3", "holgura": "0,1 mm"}) == "Bolsillo: 8,2 × 3,1 mm"
     assert hint({"tipo": "iman", "ancho": "a*2", "profundidad": "3 mm", "holgura": "0.1 mm"}) == "Bolsillos para imanes"
+
+
+def test_b2571_el_conector_propio_se_elige_a_la_vista(activo):  # noqa: F811
+    from omnicad import sdk
+    campos = sdk.COMANDOS_VISUALES["plugin_cortar_unir__cortar_unir_v1"][1]
+    assert next(c for c in campos if c[0] == "conector")[3]["a_la_vista"]

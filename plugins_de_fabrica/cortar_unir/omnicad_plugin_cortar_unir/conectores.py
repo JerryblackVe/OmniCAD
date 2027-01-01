@@ -202,7 +202,7 @@ def _propio(w, d, g, forma, version):
     """Cualquier cuerpo como conector: su eje vertical (Z) es el de inserción. Se centra sobre el corte y se escala para
     que lo más largo de su base mida `w` y su alto `2 d`; los bolsillos son el mismo cuerpo un poco más grande."""
     if forma is None:
-        raise m.ErrorMotor("Elegí el cuerpo que va de conector (en «Más opciones»).")
+        raise m.ErrorMotor("Elegí el cuerpo que va de conector.")
     lo, hi = m.caja(forma)
     centro, e = (lo + hi) / 2, hi - lo
     if min(e) < 1e-6:

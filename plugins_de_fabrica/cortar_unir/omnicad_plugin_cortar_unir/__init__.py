@@ -70,7 +70,7 @@ def _conector(estado, tipo, valor, *piezas):
     ref = valor.get("cuerpo") if isinstance(valor, dict) else valor
     cuerpo = estado.cuerpos.get(ref) if ref else None
     if cuerpo is None or cuerpo.tipo != "solido":
-        raise ErrorOperacion("Elegí el cuerpo que va de conector (en «Más opciones»)", campo="conector")
+        raise ErrorOperacion("Elegí el cuerpo que va de conector.", campo="conector")
     if ref in piezas:
         raise ErrorOperacion("El conector no puede ser la pieza que unís.", campo="conector")
     return cuerpo.forma
@@ -336,7 +336,7 @@ _CAMPOS_CORTAR = [
                                                 **_UNION}),
     ("holgura", "Holgura", "longitud", {"minimo": 0, "ayuda": "Espacio por lado para que las piezas encajen (0,10 mm "
                                                              "si no calibraste tu impresora).", **_UNION}),
-    ("conector", "Cuerpo conector", "cuerpo", {"opcional": True, "visible_si": {"tipo": "propio"},
+    ("conector", "Cuerpo conector", "cuerpo", {"opcional": True, "visible_si": {"tipo": "propio"}, "a_la_vista": True,
                                               "ayuda": "El cuerpo que se usa de conector: su eje vertical (Z) es el de "
                                                        "inserción. Se centra sobre el corte y se escala al ancho y la "
                                                        "profundidad. Sigue en la escena: ocultalo.", **_UNION}),
