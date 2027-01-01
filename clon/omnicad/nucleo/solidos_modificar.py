@@ -1734,6 +1734,33 @@ def _demasiado_grueso(forma, espesor, hueco=False):
             f"chica es {medida:g} mm).")
 
 
+def _pared_de_agujero_doble(forma, espesor):
+    """¿Algún agujero redondo deja hasta una cara plana, o hasta otro agujero, una pared de exactamente 2 × `espesor`?"""
+    ejes, radios, planos = [], [], []
+    for cara in geo.caras(forma):
+        superficie = BRepAdaptor_Surface(cara)
+        if superficie.GetType() == GeomAbs_Plane:
+            planos.append(_punto_normal(cara))
+        elif superficie.GetType() == GeomAbs_Cylinder and math.isfinite(_radio_saliente(cara, hueco=True)):
+            cilindro = superficie.Cylinder()
+            ejes.append((_np(cilindro.Location()), _np(cilindro.Axis().Direction())))
+            radios.append(cilindro.Radius())
+    if not ejes:
+        return False
+    puntos, rumbos = (np.array(x) for x in zip(*ejes, strict=True))
+    radios, pared = np.array(radios), 2 * espesor
+    for p, n in planos:
+        hueco = np.abs((puntos - p) @ n) - radios
+        if np.any((np.abs(rumbos @ n) < 1e-9) & (np.abs(hueco - pared) < 1e-6)):
+            return True
+    for p, d, r in zip(puntos, rumbos, radios, strict=True):
+        entre = puntos - p
+        lejos = np.linalg.norm(entre - np.outer(entre @ d, d), axis=1) - radios - r
+        if np.any((np.abs(rumbos @ d) > 1 - 1e-9) & (np.abs(lejos - pared) < 1e-6)):
+            return True
+    return False
+
+
 # B-2166/B-2168: el vaciado en curso pide la esquina de AFUERA viva (afilado, version_vaciado 3); y, si no salió, si quedó
 # redondeada (para avisar). Van por contexto: los lee lo que está 5 llamadas más abajo.
 _VIVA = ContextVar("vaciado_viva", default=False)
