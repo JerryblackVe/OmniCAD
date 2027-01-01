@@ -13,7 +13,6 @@ from pathlib import Path
 from xml.sax.saxutils import quoteattr, unescape
 from zipfile import ZIP_DEFLATED, ZipFile
 import base64
-import json
 import re
 
 import numpy as np
@@ -97,6 +96,11 @@ PASO_PLACA = 1.2
 # Con esta firma OrcaSlicer lee las placas del 3MF; sin ella solo importa la geometría.
 APLICACION_3MF = "BambuStudio-02.08.01.55"
 VERSION_ORCA = "2.5.2"
+# El 3MF va como «publicado» de OrcaSlicer (2.5.0 o posterior): arma las placas y conserva la impresora, el proceso y
+# los filamentos de la persona. Nunca un `project_settings.config`: con uno parcial inventa un perfil con anchos de línea
+# en 0. El valor de `orca_published_config` no se aplica, pero sin él Orca importa solo la geometría, sin placas.
+PUBLICADO = ('<metadata name="orca_published">1</metadata>\n'
+             '<metadata name="orca_published_config">printable_height = 256</metadata>')
 
 
 def perfil(valores):
@@ -471,20 +475,7 @@ def _solido(cuerpo_id, nombre, forma):
     return {"id": cuerpo_id, "nombre": nombre, "tri": tri}
 
 
-def proyecto_orca(valores):
-    """El `project_settings.config`: sin el tamaño de la cama, OrcaSlicer asume 200 × 200 y desarma las placas."""
-    ancho, fondo = perfil(valores)[:2]
-    clave = valores["impresora"]
-    ajustes = {"from": "project", "name": "project_settings", "version": f"{VERSION_ORCA}.0",
-               "printable_area": ["0x0", f"{ancho:g}x0", f"{ancho:g}x{fondo:g}", f"0x{fondo:g}"],
-               "printable_height": f"{perfil(valores)[2]:g}"}      # el mismo tope con el que se acomodó (la boquilla lo cambia)
-    if clave != "personalizada":
-        ajustes["printer_model"] = PERFILES[clave][0]
-        ajustes["printer_settings_id"] = f"{PERFILES[clave][0]} 0.4 nozzle"
-    return json.dumps(ajustes, indent=4).encode("utf-8")
-
-
-def marcar_placas(ruta, placas, ajustes):
+def marcar_placas(ruta, placas):
     """Agrega al 3MF de OmniCAD las placas de OrcaSlicer. `placas`: la placa (desde 0) de cada objeto, en orden."""
     with ZipFile(ruta) as z:
         partes = {nombre: z.read(nombre) for nombre in z.namelist()}
@@ -495,7 +486,7 @@ def marcar_placas(ruta, placas, ajustes):
         raise ValueError("No se pudieron marcar las placas en el 3MF.")
     partes["3D/3dmodel.model"] = modelo.replace(firma, f'<metadata name="Application">{APLICACION_3MF}</metadata>\n'
                                                 f'<metadata name="OrcaSlicer">{VERSION_ORCA}</metadata>\n'
-                                                '<metadata name="BambuStudio:3mfVersion">1</metadata>').encode("utf-8")
+                                                '<metadata name="BambuStudio:3mfVersion">1</metadata>\n' + PUBLICADO).encode("utf-8")
     config = ['<?xml version="1.0" encoding="UTF-8"?>', "<config>"]
     for oid, nombre in objetos:
         texto = unescape(nombre[1:-1], {"&quot;": '"', "&apos;": "'"}) if nombre else f"Pieza {oid}"
@@ -507,7 +498,6 @@ def marcar_placas(ruta, placas, ajustes):
                    f'<metadata key="identify_id" value="{100 + int(oid)}"/></model_instance>'
                    for (oid, _), placa in zip(objetos, placas, strict=True) if placa == k]
         config.append("</plate>")
-    partes["Metadata/project_settings.config"] = ajustes
     partes["Metadata/model_settings.config"] = "\n".join([*config, "</config>"]).encode("utf-8")
     with ZipFile(ruta, "w", ZIP_DEFLATED) as z:
         for nombre, datos in partes.items():
@@ -727,7 +717,7 @@ CAMPOS = [
     ("modo", "¿Qué hago?", "opciones", {"opciones": {"cantidad": "Acomodar mis piezas", "llenar": "Llenar la placa con una pieza"}}),
     ("cantidad", "Copias de cada una", "entero", {"minimo": 1, "maximo": LIMITE, "visible_si": {"modo": "cantidad"}, "ayuda": "Cuántas querés imprimir de cada pieza. 1 es solo la que ya tenés."}),
     ("cuerpos", "Piezas", "cuerpos", {"opcional": True, "ayuda": "Tocá las piezas en el dibujo. Acomodar: si no tocás ninguna, van todas. Llenar: la pieza con la que se llena."}),
-    ("archivo", "Guardar para imprimir", "archivo", {"modo": "guardar", "filtro": "Impresión 3D (*.3mf)", "opcional": True, "ayuda": "El archivo 3MF se abre en OrcaSlicer. Sin archivo, solo acomoda las piezas."}),
+    ("archivo", "Guardar para imprimir", "archivo", {"modo": "guardar", "filtro": "Impresión 3D (*.3mf)", "opcional": True, "ayuda": "El archivo 3MF se abre en OrcaSlicer 2.5 o posterior y usa tus perfiles: tené elegida la misma impresora. Sin archivo, solo acomoda las piezas."}),
     ("resumen", "Resultado", "calculado", {"calcular": resumen, "ayuda": "Lo que va a salir al aceptar."}),
     ("repetir", "Piezas que van más veces", "cuerpos", {"grupo": "Algunas, más veces", "opcional": True, "visible_si": {"modo": "cantidad"}, "ayuda": "Tocá en el dibujo las piezas que necesitás repetir."}),
     ("veces", "Cuántas de cada una de esas", "entero", {"grupo": "Algunas, más veces", "minimo": 1, "maximo": LIMITE, "visible_si": {"modo": "cantidad"}, "visor": (EnVista("repetir"),), "ayuda": "Las demás usan «Copias de cada una»."}),
@@ -783,7 +773,6 @@ def aplicar(sesion, valores):
         ruta = valores.get("archivo", "")
         if ruta and Path(ruta).suffix.lower() != ".3mf":
             raise ValueError("El archivo debe terminar en .3mf.")
-        ajustes = proyecto_orca(valores) if ruta else None
     except (ValueError, KeyError) as e:
         raise error("INVALID_ARGUMENTS", str(e).splitlines()[0]) from None
     except MemoryError:
@@ -869,7 +858,7 @@ def aplicar(sesion, valores):
         exportado = llamar(sesion, "export_mesh", {"path": ruta, "bodies": ordenados, "format": "3mf", "units": "mm", "structure": "un_archivo", "overwrite": sobrescribir, "create_folders": False})
         resultado["file"] = exportado["paths"][0]
         try:
-            marcar_placas(resultado["file"], [puesto["placa"] for _, puesto in salidas], ajustes)
+            marcar_placas(resultado["file"], [puesto["placa"] for _, puesto in salidas])
         except (OSError, ValueError, KeyError) as e:
             raise error("INVALID_ARGUMENTS", f"No se pudieron guardar las placas en el 3MF: {e}") from None
     # Los avisos van al final: en la tarjeta, cada `llamar` empieza la lista de nuevo y lo dicho antes se pierde.
