@@ -385,12 +385,19 @@ class SeccionIA(QWidget):
 
 
 def poner_en_gris(combo, no_van):
-    """P-655: los modelos que esa IA rechaza desde OmniCAD se ven, pero no se pueden elegir."""
-    for m in no_van:
-        i = combo.findData(m)
-        if i >= 0:
-            combo.model().item(i).setEnabled(False)
-            combo.setItemData(i, "No disponible: OpenCode no lo deja usar desde OmniCAD.", Qt.ToolTipRole)
+    """P-655: los modelos que esa IA rechaza desde OmniCAD se ven, pero no se pueden elegir. P-746: un renglón
+    antes del primero dice por qué y qué hacer, sin tener que pasar el mouse."""
+    grises = sorted(i for i in map(combo.findData, no_van) if i >= 0)
+    for i in grises:
+        combo.model().item(i).setEnabled(False)
+        combo.setItemData(i, "No disponible: OpenCode no lo deja usar desde OmniCAD.", Qt.ToolTipRole)
+    if grises:
+        hay_otro = any(combo.itemData(i) and combo.itemData(i) not in no_van for i in range(combo.count()))
+        # empieza con «↓»: la lista escribible de Preferencias no lo autocompleta al teclear
+        combo.insertItem(grises[0], "↓ En gris no andan acá: " + ("elegí uno de arriba" if hay_otro else
+                                                                  "conectá una cuenta"))
+        combo.model().item(grises[0]).setEnabled(False)
+        combo.view().setMinimumWidth(combo.view().sizeHintForColumn(0) + 24)
 
 
 class TarjetaFaltaIA(QFrame):
