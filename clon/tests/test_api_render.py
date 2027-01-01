@@ -30,7 +30,8 @@ def sesion():
 def test_catalogo_y_descripciones():
     herramientas = api.catalogo("render")
     assert {h["nombre"] for h in herramientas} == {
-        "list_render_environments", "get_render_scene", "set_render_scene", "set_render_camera", "render_image"}
+        "list_render_environments", "get_render_scene", "set_render_scene", "set_render_camera", "render_image",
+        "list_render_gallery"}
     for h in herramientas:
         assert h["modifica"] == (h["nombre"] in {"set_render_scene", "set_render_camera"})
         assert all(p.get("description") for p in h["esquema"]["properties"].values())

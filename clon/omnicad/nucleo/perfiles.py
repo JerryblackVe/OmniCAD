@@ -534,7 +534,10 @@ def _contornos_cerrados(grupo):
 
 def _propiedades_cara(cara):
     """GProp de área de una cara plana de perfil. La integración fija de OpenCascade se queda corta con bordes que no son
-    rectas ni círculos (B-1299: una spline de 70 puntos daba 0,6 % menos y una de cientos, 4 %): con ellos va adaptativa."""
+    rectas ni círculos (B-1299: una spline de 70 puntos daba 0,6 % menos y una de cientos, 4 %): con ellos va adaptativa,
+    que con las de un trazado tampoco alcanza (B-2622: −0,9 %)."""
+    if (tramos := geo._por_tramos(cara, BRepGProp.SurfaceProperties_s)) is not None:
+        return tramos
     props = GProp_GProps()
     if any(BRepAdaptor_Curve(TopoDS.Edge(e)).GetType() not in (GeomAbs_Line, GeomAbs_Circle)
            for e in geo._explorar(cara, TopAbs_EDGE)):

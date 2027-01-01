@@ -245,15 +245,28 @@ def _tamano(width, height, preset, quality):
     return width, height, ss, aviso
 
 
-@herramienta("render_image", "render", "Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. "
+@herramienta("list_render_gallery", "render", "Lista las imágenes renderizadas: las de la Galería de Renderizar "
+             "(con la ventana en vivo) y las hechas con render_image en esta sesión. Solo lista: no borra nada.")
+def list_render_gallery(sesion):
+    leer = getattr(sesion, "galeria_render", None)
+    ventana = [{"name": r["nombre"], "width": r["ancho"], "height": r["alto"],
+                "engine": "gpu" if "OpenGL" in r["motor"] else "cpu", "seconds": round(r["segundos"], 3),
+                "path": r["ruta"], "source": "window"} for r in (leer() if leer else [])]
+    return {"renders": ventana + [dict(r) for r in sesion.renders]}
+
+
+@herramienta("render_image", "render", "Renderiza un PNG con la escena y la cámara guardadas del documento. "
              "Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.")
 def render_image(sesion, width: int = 1280, height: int = 720,
                  preset: Literal["web", "hd", "full_hd", "square", "print"] | None = None,
                  quality: Literal["draft", "standard", "final"] = "standard",
                  transparent_background: bool = False, path: str | None = None, overwrite: bool = False,
                  view: Literal["iso", "front", "back", "top", "bottom", "left", "right"] | None = None,
-                 direction: list[float] | None = None, bodies: list[str] | None = None, photo: bool = False):
+                 direction: list[float] | None = None, bodies: list[str] | None = None, photo: bool = False,
+                 engine: Literal["cpu", "gpu"] = "cpu"):
     """
+    engine: cpu (procesador, anda siempre) o gpu (placa de video: más rápido; necesita la ventana en vivo con
+        Renderizar abierto y deja el render en su Galería).
     width: ancho de la imagen, de 16 a 4096 píxeles.
     height: alto de la imagen, de 16 a 4096 píxeles.
     preset: tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
@@ -311,6 +324,52 @@ def render_image(sesion, width: int = 1280, height: int = 720,
                                        ancho_muestra / alto_muestra, rc.focal_a_fov(escena["focal"]))
         cam = {**cam, "distancia": distancia, "objetivo": [float(x) for x in centro]}
     cam = {**cam, "fov": rc.focal_a_fov(escena["focal"]), "ortografica": escena["camara"] == "ortografica"}
+    pintado_en_ventana = engine == "gpu"       # queda en la Galería de la ventana, aunque la placa falle
+    if engine == "gpu":
+        rgba, engine = _por_placa(sesion, cam, escena, width, height, ss, transparent_background, [c.id for c in cuerpos])
+    else:
+        rgba = _por_procesador(sesion, cam, escena, cuerpos, cajas, width, height, ancho_muestra, alto_muestra,
+                               ss, ss_render, transparent_background)
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(rgba if transparent_background else rgba[..., :3])).save(
+        buf, "PNG", compress_level=3)
+    png = buf.getvalue()
+    if ruta is not None:
+        # La creación exclusiva también evita pisar un archivo creado mientras se calculaba la imagen.
+        with ruta.open("wb" if overwrite else "xb") as archivo:
+            archivo.write(rc.codificar_jpg(rgba) if ruta.suffix.lower() in rc.EXTENSIONES_JPG else png)
+    segundos = round(time.perf_counter() - t0, 3)
+    salida = str(ruta.resolve()) if ruta is not None else None
+    if pintado_en_ventana:
+        sesion.galeria_render()[-1]["ruta"] = salida
+    else:
+        sesion.renders.append({"name": f"Render {len(sesion.renders) + 1}", "width": width, "height": height,
+                               "engine": engine, "seconds": segundos, "path": salida, "source": "agent"})
+    return {"image": Imagen(png, width, height), "width": width, "height": height, "seconds": segundos,
+            "path": salida, "engine": engine}
+
+
+def _por_placa(sesion, cam, escena, width, height, ss, transparente, ids):
+    """(RGBA, motor usado) del lienzo de Renderizar de la ventana en vivo (`ui/puente.py` presta `render_por_placa`)."""
+    pintar = getattr(sesion, "render_por_placa", None)
+    if pintar is None:
+        raise error("ENGINE_NOT_AVAILABLE", "La placa de video solo se puede usar con la ventana de OmniCAD en vivo.")
+    if ss != int(ss):
+        sesion.avisar("Por placa de video el suavizado es entero: se usó 1x.")
+    hecho = pintar(ancho=width, alto=height, supermuestreo=int(ss), fondo_transparente=transparente, camara=cam,
+                   escena=escena, solo=ids)
+    if hecho is None:
+        raise error("NOTHING_TO_RENDER", "El render por placa se canceló.")
+    if "OpenGL" in hecho["motor"]:
+        return hecho["imagen"], "gpu"
+    sesion.avisar("La placa de video falló: la imagen se hizo con el procesador.")
+    return hecho["imagen"], "cpu"
+
+
+def _por_procesador(sesion, cam, escena, cuerpos, cajas, width, height, ancho_muestra, alto_muestra, ss, ss_render,
+                    transparente):
+    """RGBA del renderizador por software, sin ventana."""
     objetos = _objetos_render(sesion, cuerpos, cam, alto_muestra, cajas)
     if not objetos:
         raise error("NOTHING_TO_RENDER", "Los cuerpos elegidos no tienen caras para renderizar.")
@@ -324,19 +383,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
                    if d.get("calcomania") and d.get("cuerpo") in ids]
     res = int(min(2048, max(512, 2 ** math.ceil(math.log2(max(width, height) * ss * 1.5)))))
     rgba = rc.renderizar(objetos, cam, escena, ancho_muestra, alto_muestra, supermuestreo=ss_render,
-                         cielo=rc.cielo_de(escena["entorno"]), fondo_transparente=transparent_background,
+                         cielo=rc.cielo_de(escena["entorno"]), fondo_transparente=transparente,
                          z_suelo=z_suelo, res_sombras=res,
                          mosaico=_MOSAICO, calcomanias=calcomanias)
-    if ss_render != ss:
-        rgba = _reducir(rgba, width, height, transparent_background)
-    from PIL import Image
-    buf = io.BytesIO()
-    Image.fromarray(np.ascontiguousarray(rgba if transparent_background else rgba[..., :3])).save(
-        buf, "PNG", compress_level=3)
-    png = buf.getvalue()
-    if ruta is not None:
-        # La creación exclusiva también evita pisar un archivo creado mientras se calculaba la imagen.
-        with ruta.open("wb" if overwrite else "xb") as archivo:
-            archivo.write(rc.codificar_jpg(rgba) if ruta.suffix.lower() in rc.EXTENSIONES_JPG else png)
-    return {"image": Imagen(png, width, height), "width": width, "height": height,
-            "seconds": round(time.perf_counter() - t0, 3), "path": str(ruta.resolve()) if ruta is not None else None}
+    return _reducir(rgba, width, height, transparente) if ss_render != ss else rgba

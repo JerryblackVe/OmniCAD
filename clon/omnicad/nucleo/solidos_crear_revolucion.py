@@ -37,7 +37,7 @@ def revolver_avanzado(caras, punto_eje, dir_eje, *, direccion="un_lado", angulo1
     if not caras and not abiertas:
         raise geo.ErrorGeometria("Elegí al menos un perfil para revolucionar.")
     if delgado and caras:
-        caras = _bandas_cerradas(caras, float(delgado["espesor"]), delgado.get("ubicacion", "lado1"))
+        caras = _bandas_cerradas(caras, float(delgado["espesor"]), delgado.get("ubicacion", "lado1"), para_girar=True)
     elif abiertas and not delgado:
         raise geo.ErrorGeometria("⚠ Perfil abierto: solo revolución delgada.")
     if direccion == "un_lado":

@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-516 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+517 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -23,7 +23,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [inspeccion](#grupo-inspeccion) | 38 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
-| [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
+| [render](#grupo-render) | 6 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
 | [avanzado](#grupo-avanzado) | 72 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
@@ -2927,8 +2927,8 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `taper_angle` (número o expresión; opcional, por defecto `0`): conicidad en grados (número o expresión): positivo ensancha hacia el final, negativo estrecha; 0 = recto.
   - `target` (texto o lista de texto o null; opcional, por defecto `null`): cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
   - `distance2` (número o expresión; opcional, por defecto `null`): distancia del segundo lado con direction="two_sides"; vacío = igual a distance.
-  - `reverse` (true/false; opcional, por defecto `null`): true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante va hacia el lado que tiene material).
-  - `faces` (texto o lista de texto o null; opcional, por defecto `null`): caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Con solo una cara: join la empuja hacia afuera; cut, hacia adentro (ver reverse).
+  - `reverse` (true/false; opcional, por defecto `null`): true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al material (sobre una cara, o solo con faces, contra la normal exterior; en un boceto flotante, hacia donde hay material).
+  - `faces` (texto o lista de texto o null; opcional, por defecto `null`): caras planas y coplanares (selector, id de find_faces o lista) usadas como perfil, solas o con los del boceto. Con solo una cara: join la empuja hacia afuera; cut, hacia adentro (ver reverse).
   - `thin` (true/false; opcional, por defecto `false`): true = extrusión delgada (pared de wall_thickness), no sólida.
   - `wall_thickness` (número o expresión; opcional, por defecto `null`): espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de plástico del componente (1 mm sin regla).
   - `wall_location` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): lado del contorno donde va la pared; solo con thin.
@@ -2948,12 +2948,12 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `side2_to` (texto; opcional, por defecto `null`): cara (selector o id), plano o cuerpo límite del lado 2; obligatorio con side2_extent=to_object. Usa to_mode y to_offset.
   - `profiles` (lista de objeto o null; opcional, por defecto `null`): lista de perfiles coplanares, p. ej. [{"sketch": "A", "profile": 0}, {"sketch": "B", "profile": "all"}]. sketch es id o nombre y profile usa las opciones de profile (0 por defecto). Sin sketch, profile ni open_curves externos.
   - `face_shape` ("curved" | "flat"; opcional, por defecto `"curved"`): sobre cara curva: "curved" (envuelve el perfil) o "flat" (frente plano y lados paralelos; join o cut, una distancia).
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = automático).
 - CLI: `omnicad call extrude --doc pieza.omnicad`
 
 ### `revolve`
 
-Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketch_y' (ejes del plano del boceto que pasan por su origen), 'x', 'y', 'z' (ejes del origen del diseño) o el id de una línea del boceto (get_sketch; puede ser de construcción); también un eje de construcción (id o nombre), una arista recta o una cara cilíndrica (selector o id de find_edges / find_faces) o una línea de OTRO boceto ({"sketch": id, "curve": n}). El perfil no debe cruzar el eje; puede ser una cara plana (faces). angle acepta número (grados) o expresión. direction: one_side, two_sides (angle y angle2) o symmetric. to_object (Extent Type › To Object) gira el perfil hasta un vértice, un plano, una cara plana o un cuerpo en lugar de un ángulo (con two_sides, to_object2 es el del otro lado; no con symmetric). project_axis lleva el eje al plano del perfil (Project Axis).
+Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketch_y' (ejes del plano del boceto que pasan por su origen), 'x', 'y', 'z' (ejes del origen del diseño) o el id de una línea del boceto (get_sketch; puede ser de construcción); también un eje de construcción (id o nombre), una arista recta o una cara cilíndrica (selector o id de find_edges / find_faces) o una línea de OTRO boceto ({"sketch": id, "curve": n}). El perfil no debe cruzar el eje; puede ser una cara plana (faces). angle acepta número (grados) o expresión. direction: one_side, two_sides (angle y angle2) o symmetric. to_object (Extent Type › To Object) gira el perfil hasta un vértice, un plano, una cara plana o un cuerpo en lugar de un ángulo (con two_sides, to_object2 es el del otro lado; no con symmetric). project_axis lleva el eje al plano del perfil (Project Axis). thin=true gira una pared de wall_thickness en vez del perfil macizo.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -2971,7 +2971,10 @@ Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketc
   - `to_object` (texto o objeto o lista de número o null; opcional, por defecto `null`): vértice ([x, y, z] o selector), plano (XY/XZ/YZ o de construcción), cara plana (selector o id) o cuerpo (id o nombre) hasta donde gira el perfil; reemplaza a angle.
   - `project_axis` (true/false; opcional, por defecto `true`): true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
   - `to_object2` (texto o objeto o lista de número o null; opcional, por defecto `null`): con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = automático).
+  - `thin` (true/false; opcional, por defecto `false`): true = revolución delgada (gira una pared de wall_thickness sobre el contorno), no el perfil macizo.
+  - `wall_thickness` (número o expresión; opcional, por defecto `null`): espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de plástico del componente (1 mm sin regla).
+  - `wall_location` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): lado del contorno donde va la pared; solo con thin.
 - CLI: `omnicad call revolve --doc pieza.omnicad`
 
 ### `sweep`
@@ -3002,7 +3005,7 @@ Barre un perfil a lo largo de una ruta de otro boceto (o del mismo). La ruta es 
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de path_edges y a cada curva de path_sketch las que le siguen tangentemente (Chain Selection).
   - `extent` ("perpendicular" | "full"; opcional, por defecto `"perpendicular"`): con rail_sketch: perpendicular (termina en un plano perpendicular a la ruta) o full (path_distance sobre la ruta y rail_distance sobre el carril); sin carril se ignora.
   - `rail_distance` (número o expresión; opcional, por defecto `1`): con extent=full, fracción del carril que se usa, de 0 (sin incluir) a 1; sin carril se ignora.
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = automático).
 - CLI: `omnicad call sweep --doc pieza.omnicad`
 
 ### `loft`
@@ -3026,7 +3029,7 @@ Solevación: un sólido que pasa por los perfiles de varios bocetos, en el orden
   - `merge_tangent_edges` (true/false; opcional, por defecto `false`): true une las caras tangentes (Tangent Edges › Merge), también las de aristas tangentes de los perfiles (misma cantidad en cada uno; con center_line, proporcionales).
   - `section_conditions` (objeto; opcional, por defecto `null`): condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = automático).
 - CLI: `omnicad call loft --doc pieza.omnicad`
 
 ### `create_box`
@@ -6513,7 +6516,8 @@ Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render
 | [`get_render_scene`](#get_render_scene) | no | Devuelve la escena, las opciones del lienzo y la cámara guardada. |
 | [`set_render_scene`](#set_render_scene) | sí | Cambia solo las propiedades indicadas de la escena del render. |
 | [`set_render_camera`](#set_render_camera) | sí | Guarda o borra la cámara del espacio RENDERIZAR. |
-| [`render_image`](#render_image) | no | Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. |
+| [`list_render_gallery`](#list_render_gallery) | no | Lista las imágenes renderizadas: las de la Galería de Renderizar (con la ventana en vivo) y las hechas con render_image en esta sesión. |
+| [`render_image`](#render_image) | no | Renderiza un PNG con la escena y la cámara guardadas del documento. |
 
 ### `list_render_environments`
 
@@ -6568,9 +6572,17 @@ Guarda o borra la cámara del espacio RENDERIZAR.
   - `clear` (true/false; opcional, por defecto `false`): true borra la cámara guardada y vuelve al encuadre automático.
 - CLI: `omnicad call set_render_camera --doc pieza.omnicad`
 
+### `list_render_gallery`
+
+Lista las imágenes renderizadas: las de la Galería de Renderizar (con la ventana en vivo) y las hechas con render_image en esta sesión. Solo lista: no borra nada.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_render_gallery --doc pieza.omnicad`
+
 ### `render_image`
 
-Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.
+Renderiza un PNG con la escena y la cámara guardadas del documento. Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6585,6 +6597,7 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
   - `photo` (true/false; opcional, por defecto `false`): «Foto de la pieza»: 1600 × 1200, fondo claro y la pieza encuadrada con margen desde el ángulo de la cámara guardada (o view/direction); reemplaza a width, height y preset.
+  - `engine` ("cpu" | "gpu"; opcional, por defecto `"cpu"`): cpu (procesador, anda siempre) o gpu (placa de video: más rápido; necesita la ventana en vivo con Renderizar abierto y deja el render en su Galería).
 - CLI: `omnicad call render_image --doc pieza.omnicad`
 
 ## Grupo avanzado

@@ -41,6 +41,7 @@ class Sesion:
         self.preguntar_al_usuario = None  # lo arma la ventana (P-509): (texto, opciones, defecto) → opción o None
         self.respuestas_plugins = {}      # P-509: pregunta → respuesta que dejó el agente (`answer_plugin_questions`)
         self.tolerar_errores = False      # ver `transaccion`
+        self.renders = []                 # lo hecho con `render_image` en esta sesión (`list_render_gallery`)
         # B-509: copia de recuperación como la ventana. La prenden el servidor MCP y el CLI; apagada en las sesiones
         # que la ventana arma sobre su propio documento (ella ya autoguarda) y en las de vista previa.
         self.autoguardado = autoguardado

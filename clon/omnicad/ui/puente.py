@@ -56,6 +56,8 @@ def conectar_sesion(sesion, ventana):
     sesion.inspeccion_limpia = getattr(ventana, "inspeccion_limpia", None)      # P-477
     sesion.vista_boceto = getattr(ventana, "vista_boceto", None)
     sesion.vista_calcomania = getattr(ventana, "vista_calcomania", None)
+    sesion.render_por_placa = getattr(ventana, "render_por_placa", None)      # P-663
+    sesion.galeria_render = getattr(ventana, "galeria_render", None)
     sesion.buscar_en_ventana = getattr(ventana, "buscar_en_ventana", None)
     sesion.capturar_visor = getattr(ventana, "capturar_visor", None)
     sesion.leer_camara = getattr(ventana, "leer_camara", None)      # P-428

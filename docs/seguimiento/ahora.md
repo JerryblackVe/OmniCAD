@@ -22,7 +22,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sesión | Ítems |
 |---|---|
 | 0.5.6, en este orden | P-731 (falta Windows); P-736 (falta probarlo en un teléfono y en la PC); **Auditoría de Modificar:** B-2593; B-2499 (falta OpenCode real), P-658 (espera el OK) |
-| 0.5.6, auditorías (Gerardo, 2027-01-01: «para la 0.5.6 que lo arregle todos»; primero nivel 2, después 3) | **Extruir:** B-2566. **Rosca:** B-530 (mirarlo en Fusion), B-2447 (rajas blancas sin reproducir). **Mover y Modificar:** P-705, P-710, P-709 (resto). **Render:** B-2522 (falta Windows), P-661, P-663 y P-671 (restos). **Plugins:** P-697 (resto), B-2572, B-2580, B-2581, P-699, P-684, P-700 y P-701 (restos). **Asistente:** B-2618 (en la 0.5.6 como Parcial, sin más pruebas de Gerardo) y B-2546 (falta con OpenCode real) |
+| 0.5.6, auditorías (Gerardo, 2027-01-01: «para la 0.5.6 que lo arregle todos»; primero nivel 2, después 3) | **Medidas:** B-2625, B-2626, P-750. **Rosca:** B-530 (mirarlo en Fusion), B-2447 (rajas blancas sin reproducir). **Mover y Modificar:** P-705, P-710, P-709 (resto). **Render:** B-2522 (falta Windows), P-661, P-663 y P-671 (restos). **Plugins:** P-697 (resto), B-2580, B-2623, B-2624, P-699, P-700 y P-701 (restos). **Asistente:** B-2618 (en la 0.5.6 como Parcial, sin más pruebas de Gerardo) y B-2546 (falta con OpenCode real) |
 | 0.5.7 | **Nivel 3:** B-2493 a B-2495, B-2466, B-2467, B-2488, B-2489, B-2613 |
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
 | Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
