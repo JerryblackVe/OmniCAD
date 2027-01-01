@@ -196,6 +196,23 @@ def _descartar_la_carpeta(n, detalle):
                       "usuario: se revisa la carpeta del plugin y no se suelta")
 
 
+def _quitar_restos(raiz):
+    """B-2610: hasta 0.5.0 el lanzador armaba su raíz en «.aislamiento» y dos arranques cruzados dejaban ahí carpetas y
+    puntos de montaje vacíos que traban el plugin para siempre. Solo se quitan carpetas y archivos de 0 bytes, por
+    descriptor y sin seguir enlaces (la carpeta la escribe el plugin); con cualquier otra cosa queda y se rechaza."""
+    try:
+        for _carpeta, carpetas, archivos, fd in os.fwalk(raiz, topdown=False):
+            for nombre in archivos:
+                e = os.stat(nombre, dir_fd=fd, follow_symlinks=False)
+                if stat.S_ISREG(e.st_mode) and not e.st_size:
+                    os.unlink(nombre, dir_fd=fd)
+            for nombre in carpetas:
+                os.rmdir(nombre, dir_fd=fd)            # un enlace o una carpeta con cosas: falla y no se toca más
+        os.rmdir(raiz)
+    except (OSError, RecursionError):
+        pass
+
+
 def _arranque_linux(argv, confinar):
     """(comando aislado, carpeta de trabajo) del hijo en los namespaces de Linux, o `OSError` si esta máquina no puede
     aislarlo o el intérprete no arranca allá adentro (se prueba una vez por intérprete: nunca se rompe un plugin que
@@ -251,6 +268,7 @@ def _arranque_linux(argv, confinar):
         raise SinAislamiento(f"el intérprete no arranca dentro del aislamiento ({previo[1]})")
     # `envolver_python` quita una `.aislamiento` vacía (B-1294). Si sigue ahí es que algo la ocupó (un plugin que quiere
     # que el lanzador falle): se rechaza el arranque, nunca se suelta el aislamiento (B-1631).
+    _quitar_restos(trabajo / ".aislamiento")
     envuelto = _envolver(trabajo, comando, [str(p) for p in lecturas], pythonpath)
     try:
         os.lstat(trabajo / ".aislamiento")          # no `lexists`: sin permiso sobre la carpeta diría «no existe» (chmod 0)
