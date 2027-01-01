@@ -53,7 +53,8 @@ ANTERIORES = {
                     "2b3a2b07356d83f9d1381a2836171542da3e3cbeca98184d0db9dd6cc2c2b344",
                     "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c",
                     "ad84dffdf1264e879fafd08a1b321de10a8486a56c0a29c1268db2edddf3f818",
-                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"),
+                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f",
+                    "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"),
 }
 PENDIENTES = {}      # id → permisos que la versión nueva pide de más: no se puso sola
 
