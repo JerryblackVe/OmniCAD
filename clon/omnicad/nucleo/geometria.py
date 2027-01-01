@@ -3683,8 +3683,11 @@ def teselar_por_cara(forma, deflexion=0.05, angular=0.3, rehacer=False, liso=Fal
     forma y, si ya tiene una MÁS FINA, la reusa aunque se pida una más gruesa (cilindro: 88 triángulos pedidos, 396
     devueltos); `rehacer=True` la borra antes para que el detalle pedido se respete."""
     grupos = {}
-    for cara, parche, tri, loc in _triangulaciones_vista(forma, deflexion, angular, rehacer, liso):
-        grupos.setdefault(cara, []).append(_triangulos_cara(parche, tri, loc))
+    vistas = list(_triangulaciones_vista(forma, deflexion, angular, rehacer, liso))
+    # B-2645: todas juntas (de a un nodo, 1600 caras tardaban 0,9 s); None si el formato sorprende: se lee de a uno
+    leidas = _leer_en_bloque([v[2] for v in vistas]) or [None] * len(vistas)
+    for (cara, parche, tri, loc), leida in zip(vistas, leidas, strict=True):
+        grupos.setdefault(cara, []).append(_malla_cara(parche, tri, loc, leida)[0])
     return [(cara, partes[0] if len(partes) == 1 else np.concatenate(partes)) for cara, partes in grupos.items()]
 
 
@@ -3923,8 +3926,10 @@ def _indices_cara(cara, tri, loc, nodos=None, crudos=None):
 
 def _malla_cara(cara, tri, loc, leida=None):
     """(triángulos Kx3x3 en coordenadas del mundo, índices Kx3): los índices se calculan una sola vez por cara (REN-06).
-    `leida`: su par de `_leer_en_bloque`; con ubicación propia se lee de a uno, como siempre."""
-    nodos, crudos = leida if leida is not None and loc.IsIdentity() else (_nodos_mundo(tri, loc), None)
+    `leida`: su par de `_leer_en_bloque`; con ubicación propia los nodos se leen de a uno, como siempre."""
+    nodos, crudos = leida if leida is not None else (None, None)
+    if nodos is None or not loc.IsIdentity():
+        nodos = _nodos_mundo(tri, loc)
     idx = _indices_cara(cara, tri, loc, nodos, crudos)
     return nodos[idx], idx
 def _triangulos_cara(cara, tri, loc):

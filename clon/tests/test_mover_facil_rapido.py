@@ -108,3 +108,62 @@ def test_bajo_el_mouse_hay_el_mismo_agujero_y_el_mismo_rectangulo(abrir):
         q = [v.visor.proyectar(p, mvp) for p in r["dibujo"]]
         hecho = c._en_pantalla(r["dibujo"], mvp)
         assert (hecho.left(), hecho.top()) == (int(min(p.x() for p in q)), int(min(p.y() for p in q)))
+
+
+def _mirar(v, c):
+    """El mouse sobre la placa de agujeros, sin apretar."""
+    _iso(v)
+    v.visor.objetivo = np.array([-200.0, 0.0, 0.0])
+    v.visor.distancia = 260.0
+    v.visor.update()
+    c.pasar(v.visor.proyectar((-200.0, 0.0, 5.0)))
+
+
+def test_las_piezas_de_muchas_caras_se_preparan_de_a_ratos(abrir):
+    v, _p, c = abrir(extra=_perforada(14, True))
+    ident = _placa(c)
+    c.cargar()                          # de cero, como recién abierta
+    assert c._por_preparar == [ident]
+    t = time.perf_counter()
+    _mirar(v, c)
+    assert time.perf_counter() - t < 0.1 and c.resalte is None and ident not in c._rasgos      # no frena: queda anotada
+    pasos = []
+    while c._por_preparar:
+        t = time.perf_counter()
+        c._preparar_un_rato()
+        pasos.append(time.perf_counter() - t)
+    assert len(pasos) > 1 and max(pasos) < 0.6, pasos
+    assert ident in c._rasgos and c.resalte is not None                # la mirada pendiente se resuelve sola
+    de_a_ratos = c._rasgos[ident]
+    v.visor._pick, v.visor._pick_aristas, c._rasgos = {}, {}, {}
+    de_una = c.rasgos_de(ident)                                        # el camino normal da lo mismo
+    for a, b in zip(de_a_ratos[:2], de_una[:2], strict=True):
+        assert [r["texto"] for r in a] == [r["texto"] for r in b]
+        assert all(np.array_equal(x["p"], y["p"]) and np.array_equal(x["dibujo"], y["dibujo"]) for x, y in zip(a, b, strict=True))
+
+
+def test_si_preparar_de_a_ratos_falla_se_arma_al_mirar(abrir, monkeypatch):
+    v, _p, c = abrir(extra=_perforada(11, True))
+    ident = _placa(c)
+
+    def roto(_cid):
+        raise RuntimeError("no anda")
+        yield
+
+    c.cargar()
+    monkeypatch.setattr(c, "_pasos_de_preparar", roto)
+    c._preparar_un_rato()
+    assert not c._por_preparar
+    _mirar(v, c)
+    assert c.resalte is not None and ident in c._rasgos
+
+
+def test_los_triangulos_leidos_todos_juntos_son_los_de_a_uno(abrir, monkeypatch):
+    _v, _p, c = abrir(extra=_perforada(3, True))
+    forma = c.estado.cuerpos[_placa(c)].forma
+    juntos = geo.teselar_por_cara(forma, 0.05, 0.3)
+    monkeypatch.setattr(geo, "_leer_en_bloque", lambda _t: None)
+    de_a_uno = geo.teselar_por_cara(forma, 0.05, 0.3)
+    assert len(juntos) == len(de_a_uno)
+    for (ca, a), (cb, b) in zip(juntos, de_a_uno, strict=True):
+        assert ca.IsEqual(cb) and np.array_equal(a, b)

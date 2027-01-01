@@ -2309,6 +2309,12 @@ class Visor3D(QOpenGLWidget):
         return self._pick[clave]
 
     def _datos_aristas(self, cid):
+        for _ in self.armar_aristas(cid):
+            pass
+        return self._pick_aristas[id(self._formas[cid])]
+
+    def armar_aristas(self, cid):
+        """Lo de `_datos_aristas`, cediendo cada tanto para quien lo prepara sin frenar la ventana (B-2645)."""
         forma = self._formas[cid]
         clave = id(forma)
         if clave not in self._pick_aristas:
@@ -2316,11 +2322,13 @@ class Visor3D(QOpenGLWidget):
                 self._pick_aristas[clave] = ([], [], [], np.zeros((0, 3)))
             else:
                 aristas = refs.subformas(forma, "arista")
-                polis = [geo.polilinea_arista(a) for a in aristas]
+                polis = []
+                for i in range(0, len(aristas), 200):
+                    polis += [geo.polilinea_arista(a) for a in aristas[i:i + 200]]
+                    yield
                 vertices = refs.subformas(forma, "vertice")
                 pts = np.array([refs.punto_de_vertice(v) for v in vertices]) if vertices else np.zeros((0, 3))
                 self._pick_aristas[clave] = (aristas, polis, vertices, pts)
-        return self._pick_aristas[clave]
 
     @staticmethod
     def _empaquetar(polis):

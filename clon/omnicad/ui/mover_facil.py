@@ -8,6 +8,7 @@ Los valores viven en los campos de la tarjeta.
 """
 import math
 import re
+import time
 from collections.abc import Sequence
 
 import numpy as np
@@ -25,6 +26,7 @@ from ..timeline.ops_ensamblar import familia
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion
 from . import temas
 from .comando import hits
+from .visor3d import primer_rayo_triangulos
 
 TOPE_MM = 100000.0
 # UX-9: lo que está mal, en un renglón entero de la tarjeta (45 letras como mucho)
@@ -55,6 +57,7 @@ IMAN_PUNTO_PX, IMAN_LINEA_PX = 12, 8
 LADO_CHICO = 48        # una pieza que se ve más chica que esto: solo se tocan los lados de su caja
 LADO_UTIL = 24         # una cara plana que se ve más angosta que esto (o una curva) vale como el lado de su caja
 PUNTOS_CON_ASA = ("Esta esquina", "El centro del agujero")
+CARAS_DE_A_RATOS = 100   # una pieza con más caras se prepara de a ratos al abrir (B-2645)
 TOPE_PUNTEADO = 400    # bordes que se puntean en el fantasma antes de usar los de su caja
 AYUDA_TOQUE = "Tocá un lado, un borde o una esquina"
 
@@ -330,6 +333,8 @@ class ControlMoverFacil(QObject):
         self._drag = self._original = None
         self.olvidar = QTimer(self, singleShot=True, interval=4000)    # lo que se dijo de un gesto no queda suelto
         self.olvidar.timeout.connect(self._olvidar)
+        self.preparador = QTimer(self, interval=0)
+        self.preparador.timeout.connect(self._preparar_un_rato)
         self.dibujo = _Dibujo(self)
         self.dibujo.show()
         self._tarjeta_vista = None
@@ -371,10 +376,16 @@ class ControlMoverFacil(QObject):
         self.estado, self.piezas, self._rasgos, self._indices = self.ctx.estado, {}, {}, {}
         self._contornos = {}
         self._tablas, self.parte, self.resalte = {}, None, None
+        self._a_medias, self._por_preparar, self._mirada = {}, [], None
         self._mallas = {m["id"]: m["v"] for m in self.visor._mallas if len(m["v"])}
         self._aristas = {m["id"]: m["seg"] for m in self.visor._mallas if len(m["seg"])}
         for ident in self._mallas:
             self.piezas[ident] = None          # se preparan cuando hacen falta
+        # B-2645: las de muchas caras se preparan de a ratos apenas se abre, así la primera mirada no frena la ventana
+        formas = {i: getattr(self.estado.cuerpos.get(i), "forma", None) for i in self._mallas}
+        self._por_preparar = [i for i, f in formas.items() if hasattr(f, "TShape") and len(geo.caras(f)) > CARAS_DE_A_RATOS]
+        if self._por_preparar:
+            self.preparador.start()
         if self.pieza:
             if any(i in self._mallas for i in self.todos):
                 self._armar_grupo(self.todos, self.comp)
@@ -389,6 +400,37 @@ class ControlMoverFacil(QObject):
             if hasattr(c.forma, "TShape"):
                 self.piezas[ident].poner_cilindros(mj.cilindros(c.forma))
         return self.piezas[ident]
+
+    def _pasos_de_preparar(self, ident):
+        """Lo caro de mirar una pieza por primera vez, en partes: cada `yield` deja atender la ventana."""
+        v = self.visor
+        self.preparar(ident)
+        yield
+        tris = v._datos_pick(ident)[1]
+        yield
+        if len(tris):             # el árbol de rayos se arma con el primer rayo
+            primer_rayo_triangulos(np.zeros(3), np.array((0.0, 0, 1)), tris, v._pick, ("bvh", id(v._formas[ident])))
+            yield
+        yield from v.armar_aristas(ident)
+        yield from self._armar_rasgos(ident)
+
+    def _preparar_un_rato(self):
+        """Unos milisegundos de preparación por vuelta. Vía rápida (B-453): si algo falla, se deja esa pieza y se arma
+        al mirarla, como siempre."""
+        fin = time.perf_counter() + 0.03
+        while self._por_preparar and time.perf_counter() < fin:
+            ident = self._por_preparar[0]
+            if ident not in self._a_medias:
+                self._a_medias[ident] = self._pasos_de_preparar(ident)
+            try:
+                next(self._a_medias[ident])
+            except Exception:  # noqa: BLE001 — terminó, o falló y queda para el camino normal
+                del self._por_preparar[0], self._a_medias[ident]
+        if not self._por_preparar:
+            self.preparador.stop()
+            if self._mirada is not None and self._drag is None:
+                pos, self._mirada = self._mirada, None
+                self.pasar(pos)
 
     # ------------------------------------------------------------ qué se mueve
     def componente_de(self, ident):
@@ -904,6 +946,12 @@ class ControlMoverFacil(QObject):
     def rasgos_de(self, ident):
         """(puntos, [(línea)], caras) de una pieza donde está en el modelo; de una malla, los de su caja."""
         if ident not in self._rasgos:
+            for _ in self._armar_rasgos(ident):
+                pass
+        return self._rasgos[ident]
+
+    def _armar_rasgos(self, ident):
+        if ident not in self._rasgos:
             forma = self.estado.cuerpos[ident].forma
             if not hasattr(forma, "TShape"):
                 p = self.preparar(ident)
@@ -911,7 +959,9 @@ class ControlMoverFacil(QObject):
             else:
                 aristas, polis, _vertices, pts = self.visor._datos_aristas(ident)
                 puntos, lineas = [mj.de_vertice(p) for p in pts], []
-                for arista, poli in zip(aristas, polis, strict=True):
+                for k, (arista, poli) in enumerate(zip(aristas, polis, strict=True)):
+                    if k % 500 == 499:
+                        yield
                     if len(poli) < 2:
                         continue
                     nuevos, linea = mj.de_arista(arista, poli)
@@ -919,8 +969,13 @@ class ControlMoverFacil(QObject):
                     lineas += [linea] if linea else []
                 caras, tris, indice = self.visor._datos_pick(ident)
                 planas = _Caras(ident, caras, tris, indice)
-                puntos += [mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") | {"cara": c["dibujo"]}
-                           for c in (planas[i] for i, cara in enumerate(caras) if mj.es_plana(cara))]
+                for i, cara in enumerate(caras):
+                    if i % 200 == 199:
+                        yield
+                    if mj.es_plana(cara):
+                        c = planas[i]
+                        puntos.append(mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") | {"cara": c["dibujo"]})
+                yield
                 # el vértice donde un círculo cierra sobre sí mismo no es una esquina
                 cierres = [r["dibujo"][0] for r in lineas
                            if r["redondo"] and np.linalg.norm(r["dibujo"][0] - r["dibujo"][-1]) < 1e-3]
@@ -929,7 +984,9 @@ class ControlMoverFacil(QObject):
                         r["costura"] = True
                 partes = [*puntos, *lineas]
                 de_agujero = []
-                for r, si in zip(partes, _cerca_de(partes, mj.centros_de_agujeros(caras)), strict=True):
+                centros = mj.centros_de_agujeros(caras)
+                yield
+                for r, si in zip(partes, _cerca_de(partes, centros), strict=True):
                     if si and r["texto"] in ("El centro de este círculo", "Este círculo"):
                         r["agujero"] = True
                         if r["clase"] == "punto":
@@ -937,7 +994,6 @@ class ControlMoverFacil(QObject):
                             de_agujero.append(r)
                 _poner_ejes(de_agujero, [x for x in lineas if x["redondo"]])
                 self._rasgos[ident] = (puntos, lineas, planas)
-        return self._rasgos[ident]
 
     def _agujero_bajo(self, pos, pieza):
         """El centro del agujero dentro de cuyo borde está el cursor (aunque ahí no haya pieza que tocar), o None."""
@@ -2558,6 +2614,9 @@ class ControlMoverFacil(QObject):
 
     def pasar(self, pos):
         """El mouse encima, sin apretar: resalta la parte que se tocaría."""
+        if self._por_preparar:            # todavía preparando: se mira al terminar, sin frenar la ventana
+            self._mirada = pos
+            return
         tipo, golpe = self.que_hay(pos)
         parte = golpe[1] if tipo == "pieza" else None
         if parte is not None and self.pieza is not None and golpe[0] not in self.grupo and self.pendiente():
@@ -2595,6 +2654,7 @@ class ControlMoverFacil(QObject):
 
     def cerrar(self):
         self.olvidar.stop()
+        self.preparador.stop()
         self.ctx.ventana._actualizar_deshacer()
         v, self.visor = self.visor, None
         v.removeEventFilter(self)
