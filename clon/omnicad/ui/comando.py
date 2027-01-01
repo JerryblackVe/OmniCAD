@@ -1397,7 +1397,8 @@ class PanelComando(QFrame):
         pie.addWidget(self.boton_cancelar)      # UX-6: Aceptar abajo a la derecha, Cancelar a su izquierda, en todas las tarjetas
         pie.addWidget(self.boton_ok)
         v.addLayout(pie)
-        QWidget.setTabOrder(self.boton_cancelar, self.boton_ayuda)       # Tab empieza en los campos: «?» y «⋯» van al final
+        QWidget.setTabOrder(self.boton_cancelar, self.boton_ok)          # P-703: de Cancelar a Aceptar, no a «?»
+        QWidget.setTabOrder(self.boton_ok, self.boton_ayuda)             # Tab empieza en los campos: «?» y «⋯» van al final
         if self.boton_preajustes is not None:
             QWidget.setTabOrder(self.boton_ayuda, self.boton_preajustes)
 
@@ -2396,7 +2397,18 @@ class PanelComando(QFrame):
         if (obj is self.visor and e.type() == QEvent.KeyPress and self.isVisible()
                 and self.comando.tecla(self, e)):       # P-455: flechas del teclado mueven (Mover/copiar)
             return True
+        if obj is self.visor and e.type() == QEvent.KeyPress and e.key() == Qt.Key_Tab and self.isVisible():
+            self._tab_a_la_tarjeta()                    # P-703: Tab desde la vista entra a la tarjeta
+            return True
         return super().eventFilter(obj, e)
+
+    def _tab_a_la_tarjeta(self):
+        w = self.nextInFocusChain()
+        while w is not self:
+            if self.isAncestorOf(w) and w.isVisibleTo(self) and w.isEnabled() and w.focusPolicy() & Qt.TabFocus:
+                w.setFocus(Qt.TabFocusReason)
+                return
+            w = w.nextInFocusChain()
 
     def _ofrecer_planos(self, activo=True):
         """B-2378: sin cuerpos ni plano elegido no hay nada que tocar: se ofrecen los planos de origen como en Crear
