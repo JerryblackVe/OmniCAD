@@ -6566,7 +6566,7 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
 - Parámetros:
   - `width` (entero; opcional, por defecto `1280`): ancho de la imagen, de 16 a 4096 píxeles.
   - `height` (entero; opcional, por defecto `720`): alto de la imagen, de 16 a 4096 píxeles.
-  - `preset` ("web" | "hd" | "full_hd" o null; opcional, por defecto `null`): tamaño predefinido web, hd o full_hd; reemplaza a width y height.
+  - `preset` ("web" | "hd" | "full_hd" | "square" | "print" o null; opcional, por defecto `null`): tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
   - `quality` ("draft" | "standard" | "final"; opcional, por defecto `"standard"`): draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25 megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
   - `transparent_background` (true/false; opcional, por defecto `false`): true genera un PNG RGBA con fondo transparente.
   - `path` (texto; opcional, por defecto `null`): ruta .png opcional, en una carpeta existente.

@@ -26,7 +26,8 @@ _CLAVES = {
     "camera_type": "camara", "focal_length": "focal", "exposure": "exposicion",
 }
 # Mismos tamaños y supermuestreos que ui/render.py; sin importarlo para mantener la API sin Qt.
-_PRESETS = {"web": (1024, 768), "hd": (1280, 720), "full_hd": (1920, 1080)}
+_PRESETS = {"web": (1024, 768), "hd": (1280, 720), "full_hd": (1920, 1080), "square": (1080, 1080),
+            "print": (3000, 2000)}
 _CALIDADES = {"draft": 1, "standard": 2, "final": 3}
 # Tope de píxeles que se calculan en un render (el supermuestreo los multiplica): es el presupuesto de memoria del
 # render por CPU de la API. La ventana de RENDERIZAR usa la placa y tiene su propio límite.
@@ -247,7 +248,7 @@ def _tamano(width, height, preset, quality):
 @herramienta("render_image", "render", "Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. "
              "Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.")
 def render_image(sesion, width: int = 1280, height: int = 720,
-                 preset: Literal["web", "hd", "full_hd"] | None = None,
+                 preset: Literal["web", "hd", "full_hd", "square", "print"] | None = None,
                  quality: Literal["draft", "standard", "final"] = "standard",
                  transparent_background: bool = False, path: str | None = None, overwrite: bool = False,
                  view: Literal["iso", "front", "back", "top", "bottom", "left", "right"] | None = None,
@@ -255,7 +256,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     """
     width: ancho de la imagen, de 16 a 4096 píxeles.
     height: alto de la imagen, de 16 a 4096 píxeles.
-    preset: tamaño predefinido web, hd o full_hd; reemplaza a width y height.
+    preset: tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
     quality: draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25
         megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
     transparent_background: true genera un PNG RGBA con fondo transparente.

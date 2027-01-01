@@ -212,3 +212,11 @@ def test_la_calcomania_en_gris_dice_donde_se_agrega(ventana):
     accion = next(a for a in ventana.cinta.no_disponibles if a.text() == "Calcomanía")
     assert not accion.isEnabled() and "Diseño › Insertar › Calcomanía" in accion.toolTip()
     assert "No disponible en OmniCAD" not in accion.toolTip()
+
+
+def test_la_api_tiene_los_mismos_tamanos_fijos_que_la_ventana():
+    """P-663: faltaban Cuadrado e Impresión."""
+    from omnicad.api import herramientas_render as hr
+    assert set(hr._PRESETS.values()) == {(w, h) for _n, w, h in ur.PRESETS if w > 0}
+    assert hr._tamano(0, 0, "square", "standard")[:2] == (1080, 1080)
+    assert hr._tamano(0, 0, "print", "standard")[:3] == (3000, 2000, 2)
