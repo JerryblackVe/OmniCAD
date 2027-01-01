@@ -1019,7 +1019,8 @@ class Operacion:
                 c.forma = antes
                 continue
             c.forma, queda = _revisar_curvas(c.forma, self.reparar_curvas)
-            if queda and not mal:
+            # el Vaciado guardado de antes ya avisa lo mismo, con qué hacer (B-2330)
+            if queda and not mal and not any("fallar al cortar o unir" in x for x in ctx.avisos):
                 ctx.aviso(f"⚠ {c.nombre} está dañado: revisá el resultado")
 
     def _exigir_cuerpos_del_plugin(self, estado, antes):
