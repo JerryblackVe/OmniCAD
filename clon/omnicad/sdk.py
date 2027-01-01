@@ -37,7 +37,7 @@ from .sdk_vista import (BotonVista, Circunferencia, EnVista, Fantasma, MallaDeCa
                         rayo_contra_cuerpos, silueta, simplificar_trazo)
 
 VERSION_API = 2
-VERSION_SDK = "1.91"
+VERSION_SDK = "1.92"
 GRUPO_ENTRADA = "omnicad.plugins"
 _LOG = logging.getLogger(__name__)
 _NOMBRE = re.compile(r"[a-z][a-z0-9_]{0,23}\Z")
@@ -76,7 +76,7 @@ _TOPE_MOTIVO = 80
 _EXTRAS = ("ayuda", "opciones", "minimo", "maximo", "opcional", "asa", "visible_si", "modo", "filtro", "decimales",
            "ampliar", "lista", "habilitado_si", "motivo", "calcular", "visor", "columnas", "filas", "iconos", "por_fila", "oculto", "paso",
            "a_la_vista", "muestras",
-           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos", "inicial_de")
+           "grupo", "etiqueta_si", "grupo_hint", "etiqueta_arriba", "al_lado", "campos", "inicial_de", "expresion")
 # SDK 1.84: tipo de campo → tipos de valor de una preferencia que puede darle su valor inicial
 _INICIAL_DE = {**dict.fromkeys(_TIPOS_EXPRESION, (int, float, str)), "entero": (int,), "casilla": (bool,), "texto": (str,), "color": (str,),
                "opciones": (str,)}
@@ -512,6 +512,7 @@ CAPACIDADES = {
     "tarjeta_viva": "1.89",
     "herramientas_de_paso": "1.90", "params_al_abrir": "1.90",
     "copias_con_origen": "1.91",
+    "entero_con_expresion": "1.92",
 }
 
 
@@ -2304,6 +2305,8 @@ def _validar_campo(clase, campo, anteriores=()):
     if "inicial_de" in extras and not (isinstance(extras["inicial_de"], str) and tipo in _INICIAL_DE):
         raise ValueError(f"{donde}: «inicial_de» es la clave de una preferencia del plugin y solo vale en un campo "
                          f"{', '.join(_INICIAL_DE)}")
+    if "expresion" in extras and not (extras["expresion"] is True and tipo == "entero"):
+        raise ValueError(f"{donde}: «expresion» es True y solo vale en un campo «entero» (acepta cuentas y parámetros)")
     if "paso" in extras and not (
             isinstance(extras["paso"], str) and extras["paso"].strip() and "\n" not in extras["paso"]
             and len(extras["paso"].strip()) <= _TOPE_NOMBRE_PASO and isinstance(clase, type) and "oculto" not in extras):
@@ -2504,6 +2507,7 @@ def _validar_comandos(plugin):
         # SDK 1.86: renombrar un parámetro también reescribe las expresiones de las filas de un «repetible»
         clase.FILAS_EXPR = {c[0]: tuple(s[0] for s in partes_campo(c)[3]["campos"] if s[2] in _TIPOS_EXPRESION)
                             for c in campos if c[2] == "repetible"}
+        clase.CUENTAS_EXPR = tuple(c[0] for c in campos if partes_campo(c)[3].get("expresion"))     # SDK 1.92
         resultado[clase.TIPO] = (clase, campos, icono, ayuda)
     return resultado
 

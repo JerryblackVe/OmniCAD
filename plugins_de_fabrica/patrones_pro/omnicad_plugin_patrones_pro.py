@@ -17,7 +17,7 @@ from weakref import WeakKeyDictionary
 from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, geo
 
-plugin = sdk.Plugin(2, sdk_minimo="1.91",
+plugin = sdk.Plugin(2, sdk_minimo="1.92",
                     descripcion="Repite piezas en filas, círculo o por una trayectoria.")
 
 TOPE_COPIAS = 1000          # posiciones máximas por patrón (aviso claro al pasar)
@@ -1260,6 +1260,9 @@ _DEFECTOS_TXT = {"patron": "rectangular", "en": "auto", "modo": "espaciado",
                  "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 4}
 
 
+_CANTIDADES = ("cantidad", "cantidad2", "cantidad3", "cantidad4", "cantidad_b")
+
+
 def _evaluar_valores(valores, evaluar):
     """Valores de la tarjeta a números (mm/grados).
 
@@ -1277,12 +1280,16 @@ def _evaluar_valores(valores, evaluar):
                   "patron_b", "referencia_b", "trayectoria_ref_b", "modo_b", "orientacion_b",
                   "completo_b", "simetrico_b", "invertir_b", "version_repetir"):
         salida[clave] = valores.get(clave, _DEFECTOS_TXT.get(clave))
-    for clave in ("cantidad", "cantidad2", "cantidad3", "cantidad4", "cantidad_b"):
+    for clave in _CANTIDADES:
         if clave not in valores:
             salida[clave] = _DEFECTOS_NUM[clave]
         else:
             v = valores.get(clave)
-            salida[clave] = int(v) if type(v) is int else None
+            if isinstance(v, str):                   # P-684: «n», «2*3»
+                v = evaluar(v, "escalar")
+            if isinstance(v, float) and abs(v - round(v)) > 1e-9:
+                raise ErrorOperacion("La cantidad tiene que ser un número entero.", campo=clave)
+            salida[clave] = round(v) if type(v) in (int, float) else None
     if not _antes_de_4(salida):
         for clave in ("completo", "simetrico", "invertir", "unir", "completo_b", "simetrico_b", "invertir_b"):
             salida[clave] = _si_o_no(salida[clave], clave)
@@ -1399,6 +1406,12 @@ class PatronPro(Operacion):
         p, previa = self.p, bool(getattr(ctx, "previa_aproximada", False))
 
         valores = _evaluar_valores(p, lambda v, t: num_clave(v, t, p, ctx))
+        for campo in _CANTIDADES:
+            if valores[campo] is None and isinstance(p.get(campo), str):      # P-684: el motivo de la cuenta
+                try:
+                    ctx.evaluar(p[campo], "escalar")
+                except Exception as motivo:
+                    raise ErrorOperacion(str(motivo), campo=campo) from motivo
         try:
             calc = _calcular(valores, estado)
         except ErrorOperacion as exc:
@@ -2056,7 +2069,8 @@ def _etiqueta_distancia(valores):
 
 def _hay_fila_2(valores):
     """La separación de la 2ª dirección solo aparece si hay una 2ª fila."""
-    return valores.get("patron") == "rectangular" and _numero(valores.get("cantidad2"), 1) > 1
+    cantidad = valores.get("cantidad2")      # una cuenta escrita («n») cuenta como repetición
+    return valores.get("patron") == "rectangular" and (isinstance(cantidad, str) or _numero(cantidad, 1) > 1)
 
 
 def _bordes_visible(valores):
@@ -2101,7 +2115,7 @@ _CAMPOS = [
                  "Se reparte por el largo real."}),
     ("cantidad", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": _grupo_dir1, "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "asa": _asa(_asa_cuenta("cantidad", "distancia", _dir_de_ref), _dibujos_cuenta(_dir_de_ref),
+        "minimo": 1, "maximo": 500, "expresion": True, "asa": _asa(_asa_cuenta("cantidad", "distancia", _dir_de_ref), _dibujos_cuenta(_dir_de_ref),
                     (1, 0, 0), "referencia"),
         "ayuda": "Cuenta el original. Arrastrá las puntas verdes del modelo para sumar o sacar copias. "
                  "Tocá una copia en el modelo para prenderla o apagarla."}),
@@ -2130,7 +2144,7 @@ _CAMPOS = [
     ("cantidad2", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": "Dirección 2", "grupo_hint": _hint_sin_repeticion("cantidad2"),
         "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "visible_si": {"patron": ["rectangular"]},
+        "minimo": 1, "maximo": 500, "expresion": True, "visible_si": {"patron": ["rectangular"]},
         "asa": _asa(_asa_cuenta("cantidad2", "distancia2", _dir_2, True), _dibujos_cuenta(_dir_2), (0, 1, 0)),
         "ayuda": "Segunda dirección (1 = sin repetir). Arrastrá sus puntas verdes para armar una grilla."}),
     ("distancia2", "Separación", "longitud", {"paso": "Patrón", "grupo": "Dirección 2", "etiqueta_arriba": True,
@@ -2139,7 +2153,7 @@ _CAMPOS = [
     ("cantidad3", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": "Dirección 3", "grupo_hint": _hint_sin_repeticion("cantidad3"),
         "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "visible_si": {"patron": ["rectangular"]}}),
+        "minimo": 1, "maximo": 500, "expresion": True, "visible_si": {"patron": ["rectangular"]}}),
     ("distancia3", "Separación", "longitud", {"paso": "Patrón", "grupo": "Dirección 3", "etiqueta_arriba": True,
                                              "visible_si": {"patron": ["rectangular"]}}),
     ("patron_b", "Segundo patrón", "opciones", {
@@ -2149,7 +2163,7 @@ _CAMPOS = [
         "ayuda": "Un segundo patrón sobre las copias del primero (rectangular → circular, por ejemplo)."}),
     ("cantidad_b", "Cantidad", "entero", {
         "paso": "Segundo patrón", "grupo": _grupo_dir1_b, "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "visible_si": {"patron_b": ["rectangular", "circular", "trayectoria"]}}),
+        "minimo": 1, "maximo": 500, "expresion": True, "visible_si": {"patron_b": ["rectangular", "circular", "trayectoria"]}}),
     ("distancia_b", "Medida", "longitud", {
         "paso": "Segundo patrón", "etiqueta_arriba": True, "etiqueta_si": _etiqueta_distancia_b,
         "visible_si": {"patron_b": ["rectangular", "trayectoria"]}}),
@@ -2194,17 +2208,17 @@ def _referencia(sesion, valor):
 
 @plugin.herramienta("pattern", "Patrones PRO: repite cuerpos, caras, construcción o pasos en filas (hasta dos direcciones), en "
                     "círculo o por una trayectoria. Es un solo paso del timeline.", modifica=True)
-def pattern(sesion, objects: list, pattern: _PATRONES = "rectangular", count: int = 3, spacing: Expr = "20 mm",
-            reference: dict | str = "", count2: int = 1, spacing2: Expr = "20 mm", angle: Expr = "360 deg",
+def pattern(sesion, objects: list, pattern: _PATRONES = "rectangular", count: int | str = 3, spacing: Expr = "20 mm",
+            reference: dict | str = "", count2: int | str = 1, spacing2: Expr = "20 mm", angle: Expr = "360 deg",
             path: list | None = None, total_distance: bool = False, symmetric: bool = False, join: bool = False,
             suppressed: str = ""):
     """
     objects: qué se repite: ids o nombres de cuerpos, id de un paso («op3», repite lo que hizo) o referencias (caras, planos, ejes, puntos).
     pattern: «rectangular» (filas), «circular» (alrededor de un eje) o «trayectoria» (a lo largo de una curva).
-    count: cantidad contando el original, en la primera dirección o en el círculo.
+    count: cantidad contando el original, en la primera dirección o en el círculo; número o cuenta con parámetros («n», «2*3»).
     spacing: separación entre copias en mm (rectangular y trayectoria).
     reference: rectangular, la dirección («X», «Y», un plano, una arista o una cara de destino); circular, el eje («Z»).
-    count2: cantidad en la segunda dirección (1 = sin repetir; solo rectangular).
+    count2: cantidad en la segunda dirección (1 = sin repetir; solo rectangular); número o cuenta.
     spacing2: separación de la segunda dirección en mm.
     angle: ángulo del patrón circular en grados: con total_distance es la extensión y sin él, el paso (360 = círculo completo).
     path: referencias a las curvas de boceto o aristas de la trayectoria.

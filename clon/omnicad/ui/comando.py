@@ -236,13 +236,28 @@ class Alternar(Casilla):
         self.icono_boton, self.icono_marcado = icono_boton, icono_marcado
 
 
+def entero_de(evaluar, texto, minimo, maximo):
+    """P-684: lo que da la cuenta `texto` (`evaluar(texto, tipo)`), si es un entero entre `minimo` y `maximo`; si no,
+    ValueError con el motivo en un renglón."""
+    try:
+        x = evaluar(texto, ESCALAR)
+    except ErrorExpresion as exc:
+        raise ValueError(str(exc)) from exc
+    if abs(x - round(x)) > 1e-9:
+        raise ValueError("tiene que dar un número entero")
+    if not minimo <= round(x) <= maximo:
+        raise ValueError(f"tiene que dar de {minimo} a {maximo}")
+    return round(x)
+
+
 class Entero(Campo):
     """Control entero con `validar(valor)` opcional, igual que Expresion."""
 
-    def __init__(self, clave, etiqueta, defecto=1, minimo=1, maximo=10000, validar=None, **kw):
+    def __init__(self, clave, etiqueta, defecto=1, minimo=1, maximo=10000, validar=None, expresion=False, **kw):
         super().__init__(clave, etiqueta, defecto, **kw)
         self.minimo, self.maximo = minimo, maximo
         self.validar = validar
+        self.expresion = expresion      # P-684: además de un número acepta cuentas y parámetros
 
 
 class Deslizador(Entero):
@@ -1703,7 +1718,10 @@ class PanelComando(QFrame):
             return w
         if isinstance(campo, Entero):
             w = NumeroEntero(minimum=campo.minimo, maximum=campo.maximo)
-            w.setValue(int(val))
+            if campo.expresion:
+                w.evaluar = lambda t, c=campo: entero_de(self.ctx.evaluar, t, c.minimo, c.maximo)
+                w.al_escribir = lambda v, c=campo: self._cambiar(c.clave, v)
+            w.poner(val)
             w.valueChanged.connect(lambda n, c=campo: self._cambiar(c.clave, n))
             if campo.validar is not None:
                 w.lineEdit().textChanged.connect(lambda _t: self._validar_expresiones(solo_reglas=True))
@@ -2129,9 +2147,12 @@ class PanelComando(QFrame):
             w.setCurrentIndex(max(w.findData(valor), 0))
         elif isinstance(w, (QCheckBox, QToolButton)):
             w.setChecked(bool(valor))
+        elif isinstance(w, NumeroEntero):
+            w.poner(valor)
+            valor = w.dato()        # B-2574: el freno del asa manda 6.0; se guarda el entero que se ve
         elif isinstance(w, QSpinBox):
             w.setValue(round(float(valor)))
-            valor = w.value()       # B-2574: el freno del asa manda 6.0; se guarda el entero que se ve
+            valor = w.value()
         elif isinstance(campo, (Porcentaje, Deslizador)):
             w.numero.setValue(valor)
         elif isinstance(campo, DosTopes):
@@ -2169,6 +2190,8 @@ class PanelComando(QFrame):
                     w.setCurrentIndex(max(w.findData(valor), 0))
                 elif isinstance(w, (QCheckBox, QToolButton)):
                     w.setChecked(bool(valor))
+                elif isinstance(w, NumeroEntero):
+                    w.poner(valor)
                 elif isinstance(w, QSpinBox):
                     w.setValue(int(valor))
             finally:
