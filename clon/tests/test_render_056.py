@@ -16,6 +16,10 @@ def _llamar(s, nombre, **argumentos):
     return r["result"]
 
 
+def _bytes(resultado):
+    return resultado["image"].png
+
+
 @pytest.fixture
 def ventana(monkeypatch):
     QApplication.instance() or QApplication([])
@@ -105,3 +109,27 @@ def test_la_galeria_guarda_las_imagenes_comprimidas_sin_perder_nada(ventana):
     img = r["imagen"]
     assert img.shape == (240, 320, 4) and len(dict.__getitem__(r, "imagen")) < img.nbytes / 5
     assert np.array_equal(img, ventana.lienzo.renderizar_imagen(320, 240, 1, "cpu"))
+
+
+def _dos_cuerpos(s):
+    _llamar(s, "create_cylinder", diameter=10, height=30, x=40, operation="new_body")
+    return [c.id for c in s.doc.estado_final.cuerpos.values()]
+
+
+def test_un_cuerpo_oculto_no_sale_en_el_render(ventana):
+    """B-2523: con el ojo apagado se dibujaba igual en la ventana y en render_image."""
+    s = ventana.sesion
+    caja, cilindro = _dos_cuerpos(s)
+    ventana.actualizar()
+    assert set(ventana.lienzo.objetos) == {caja, cilindro}
+    solo_caja = _llamar(s, "render_image", width=200, height=150, bodies=[caja], view="front")
+    s.doc.propiedades["__navegador__"] = {"ocultos": [cilindro]}
+    assert _bytes(_llamar(s, "render_image", width=200, height=150, view="front")) == _bytes(solo_caja)
+    ventana.show()                      # el ojo se apagó en Diseño sin recalcular: se relee al volver a la ventana
+    assert set(ventana.lienzo.objetos) == {caja}
+    _llamar(s, "set_render_camera")
+    assert s.doc.espacios["render"]["camara"]["objetivo"][0] == pytest.approx(0, abs=1e-6)
+    pedido = _llamar(s, "render_image", width=200, height=150, bodies=[cilindro])   # pedido por nombre: sale
+    assert pedido["width"] == 200
+    s.doc.propiedades["__navegador__"]["ocultos"] = [caja, cilindro]
+    assert api.llamar(s, "render_image", {})["error_kind"] == "NOTHING_TO_RENDER"

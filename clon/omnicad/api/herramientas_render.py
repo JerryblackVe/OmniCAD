@@ -11,6 +11,7 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
+from ..timeline.ops_ensamblar import cuerpos_ocultos
 from ..timeline.ops_insertar import calcomanias_vigentes
 from .errores import error
 from .herramientas_inspeccion import _VISTAS, _camara, _con_analisis, _cuerpos, _es_malla, _esquinas, _objetos_render
@@ -130,6 +131,15 @@ def set_render_scene(sesion, environment: str | None = None, brightness: float |
     return get_render_scene(sesion)
 
 
+def _cuerpos_del_render(sesion, bodies):
+    """Los pedidos por nombre salen aunque estén ocultos; sin lista, los que el navegador muestra (B-2523)."""
+    cuerpos = _cuerpos(sesion, bodies)
+    if bodies:
+        return cuerpos
+    ocultos = cuerpos_ocultos(sesion.doc.estado_final, sesion.doc.propiedad("__navegador__", "ocultos", []))
+    return [c for c in cuerpos if c.id not in ocultos]
+
+
 def _cajas(cuerpos):
     cajas = {c.id: c.forma.caja() if _es_malla(c) else geo.caja_envolvente(c.forma) for c in cuerpos}
     if not cuerpos or not any(cajas.values()):
@@ -160,14 +170,14 @@ def set_render_camera(sesion, view: Literal["iso", "front", "back", "top", "bott
     """
     view: vista estándar desde la que encuadrar los cuerpos.
     direction: vector [x, y, z] hacia la cámara; reemplaza a view.
-    bodies: ids o nombres de los cuerpos a encuadrar; vacío = todos.
+    bodies: ids o nombres de los cuerpos a encuadrar; vacío = todos los visibles.
     distance: distancia al objetivo en mm; vacío = encuadre automático.
     clear: true borra la cámara guardada y vuelve al encuadre automático.
     """
     datos = _datos(sesion)
     escena = rc.escena_normalizada(datos.get("escena"))
     cam, vista = (None, None) if clear else _encuadrar(
-        escena, _cajas(_cuerpos(sesion, bodies)), 16 / 9, view, direction, distance)
+        escena, _cajas(_cuerpos_del_render(sesion, bodies)), 16 / 9, view, direction, distance)
     datos["escena"] = {**(datos.get("escena") or {}), **escena}
     datos["camara"] = cam
     sesion.doc.espacios["render"] = datos
@@ -233,7 +243,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     overwrite: true permite reemplazar un archivo existente.
     view: vista estándar; reemplaza la cámara guardada solo para esta imagen.
     direction: vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
-    bodies: ids o nombres de los cuerpos a renderizar; vacío = todos.
+    bodies: ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
     """
     width, height, ss, aviso = _tamano(width, height, preset, quality)
     if aviso:
@@ -255,7 +265,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     t0 = time.perf_counter()
     datos = _datos(sesion)
     escena = rc.escena_normalizada(datos.get("escena"))
-    cuerpos = _cuerpos(sesion, bodies)
+    cuerpos = _cuerpos_del_render(sesion, bodies)
     cajas = _cajas(cuerpos)
     cam = datos["camara"]
     if not cam or view is not None or direction is not None:

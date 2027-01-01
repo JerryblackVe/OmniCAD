@@ -6553,7 +6553,7 @@ Guarda o borra la cámara del espacio RENDERIZAR.
 - Parámetros:
   - `view` ("iso" | "front" | "back" | "top" | "bottom" | "left" | "right"; opcional, por defecto `"iso"`): vista estándar desde la que encuadrar los cuerpos.
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view.
-  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a encuadrar; vacío = todos.
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a encuadrar; vacío = todos los visibles.
   - `distance` (número; opcional, por defecto `null`): distancia al objetivo en mm; vacío = encuadre automático.
   - `clear` (true/false; opcional, por defecto `false`): true borra la cámara guardada y vuelve al encuadre automático.
 - CLI: `omnicad call set_render_camera --doc pieza.omnicad`
@@ -6573,7 +6573,7 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
   - `overwrite` (true/false; opcional, por defecto `false`): true permite reemplazar un archivo existente.
   - `view` ("iso" | "front" | "back" | "top" | "bottom" | "left" | "right" o null; opcional, por defecto `null`): vista estándar; reemplaza la cámara guardada solo para esta imagen.
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
-  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a renderizar; vacío = todos.
+  - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
 - CLI: `omnicad call render_image --doc pieza.omnicad`
 
 ## Grupo avanzado
