@@ -13,7 +13,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins con flechas:** si al cambiar un valor una flecha queda fuera de la pantalla, la vista se aleja sola hasta mostrarla.
 - **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
 - **Avisos de impresión:** Vaciado avisa si la pared es muy fina y ofrece una que sale; Empalme avisa si el borde redondo apoya en la cama y ofrece un chaflán.
-- **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.
+- **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG. Se puede sacar la imagen de solo los cuerpos elegidos, y la Configuración de escena deja lo principal a la vista y el resto en «Más opciones».
 - **Render, filamentos:** tres aspectos para ver la pieza como sale de la impresora: PLA mate, PLA seda y PETG translúcido.
 - **Render sin placa de video:** la Configuración de escena muestra una vista previa de cómo va a quedar.
 - **Agentes de IA:** Patrones PRO tiene su propia herramienta; Revolución puede hacer paredes finas.
