@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · Mover fácil, 4 fallas con mouse.** Tarjeta con lugar recordado, Supr, «Dar vuelta» tras subirla, valor malo. `test_mover_facil_windows.py`; capturas ~/coordinador/mover_facil/capturas_g. Alta P-747. Falta repetir en Windows.
 - **2027-01-01 · Mover fácil, fallas de Windows.** F1–F10 y detalles: Ctrl+Z en documento nuevo, Esc en el número, «Llevar a…», barra y tarjeta fijas, contorno de mallas, pieza chica, sin textos sueltos. `test_mover_facil_windows.py`. Altas B-2617 y P-745. Falta repetir en Windows.
 - **2027-01-01 · Mover fácil «pieza limpia» (rama de prueba).** Asas al tocar, «Llevar a…», Ctrl+Z por gesto, conjunto y varias piezas. Cierra B-2597, B-2599 (arco en vez de aros) y P-735; B-2606 parcial. `test_mover_facil.py` 132 OK.
 - **2027-01-01 · Mover fácil (rama de prueba).** B-2598 (sigue apoyada al girar), B-2600 (números sin negativos, la barra dice lo girado) y B-2601 (flecha por la vertical de la pieza); `test_mover_facil.py`, 489 passed con los relacionados. Falta: P-735 (espera OK) y medir el arrastre con la máquina libre.
@@ -3342,6 +3343,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2027-01-01] Una falla que solo pasa en una VM: mirar sus preferencias guardadas (`reg query HKCU\Software\OmniCAD`) antes de tocar código. · Evidencia: `posicion_panel_comando=4,248` dejaba la tarjeta fija sobre la pieza.
 - [2027-01-01] Un atajo de la ventana que un comando usa para sí (Ctrl+Z) no dispara si la acción está apagada: probarlo en un documento sin historial. · Evidencia: `tests/test_mover_facil_windows.py::test_f1_ctrl_z_en_un_documento_recien_abierto`.
 - [2027-01-01] Para resaltar caras de una malla sobre la vista 3D usar `visor.set_capa` (GPU), no pintar triángulo por triángulo con QPainter. · Evidencia: arrastrar la flecha de un lado de placa con 600 aristas pasó de 555 a 47 ms (`ui/mover_facil.py` `_pintar_partes`).
 - [2026-12-28] Un control más estricto se prueba también contra lo que ANTES salía bien, en X, Y y Z, girado y con cortes en serie: puede volver error uno bueno. · Evidencia: 717cf665, guitarra de 1 mm, B-2425.
