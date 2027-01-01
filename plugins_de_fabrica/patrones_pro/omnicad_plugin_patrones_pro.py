@@ -2115,7 +2115,7 @@ _CAMPOS = [
                  "incluye el original: 5 en 100 mm van cada 25 mm)."}),
     ("angulo", "Ángulo", "angulo", {"paso": "Patrón", 
         "etiqueta_arriba": True, "minimo": 0, "maximo": 360,
-        "visible_si": {"patron": ["circular"]}, "asa": sdk.AnilloAngulo("referencia", eje="eje", minimo=0, maximo=360),
+        "visible_si": {"patron": ["circular"]}, "asa": sdk.AnilloAngulo("referencia", eje="eje", minimo=1, maximo=360),
         "ayuda": "En «Entre copias» es el paso en grados; en «Total», la extensión. Va de 0° a 360°. "
                  "Arrastrá el anillo en el modelo para ajustar el ángulo."}),
     ("simetrico", "Simétrico", "casilla", {"paso": "Patrón", 

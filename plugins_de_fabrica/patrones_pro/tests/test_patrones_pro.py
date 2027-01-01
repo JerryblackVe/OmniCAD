@@ -2221,3 +2221,18 @@ def test_p683_la_guia_sin_objetos_entra_en_un_renglon(ventana):
     panel.aceptar()
     QTest.qWait(200)
     assert panel.mensaje.text() == "Elegí: Objetos"
+
+
+def test_p700_el_paso_elegido_se_llama_por_su_nombre_y_el_anillo_no_cae_en_cero(ventana):
+    from omnicad import api
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+
+    sesion = api.Sesion(ventana.doc)
+    caja = _primitiva(sesion)
+    paso = ventana.doc.operaciones[-1]
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.set_valor("objetos", [hit_desde_ref({"tipo": "operacion", "id": paso.id}, panel.ctx.estado)])
+    assert paso.nombre in panel.filas_sel["objetos"].boton.text() and caja
+    angulo = next(c for c in P._CAMPOS if c[0] == "angulo")[3]["asa"]
+    assert angulo.minimo == 1
