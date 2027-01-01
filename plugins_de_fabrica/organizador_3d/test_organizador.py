@@ -61,6 +61,14 @@ def hoja(giro):
     return {"id": f"h{giro}", "nombre": "hoja", "tri": tri @ org._giro_z(giro)}
 
 
+# P-692: llenar con un disco de 40 en una A1 mini: entran 4 × 4 (encastrando quedaban 14).
+a = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+borde = 20 * np.stack([np.cos(a), np.sin(a), np.zeros(72)], 1)
+disco = np.array([[borde[0], borde[i], borde[i + 1]] for i in range(1, 71)])
+disco[0, 0, 2] = 10
+assert len(org.organizar([{"nombre": "disco", "tri": disco}], {"impresora": "a1_mini", "modo": "llenar"})) == 16
+
+
 def sin_pisarse(hojas, puestos, esquina=(0, 0)):
     """Cada placa dibujada a 0,25 mm: ninguna celda de dos piezas."""
     for k in {p["placa"] for p in puestos}:

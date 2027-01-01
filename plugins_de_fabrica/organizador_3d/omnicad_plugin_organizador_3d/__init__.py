@@ -288,6 +288,18 @@ def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, es
     return puestos
 
 
+def _cuadricula(silueta, angulo, util, hueco, placa, res):
+    """Filas y columnas parejas en la primera placa, salteando los lugares ocupados. Como `_colocar`."""
+    _, w, d = silueta
+    puestos = []
+    for f in range(int((util[1] + hueco + EPS) // (d + hueco))):
+        for c in range(int((util[0] + hueco + EPS) // (w + hueco))):
+            x, y = c * (w + hueco), f * (d + hueco)
+            if not placa[int(y / res):ceil((y + d) / res), int(x / res):ceil((x + w) / res)].any() and len(puestos) < LIMITE:
+                puestos.append((0, 0, y / res, x / res, angulo))
+    return puestos
+
+
 def _tri_caja(caja):
     """Los dos triángulos de la planta de una caja (una pieza de la que solo se sabe la caja)."""
     (x, y, z), (xx, yy, zz) = caja.get("min", ()), caja.get("max", ())
@@ -371,6 +383,12 @@ def organizar(piezas, valores, ocupadas=None):
             mejor, mejor_nota = puestos, nota
         if (not llenar and total <= minimo_placas) or (mejor and monotonic() - empezo > ESPERA):
             break
+
+    if llenar:      # P-692: encastrando de abajo hacia arriba las piezas redondas dejan lugar; en cuadrícula a veces entran más
+        for a in cuartos[0][:2]:
+            cuadricula = _cuadricula(siluetas[0](a), a, util, separacion, reservado(int(util[0] / res) + 1, int(util[1] / res) + 1, 0), res)
+            if len(cuadricula) > len(mejor or ()):
+                mejor = cuadricula
 
     if mejor is None:
         raise ValueError(f"«{_corto(piezas[sin_lugar])}» no entra: placa de {ancho:g} × {fondo:g}.")
