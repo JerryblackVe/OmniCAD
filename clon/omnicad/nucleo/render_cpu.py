@@ -1306,12 +1306,31 @@ def renderizar(objetos, cam, escena=None, ancho=800, alto=600, supermuestreo=2, 
     return (np.clip(salida, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+EXTENSIONES_JPG = (".jpg", ".jpeg")
+
+
+def codificar_jpg(imagen):
+    """Los bytes JPEG de una imagen RGBA/RGB uint8. JPEG no guarda transparencia."""
+    from PIL import Image
+    imagen = np.asarray(imagen, np.uint8)
+    if imagen.shape[2] == 4 and imagen[..., 3].min() < 255:
+        raise geo.ErrorGeometria("El JPG no guarda transparencia: usá PNG.")
+    buf = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(imagen[..., :3])).save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
 def guardar_png(imagen, ruta):
-    """Guarda una imagen RGBA/RGB uint8 (alto, ancho, 3|4) como PNG."""
+    """Guarda una imagen RGBA/RGB uint8 (alto, ancho, 3|4) como PNG, o como JPG si la ruta termina en .jpg o .jpeg."""
     from PIL import Image
     imagen = np.asarray(imagen, np.uint8)
     modo = "RGBA" if imagen.ndim == 3 and imagen.shape[2] == 4 else "RGB"
     try:
-        Image.fromarray(imagen, modo).save(str(ruta), "PNG")
+        if str(ruta).lower().endswith(EXTENSIONES_JPG):
+            datos = codificar_jpg(imagen)
+            with open(ruta, "wb") as archivo:
+                archivo.write(datos)
+        else:
+            Image.fromarray(imagen, modo).save(str(ruta), "PNG")
     except OSError as e:
         raise geo.ErrorGeometria(f"No se pudo guardar la imagen: {e}") from e

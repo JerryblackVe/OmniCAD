@@ -6569,7 +6569,7 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
   - `preset` ("web" | "hd" | "full_hd" | "square" | "print" o null; opcional, por defecto `null`): tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
   - `quality` ("draft" | "standard" | "final"; opcional, por defecto `"standard"`): draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25 megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
   - `transparent_background` (true/false; opcional, por defecto `false`): true genera un PNG RGBA con fondo transparente.
-  - `path` (texto; opcional, por defecto `null`): ruta .png opcional, en una carpeta existente.
+  - `path` (texto; opcional, por defecto `null`): ruta .png, .jpg o .jpeg opcional, en una carpeta existente. El JPG no admite fondo transparente.
   - `overwrite` (true/false; opcional, por defecto `false`): true permite reemplazar un archivo existente.
   - `view` ("iso" | "front" | "back" | "top" | "bottom" | "left" | "right" o null; opcional, por defecto `null`): vista estándar; reemplaza la cámara guardada solo para esta imagen.
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.

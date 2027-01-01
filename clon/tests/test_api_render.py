@@ -278,7 +278,7 @@ def test_sin_cuerpos():
 
 
 def test_rutas_invalidas_antes_de_renderizar(sesion, tmp_path):
-    for ruta, kind in ((tmp_path / "imagen.jpg", "INVALID_ARGUMENTS"),
+    for ruta, kind in ((tmp_path / "imagen.bmp", "INVALID_ARGUMENTS"),
                        (tmp_path / "no_existe" / "imagen.png", "FILE_NOT_FOUND")):
         r = api.llamar(sesion, "render_image", {"path": str(ruta), "width": 32, "height": 24})
         assert not r["ok"] and r["error_kind"] == kind, r
