@@ -27,7 +27,8 @@ def _soltar(p, dx):
     g = p.manipuladores
     g._arrastre = {"m": g.manips[0], "sub": None, "estado": None, "claves": {"dx"}, "antes": dict(p.valores)}
     g.escribir({"dx": dx})
-    p._calcular_previa_ahora(en_ventana=True)
+    p._t_previa.stop()
+    p._calcular_previa_ahora(en_ventana=True)       # como si venciera el reloj antes de soltar
     g.soltar()
 
 
@@ -40,3 +41,20 @@ def test_aviso_de_choque_solo_al_soltar(ventana):
     _soltar(p, 25.0)                                  # 25 mm: pisa al otro cubo
     assert p.mensaje.text().startswith("Choca con ")
     assert not p._choque_pendiente
+
+
+def test_aviso_en_la_primera_soltada_con_la_previa_en_camino(ventana):
+    """B-2582: al soltar la previa de lo soltado todavía no se calculó; el aviso sale con ella, no se pierde."""
+    ids = list(ventana.doc.estado_en(ventana.doc.marcador).cuerpos)
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": ids[0]}}])
+    p._t_previa.stop()
+    p._calcular_previa_ahora(en_ventana=True)          # la previa de antes de arrastrar: sin choque
+    g = p.manipuladores
+    g._arrastre = {"m": g.manips[0], "sub": None, "estado": None, "claves": {"dx"}, "antes": dict(p.valores)}
+    g.escribir({"dx": 25.0})
+    assert p._t_previa.isActive()
+    g.soltar()
+    p._t_previa.stop()
+    p._calcular_previa(en_ventana=True)
+    assert p.mensaje.text().startswith("Choca con ")
