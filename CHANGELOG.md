@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Agentes de IA, avance:** al exportar una animación o hacer un estudio de movimiento, el agente ve cuánto falta.
+- **Agentes de IA, avance:** al exportar una animación o hacer un estudio de movimiento, el agente ve cuánto falta, también con la ventana abierta.
 - **Bobina:** el centro puede usar parámetros y expresiones.
 - **Agentes de IA:** el vaciado toma varios cuerpos en un solo paso, y en una animación se elige el punto por el que gira la pieza.
 - **Vista previa 3D:** las piezas con uniones se arrastran y se mueven, con topes, «Probar» y «Volver»; el pedido para la IA dice en qué posición estaban.

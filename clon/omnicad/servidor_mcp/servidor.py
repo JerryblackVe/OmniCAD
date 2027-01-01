@@ -22,7 +22,7 @@ Decisiones:
 """
 import asyncio
 import json
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import suppress
 from functools import partial
 
@@ -42,6 +42,7 @@ GRUPOS_CONOCIDOS = ("documento", "parametros", "boceto", "vectores", "solido", "
 # `dev` solo con --dev; `asistente` solo con --toolsets: assistant_ask gasta plata en la API del usuario.
 GRUPOS_POR_DEFECTO = tuple(g for g in GRUPOS_CONOCIDOS if g not in ("dev", "asistente"))
 MODOS = ("auto", "vivo", "sin_ventana")
+ESPERA_AVANCE = 0.2     # s: lo máximo que una herramienta espera a que salga un aviso de avance
 AVISO_VIVO = ("MODO EN VIVO: desde ahora trabajás sobre el documento ABIERTO en la ventana de OmniCAD ({doc}), no "
               "sobre el documento sin ventana del servidor. El usuario ve cada cambio.")
 AVISO_SIN_VENTANA = ("MODO SIN VENTANA: OmniCAD se cerró o apagó el puente. Desde ahora trabajás sobre el documento "
@@ -107,10 +108,17 @@ class ServidorOmniCAD(MCPServer):
 
     def _despachar_con_avance(self, nombre, args, context, bucle):
         """B-2499: corre en el hilo de la API y manda el avance por el bucle. Si el cliente no lo pidió (sin
-        `progressToken`), el SDK no envía nada."""
+        `progressToken`), el SDK no envía nada. Con un cliente que dejó de leer se espera una sola vez, poco: mientras
+        ese aviso no salga, los siguientes se saltean."""
+        pendiente = None
+
         def avanzar(hecho, total, texto):
+            nonlocal pendiente
+            if pendiente is not None and not pendiente.done():
+                return
             with suppress(Exception):           # un aviso que no sale nunca hace fallar la herramienta
-                asyncio.run_coroutine_threadsafe(context.report_progress(hecho, total, texto), bucle).result(5)
+                pendiente = asyncio.run_coroutine_threadsafe(context.report_progress(hecho, total, texto), bucle)
+                wait([pendiente], ESPERA_AVANCE)   # para que lleguen en orden y antes de la respuesta
 
         self.sesion.al_avanzar = avanzar if context is not None else None
         try:
@@ -152,13 +160,15 @@ class ServidorOmniCAD(MCPServer):
             if self.guardar_en and respuesta.get("ok") and self._herramientas.get(nombre, {}).get("modifica"):
                 proyecto.guardar(self.sesion.doc, self.guardar_en, incluir_cache=False, avisar=False)
             return respuesta
+        al_avanzar = self.sesion.al_avanzar                # B-2611: la app manda su avance por el puente
+        extra = {} if al_avanzar is None else {"avance": al_avanzar}
         if self.modo == "vivo":
-            respuesta = self.cliente.llamar(nombre, args)
+            respuesta = self.cliente.llamar(nombre, args, **extra)
             self.modo_activo = None if respuesta.get("error_kind") == "APP_NOT_RUNNING" else "vivo"
             return respuesta
         vivo = self.cliente.conectar()                     # auto: la app, si está escuchando
         aviso = self._cambio_de_modo("vivo" if vivo else "sin_ventana")
-        respuesta = self.cliente.llamar(nombre, args) if vivo else api.llamar(self.sesion, nombre, args)
+        respuesta = self.cliente.llamar(nombre, args, **extra) if vivo else api.llamar(self.sesion, nombre, args)
         if aviso:
             respuesta["avisos"] = [aviso, *respuesta.get("avisos", [])]
         return respuesta

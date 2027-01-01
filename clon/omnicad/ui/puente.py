@@ -43,6 +43,7 @@ from ..io_archivos import proyecto
 from ..restricciones.boceto_entidades import avisos_en_mm
 from . import basura, temas
 
+TOPE_AVANCE_SIN_LEER = 64 * 1024   # bytes: con más que esto en cola, el cliente no lee y los avances se saltean
 PLAZO_MAXIMO_CODIGO = 100.0   # s: execute_code en vivo; menos que puente_cliente.TIEMPO_RESPUESTA
 
 
@@ -264,7 +265,7 @@ class PuenteAgentes(QObject):
                 if not isValid(socket):      # B-839: no atiende el pedido de un objeto ya borrado
                     self._descartar(socket)
                     continue
-                respuesta = self._atender(datos, linea)
+                respuesta = self._atender(datos, linea, socket)
                 if not self._responder(socket, respuesta):   # B-839: cierre limpio, sin dejar al cliente colgado
                     self._descartar(socket)
                     continue
@@ -314,7 +315,19 @@ class PuenteAgentes(QObject):
                 pass
 
     # ------------------------------------------------------------ pedidos
-    def _atender(self, datos, linea):
+    def _avance(self, socket, ident):
+        """B-2611: manda el avance al agente desde adentro de la herramienta. Nunca espera: `flush` escribe lo que el
+        sistema acepte y, si el cliente dejó de leer, la cola de Qt no crece más allá del tope."""
+        def avanzar(hecho, total, texto):
+            try:
+                if socket.bytesToWrite() < TOPE_AVANCE_SIN_LEER:
+                    socket.write(proto.linea({"id": ident, "progress": [hecho, total, texto]}))
+                    socket.flush()
+            except RuntimeError:          # el objeto de Qt ya no existe (B-839)
+                pass
+        return avanzar
+
+    def _atender(self, datos, linea, socket):
         try:
             pedido = json.loads(linea.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -328,10 +341,13 @@ class PuenteAgentes(QObject):
         if not datos["autenticado"]:
             datos["autenticado"] = True
             self._actualizar_indicador()
+        self.sesion.al_avanzar = self._avance(socket, ident) if pedido.get("progress") is True else None
         try:
             return {"id": ident, **self.ejecutar(pedido.get("tool"), pedido.get("args"))}
         except Exception as e:  # noqa: BLE001 — una falla del puente nunca tira la interfaz
             return {"id": ident, **error("INTERNAL_ERROR", f"{type(e).__name__}: {e}").a_dict()}
+        finally:
+            self.sesion.al_avanzar = None
 
     def ejecutar(self, herramienta, args):
         """Atiende un pedido ya autenticado. Devuelve el dict de `api.llamar` (o un error del puente)."""
