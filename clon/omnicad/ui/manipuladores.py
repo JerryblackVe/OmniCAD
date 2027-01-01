@@ -1985,6 +1985,12 @@ class CajaValor(QLineEdit):
             self.gestor.cancelar_comando()               # B-468: un solo Esc cancela
             e.accept()
             return
+        # Auditoría de Mover: la caja enfocada sola se quedaba con → ←. Sin nada tecleado y con todo elegido, siguen
+        # siendo del comando; con el cursor puesto en el texto, lo mueven.
+        if e.key() in (Qt.Key_Left, Qt.Key_Right) and not self.isModified() and self.selectedText() == self.text() \
+                and self.gestor.comando.tecla(self.gestor.panel, e):
+            self.selectAll()            # el valor nuevo queda elegido: la flecha siguiente también mueve
+            return
         super().keyPressEvent(e)
 
     def focusInEvent(self, e):
