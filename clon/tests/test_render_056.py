@@ -377,3 +377,12 @@ def test_con_placa_no_hay_miniatura(ventana, monkeypatch):
     ventana.mostrar_escena()
     QTest.qWait(500)
     assert ventana.panel_escena.miniatura.isHidden()
+
+
+def test_hay_aspectos_de_filamento():
+    """P-670: ningún aspecto se parecía a una pieza impresa."""
+    s = api.Sesion()
+    _llamar(s, "create_box", length=10, width=10, height=10)
+    for nombre in ("Filamento - PLA mate", "Filamento - PLA seda", "Filamento - PETG translúcido"):
+        _llamar(s, "set_appearance", appearance=nombre, bodies=list(s.doc.estado_final.cuerpos))
+    assert rc.aspecto("Filamento - PETG translúcido")[1]["transparencia"] > 0
