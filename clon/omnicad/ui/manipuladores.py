@@ -2071,6 +2071,7 @@ class GestorManipuladores(QObject):
         self._pila_arrastres, self._pila_rehacer = [], []
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
+        self._valores_vistos = None     # P-700: con qué valores se miró por última vez (ver `seguir_asas`)
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
         self._soltado = None            # B-2572: (sano, soltado) a la espera de una previa pesada
         self._freno = {}                # B-345: clave → (valor sano, sentido) que el asa no pasa en este arrastre
@@ -2636,7 +2637,13 @@ class GestorManipuladores(QObject):
         self._decimales = self._decimales_en(o + r * float(getattr(self.visor, "distancia", 100.0)))
         self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set(), "antes": dict(self.panel.valores),
                           "otros": False}           # B-2465: el asa escribió algo que no es un número
-        self._sano = None if not getattr(self.panel, "_previa_ok", False) else {}
+        # B-2572: agarrada antes de la primera previa todavía no se sabe si el valor sirve: se frena igual. Solo queda sin
+        # freno lo que ya se calculó y falló.
+        pendiente = getattr(self.panel, "_hijo_previa", None) is not None or \
+            getattr(self.panel, "_t_previa", None) is not None and self.panel._t_previa.isActive()
+        previa_ok = getattr(self.panel, "_previa_ok", False)
+        self._sano = {} if pendiente or previa_ok else None
+        self._sin_probar = pendiente and not previa_ok      # se comprueba antes de volver a ese valor
         self._freno, self._soltado = {}, None
         self._aviso_tope = ""
         self.redibujar()
@@ -2689,12 +2696,51 @@ class GestorManipuladores(QObject):
             if (mn is None or s > mn + 1e-9) and (mx is None or s < mx - 1e-9):
                 nuevos[k] = s
 
+    def _puntos_de_asas(self):
+        puntos = {}
+        for m in self.manips:
+            try:
+                if hasattr(m, "_donde"):              # asa propia de un plugin
+                    donde = m._donde(self)
+                    if donde is not None:
+                        puntos[m.ident] = [np.asarray(donde[2], float)]
+                elif isinstance(m, Flecha):
+                    puntos[m.ident] = [np.asarray(p, float) for p in m.puntos(self)]
+            except Exception:  # noqa: BLE001 — un asa que no se puede ubicar no mueve la cámara
+                log.debug("punto de manipulador", exc_info=True)
+        return {k: v for k, v in puntos.items() if all(np.isfinite(p).all() for p in v)}
+
+    def _afuera(self, puntos):
+        s, ok = self.pantalla(puntos)
+        return not ok.all() or bool(((s < 0) | (s > (self.visor.width(), self.visor.height()))).any())
+
+    def seguir_asas(self):
+        """P-697 y P-700: si un cambio de valores deja un asa fuera de la pantalla, la vista se aleja hasta mostrarla.
+        Solo con valores nuevos: acercar o desplazar la vista a mano no la devuelve."""
+        if self._cerrado or self.oculto or self._arrastre is not None:
+            return
+        # de lo elegido solo su referencia: el `repr` de sus mallas es lento
+        firma = repr({k: [h.get("ref", h) if isinstance(h, dict) else h for h in v] if isinstance(v, list) else v
+                      for k, v in self.panel.valores.items()})
+        if firma == self._valores_vistos:
+            return
+        self._valores_vistos = firma
+        for _ in range(3):          # las asas a distancia fija en píxeles se corren al alejarse
+            puntos = [p for v in self._puntos_de_asas().values() for p in v]
+            if not puntos or not self._afuera(puntos):
+                return
+            caja = self.visor._caja_escena()
+            self.visor.encuadrar(np.array(puntos + ([] if caja is None else [np.asarray(c, float) for c in caja])))
+            self.redibujar()
+
     def previa_calculada(self, sana):
         """B-345: el asa frena donde la pieza lo admite. Con el asa agarrada, una previa sana guarda los valores; una que
         falla (rojo) los vuelve al último sano y el asa no pasa de ahí en ese sentido hasta soltarla. Lo tecleado no
         pasa por acá: puede quedar en rojo. El tope exacto que conoce un comando va en el asa (`minimo`/`maximo`)."""
         if not (self._cerrado or self.oculto):
             self._ubicar_cajas()    # la previa ya está en el visor: las cajas esquivan las copias nuevas (B-1257)
+        if getattr(self.comando, "SIGUE_ASAS", False):
+            self.seguir_asas()      # también con la previa en rojo: la flecha es con lo que se arregla
         if self._arrastre is None or self._sano is None:
             soltado, self._soltado = self._soltado, None        # B-2572: la previa de lo soltado llegó tarde y falló
             if soltado and not sana and all(self.valor(k) == v for k, v in soltado[1].items()):
@@ -2710,6 +2756,11 @@ class GestorManipuladores(QObject):
         malos = {k: v for k, v in actuales.items() if k in self._sano and abs(v - self._sano[k]) > 1e-9}
         if not malos:
             return
+        if self._sin_probar:         # B-2572: si el valor con que se agarró tampoco sirve, no hay adónde frenar
+            self._sin_probar = False
+            if self.panel.previa_sana({k: self.texto(k, self._sano[k]) for k in malos}, 300) is False:
+                self._sano = None
+                return
         tope = self._buscar_tope(malos)
         self._aviso_tope = " ".join(f"{getattr(self.campo(k), 'etiqueta', k)} máx. {self.texto(k, v)}"
                                     for k, v in tope.items())      # P-158: 1 renglon; el error ya esta en rojo

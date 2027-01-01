@@ -1,6 +1,6 @@
 [project]
 name = "omnicad-plugin-trace-pro"
-version = "1.4.6"
+version = "1.4.7"
 description = "Convertí imágenes en bocetos editables y archivos SVG de alta calidad."
 requires-python = ">=3.12"
 license = { text = "GPL-3.0-or-later" }

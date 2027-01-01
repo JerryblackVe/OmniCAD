@@ -25,6 +25,8 @@ class NumeroEntero(QSpinBox):
     """B-2092: queda lo que la persona teclea, aunque no valga (el QSpinBox de Qt descarta dígitos y vuelve al valor
     anterior); el valor no cambia y la tarjeta dice por qué (`motivo`). Flechas, rueda y `setValue` siguen como siempre."""
     _crudo = None      # lo tecleado que no es un entero dentro de los topes
+    evaluar = None     # P-684: texto -> entero (ValueError con el motivo); con esto también se teclean cuentas y parámetros
+    al_escribir = None   # P-684: (texto o entero) -> None; recibe lo tecleado cuando hay `evaluar`
 
     def __init__(self, **kw):
         super().__init__(**kw)
@@ -51,15 +53,44 @@ class NumeroEntero(QSpinBox):
         self._crudo = None
         super().setValue(valor)
 
+    def poner(self, valor):
+        """Un número o, con `evaluar`, la cuenta escrita («n», «2*3»): la cuenta queda a la vista tal cual."""
+        if isinstance(valor, str) and self.evaluar is not None and self._entero(valor) is None:
+            self._crudo = valor
+            self.lineEdit().setText(valor)
+        else:
+            self.setValue(round(float(valor)))
+
+    def dato(self):
+        """Lo que guarda la tarjeta: la cuenta escrita o el entero que se ve."""
+        return self.value() if self._crudo is None or self.evaluar is None else self._crudo
+
     def stepBy(self, pasos):
+        if self._crudo is not None and self.evaluar is not None:      # las flechas siguen desde lo que da la cuenta
+            try:
+                super().setValue(self.evaluar(self._crudo))
+            except ValueError:
+                pass
         self._crudo = None
         super().stepBy(pasos)
+        if self.al_escribir is not None:
+            self.al_escribir(self.value())
 
     def motivo(self):
-        return None if self._crudo is None else f"un entero de {self.minimum()} a {self.maximum()}"
+        if self._crudo is None:
+            return None
+        if self.evaluar is not None and self._crudo.strip():
+            try:
+                self.evaluar(self._crudo)
+                return None
+            except ValueError as exc:
+                return str(exc)
+        return f"un entero de {self.minimum()} a {self.maximum()}"
 
     def _tecleado(self, texto):
         self._crudo = None if self._entero(texto) is not None else texto
+        if self.al_escribir is not None:
+            self.al_escribir(texto if self._crudo is not None else int(texto))
         panel = self.parentWidget()
         while panel is not None and not hasattr(panel, "revisar_enteros"):
             panel = panel.parentWidget()

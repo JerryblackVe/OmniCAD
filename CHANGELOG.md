@@ -9,12 +9,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Cortar y unir:** si la pieza no tiene caras planas, como una esfera, salen botones para elegir el corte: de arriba, de frente o de costado.
+- **Plugins con flechas:** si al cambiar un valor una flecha queda fuera de la pantalla, la vista se aleja sola hasta mostrarla.
 - **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
 - **Avisos de impresión:** Vaciado avisa si la pared es muy fina y ofrece una que sale; Empalme avisa si el borde redondo apoya en la cama y ofrece un chaflán.
 - **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.
 - **Render, filamentos:** tres aspectos para ver la pieza como sale de la impresora: PLA mate, PLA seda y PETG translúcido.
 - **Render sin placa de video:** la Configuración de escena muestra una vista previa de cómo va a quedar.
-- **Agentes de IA:** Patrones PRO tiene su propia herramienta.
+- **Agentes de IA:** Patrones PRO tiene su propia herramienta; Revolución puede hacer paredes finas.
 - **Exportar 3MF:** el archivo lleva una imagen chica de la pieza, para reconocerlo sin abrirlo.
 - **Rosca:** la tarjeta dice para qué tornillo o tuerca es y avisa si en ese agujero el tornillo de la misma medida no agarra, con el agujero que hace falta.
 - **Agentes de IA:** `omnicad setup` también conecta Codex.
@@ -40,6 +42,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Medidas:** el volumen, el área, el peso y el centro salen bien en piezas hechas con un contorno trazado o una curva muy ondulada; antes podían errar más de un 20 %.
+- **Patrones PRO:** la Cantidad acepta parámetros y cuentas, como «n» o «2*3».
+- **Trazador, imagen sin dibujo:** avisa antes de aceptar si la imagen parece puro ruido.
+- **Extruir con pared fina:** ahora sale también en corazones, elipses y contornos trazados desde una imagen; por ejemplo, un cortador de galletas.
 - **Trazador:** el boceto mide justo el ancho que pedís, también con curvas, y acepta «60 MM».
 - **Anotaciones:** al volver a abrir Anotar podés deshacer lo último, y la separación acepta «2,5» o «1 cm».
 - **Tarjetas:** con Tab se llega desde la vista hasta «Aceptar».

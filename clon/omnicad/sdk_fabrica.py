@@ -25,15 +25,15 @@ _LOG = logging.getLogger(__name__)
 # `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Administrar plugins.
-DE_FABRICA = {"patrones_pro": {"version": "1.18.0", "permisos": ("lee", "cambia", "eventos"),
-                               "sha256": "6323a0c561a85bc94116c11993083e80c5724238be7e81c7abbadb0c089f2b62"},
+DE_FABRICA = {"patrones_pro": {"version": "1.19.0", "permisos": ("lee", "cambia", "eventos"),
+                               "sha256": "b54a0ee2bcf309e4c14423654b50296f3dd980b94062d44703ea3bd3cb28ce65"},
               "anotaciones": {"version": "1.0.7", "permisos": ("lee", "cambia", "datos", "eventos"),
                               "sha256": "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"},
               "cortar_unir": {"version": "2.1.8", "permisos": ("lee", "cambia"),
                               "sha256": "cf49ab85369f18017ff1fced3f5b2160dc1321af4f814648b07529857e13a016"},
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
-              "trace_pro": {"version": "1.4.6", "permisos": ("lee", "cambia", "archivos"),
-                            "sha256": "2581a5ca6c3438353fb67078e8317c7e1ab5915d7375d9f358e6764daecbe131"},
+              "trace_pro": {"version": "1.4.7", "permisos": ("lee", "cambia", "archivos"),
+                            "sha256": "a6fb5d0ef3d6f875f872bd040322641c5821a41fd369f9ac7bb751d3c7e62136"},
               "organizador_3d": {"version": "0.5.10", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
                                  "sha256": "c3cf5ec098d7921cd4a54c937220a738fbf4a1d84831d3d836498e952ffdf11d"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)

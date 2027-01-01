@@ -2261,3 +2261,114 @@ def test_p682_la_flecha_salta_de_a_un_milimetro():
     cerca = mover(87.53, {**valores, "_mm_por_pixel": 0.01})["distancia"]
     assert cerca == round(cerca, 1)
     assert mover(-1000, valores)["distancia"] == 1.0
+
+
+# ------------------------------------------------- P-684: la cantidad acepta parámetros y cuentas
+def test_cantidad_con_cuenta_sigue_al_parametro(activar, tmp_path):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    _llamar(sesion, "create_parameter", name="n", expression="3", kind="scalar")
+    _llamar(sesion, "plugin_patrones_pro__pattern", objects=[base], count="n", count2="1+1", reference="X")
+    paso = sesion.doc.operaciones[-1]
+    assert paso.p["cantidad"] == "n" and len(_cuerpos_del(sesion, paso.id)) == 5
+    _llamar(sesion, "set_parameter", name="n", expression="4")
+    assert len(_cuerpos_del(sesion, paso.id)) == 7
+    sesion.doc.renombrar_parametro("n", "filas")
+    assert sesion.doc.operaciones[-1].p["cantidad"] == "filas"
+    ruta = str(tmp_path / "c.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)
+    assert otra.doc.operaciones[-1].p["cantidad"] == "filas" and len(otra.doc.estado_final.cuerpos) == 8
+
+
+def test_cantidad_infinita_no_es_un_error_inesperado(activar):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    for mala in (float("inf"), float("nan")):
+        r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {"patron": "rectangular", "en": "espacio",
+                                                                         "objetos": [base], "cantidad": mala}})
+        assert not r["ok"] and "no es un número válido" in r["mensaje"], r
+
+
+@pytest.mark.parametrize("cantidad", ["5/2", "0", "2-3", "nada", "2.5"])
+def test_cantidad_que_no_sirve_avisa_en_un_renglon(activar, cantidad):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    r = _falla(sesion, "plugin_patrones_pro__pattern", objects=[base], count=cantidad, reference="X")
+    mensaje = r["mensaje"]
+    assert "cantidad" in mensaje.lower() or "nada" in mensaje, mensaje
+    assert len(mensaje.split(": ")[-1]) <= 45, mensaje
+
+
+def test_la_tarjeta_acepta_la_cuenta_en_cantidad(activar, tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import sdk
+    from omnicad.timeline.documento import Documento
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos.plugins import crear_comando
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.resize(1100, 750)
+    v.show()
+    clase = crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO])
+    antes = CATALOGO.get(TIPO)
+    CATALOGO[TIPO] = clase
+    try:
+        from omnicad.api import llamar
+        from omnicad.api.sesion import Sesion
+        sesion = Sesion(v.doc)
+        assert llamar(sesion, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+        assert llamar(sesion, "create_parameter", {"name": "n", "expression": "3", "kind": "scalar"})["ok"]
+        cuerpo = next(iter(v.doc.estado_final.cuerpos))
+
+        def teclear(panel, texto):
+            caja = panel.widgets["cantidad"]
+            caja.setFocus()
+            caja.selectAll()
+            QTest.keyClicks(caja.lineEdit(), texto)
+            app.processEvents()
+            panel._calcular_previa_ahora()
+            return caja
+
+        panel = v.ejecutar_comando(clase())
+        app.processEvents()
+        panel.set_valor("objetos", [{"ref": {"tipo": "cuerpo", "cuerpo": cuerpo}}])
+        caja = teclear(panel, "n/2")
+        assert not panel.boton_ok.isEnabled() and "número entero" in caja.toolTip(), caja.toolTip()
+        caja = teclear(panel, "n*2")
+        assert panel.boton_ok.isEnabled(), panel.mensaje.text()
+        assert caja.text() == "n*2" and panel.valores["cantidad"] == "n*2"
+        caja.stepBy(1)                                   # las flechas siguen desde lo que da la cuenta
+        assert panel.valores["cantidad"] == 7 and caja.text() == "7"
+        teclear(panel, "n*2")
+        QTest.keyClick(caja, Qt.Key_Tab)
+        for _ in range(200):                             # la previa puede venir del proceso aparte
+            if v.panel is None:
+                break
+            if panel.boton_ok.isEnabled():
+                panel.aceptar()
+            QTest.qWait(100)
+        assert v.panel is None, panel.mensaje.text()
+        paso = v.doc.operaciones[-1]
+        assert paso.p["cantidad"] == "n*2" and len([c for c in v.doc.estado_final.cuerpos.values()]) == 6
+        v.editar_operacion(paso.id)                      # al editar se ve la cuenta, no el número
+        app.processEvents()
+        assert v.panel.widgets["cantidad"].text() == "n*2" and v.panel.boton_ok.isEnabled(), v.panel.mensaje.text()
+    finally:
+        if antes is None:
+            CATALOGO.pop(TIPO, None)
+        else:
+            CATALOGO[TIPO] = antes
+        v.doc.modificado = False
+        v.close()

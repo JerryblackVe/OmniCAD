@@ -1,7 +1,7 @@
 # Cómo hacer plugins para OmniCAD
 
 Guía completa, de cero a un plugin complejo. Está escrita para que la siga una persona o una IA sin otra ayuda.
-SDK **1.91** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
+SDK **1.92** (API 1). El código del SDK está en `clon/omnicad/sdk.py`.
 
 ## Qué puede hacer un plugin
 
@@ -276,6 +276,13 @@ Cosas que ya hace OmniCAD y que no se ven en las tablas de arriba. Todas comprob
 está usado, sigue con el siguiente libre). Sin `k` cuenta los cuerpos del paso en cada llamada: con muchas copias seguidas
 pasá `k=i + 1`: la copia `i` se llama siempre igual (`op5.c1`, `op5.c2`…) aunque cambie la cantidad, y los pasos que la
 citan por id siguen apuntando a ella. Además B-425 midió que no contar cada vez ahorra tiempo (5000 copias tardaban 2 s solo en contar).
+
+**Cantidad con cuentas y parámetros (SDK 1.92, capacidad `entero_con_expresion`).** Un campo `entero` con
+`"expresion": True` se ve igual y además acepta lo tecleado como cuenta («n», «2*3»): la tarjeta comprueba que dé un
+entero entre `minimo` y `maximo`, el paso guarda el texto y la vista previa, las asas y los `calculado` reciben el
+número. `ejecutar` recibe lo guardado (número o texto): evaluá el texto con `ctx.evaluar(v, "escalar")` y sumá esas
+claves en `expresiones()` para que renombrar un parámetro las siga. `visible_si` recibe el texto tal cual. El plugin que
+lo use declara `sdk_minimo="1.92"`.
 
 **Copias que se ven como el original (SDK 1.91, capacidad `copias_con_origen`).** Un cuerpo nuevo no sabe de cuál sale:
 decíselo con `nuevo_cuerpo(..., copia_de=original.id)` y, si la copia quedó en otro lugar, con `movimiento`, la matriz
@@ -689,7 +696,7 @@ Cada campo es `(clave de PARAMS, etiqueta, tipo)` o `(clave, etiqueta, tipo, ext
 | Tipo | Control | Valor por defecto en `PARAMS` | ¿En `EXPRESIONES`? |
 |---|---|---|---|
 | `longitud`, `angulo`, `escalar` | Campo con unidades | `"10 mm"`, `"30 deg"`, `"2"` | Sí |
-| `entero` | Número entero | `3` (extras `minimo` y `maximo`; por defecto 0 y 100000) | No |
+| `entero` | Número entero | `3` (extras `minimo` y `maximo`; por defecto 0 y 100000; con `expresion`, ver abajo) | No |
 | `opciones` | Lista desplegable; con el extra `iconos` (SDK 1.41), un mosaico de miniaturas; `por_fila` (SDK 1.80, entero de 2 a 12, por defecto 6) son los íconos por fila: en una tarjeta de 320 px entran 3 con la etiqueta a la izquierda o 5 con `etiqueta_arriba` | Una de las claves de `opciones` (extra obligatorio: `{clave: texto}`) | No |
 | `casilla` | Casilla | `True` o `False` | No |
 | `texto` | Texto | `""` o un texto | No |
