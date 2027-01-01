@@ -6152,6 +6152,7 @@ Agrega una acción al guion gráfico: transform (mover y girar componentes), res
   - `visible` (true/false; opcional, por defecto `false`): true muestra, false oculta (solo visibility); con duration > 0 se desvanece.
   - `start` (número; opcional, por defecto `0.0`): instante en que empieza la acción, en segundos.
   - `duration` (número; opcional, por defecto `1.0`): cuánto dura, en segundos (0 = instantáneo).
+  - `pivot` (lista de número o null; opcional, por defecto `null`): [x, y, z] en mm del punto por el que gira (p. ej. un perno), donde están los cuerpos al empezar la acción; vacío = el centro de sus cajas (solo transform).
 - CLI: `omnicad call add_animation_action --doc pieza.omnicad`
 
 ### `edit_animation_action`
@@ -6169,6 +6170,7 @@ Edita una acción del guion gráfico: moverla o estirar su barra (start, duratio
   - `visible` (true/false; opcional, por defecto `null`): true muestra, false oculta (solo acciones visibility).
   - `text` (texto; opcional, por defecto `null`): texto nuevo (solo anotaciones).
   - `camera` (objeto; opcional, por defecto `null`): cámara nueva, {"R", "objetivo", "distancia", "fov"} (solo acciones vista).
+  - `pivot` (lista de número o null; opcional, por defecto `null`): [x, y, z] en mm del punto por el que gira (solo acciones transform); [] = el centro de sus cajas.
 - CLI: `omnicad call edit_animation_action --doc pieza.omnicad`
 
 ### `delete_animation_action`

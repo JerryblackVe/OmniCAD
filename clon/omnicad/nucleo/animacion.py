@@ -14,7 +14,7 @@ Formato de los guiones (JSON, el mismo que guarda la ventana en `doc.espacios["a
              "camara": cámara | None}, "acciones": [acción, …]}
     acción = {"id": "a1", "tipo": …, "inicio": s, "duracion": s, …} según el tipo:
       "transformar": "cuerpos": [ids], "traslacion": [x, y, z] mm, "giro": [rx, ry, rz] vector de rotación en grados
-                      (alrededor del centro de los cuerpos)
+                      (alrededor del centro de los cuerpos, o de "pivote": [x, y, z] mm si está)
       "restaurar":   "cuerpos": [ids] (vuelven a la posición del diseño); con "destinos": {id: 16 floats} va a esas
       "explosion":   "cuerpos", "nivel": "uno" | "todos", "distancia": mm, "secuencial": bool,
                       "desplazamientos": {id: [x, y, z]}, "orden": [[ids de cada pieza que se mueve junta], …]
@@ -285,7 +285,9 @@ def evaluar(guion, t, centros):
         tipo = a["tipo"]
         cuerpos = [c for c in a.get("cuerpos", []) if c in M]
         if tipo == "transformar" and cuerpos:
-            piv = np.mean([M[c][:3, :3] @ centros[c] + M[c][:3, 3] for c in cuerpos], axis=0)
+            piv = a.get("pivote")
+            if piv is None:
+                piv = np.mean([M[c][:3, :3] @ centros[c] + M[c][:3, 3] for c in cuerpos], axis=0)
             D = matriz_movimiento(piv, a.get("traslacion", (0, 0, 0)), a.get("giro", (0, 0, 0)), suavizado(f))
             for c in cuerpos:
                 M[c] = D @ M[c]
@@ -340,6 +342,8 @@ def invertir(guion, centros):
         if tipo == "transformar":
             b["traslacion"] = [-float(x) for x in a.get("traslacion", (0, 0, 0))]
             b["giro"] = [-float(x) for x in a.get("giro", (0, 0, 0))]
+            if a.get("pivote") is not None:         # deshacer el giro: el punto quedó corrido por la traslación
+                b["pivote"] = [float(p) + float(t) for p, t in zip(a["pivote"], a.get("traslacion", (0, 0, 0)), strict=True)]
         elif tipo == "explosion":
             b["desplazamientos"] = {c: [-float(x) for x in v] for c, v in a.get("desplazamientos", {}).items()}
             b["orden"] = list(reversed(a.get("orden", [])))
