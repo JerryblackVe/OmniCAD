@@ -1474,6 +1474,10 @@ def _seccion(texto):
     return lb
 
 
+TAMANO_MINIATURA = (320, 200)
+TOPE_MINIATURA_TRIANGULOS = 300_000     # más, y cada cambio dejaría la ventana sin responder más de un segundo
+
+
 class _Deslizador(QWidget):
     """Deslizador + casilla numérica enlazados (valor real)."""
     cambiado = Signal(float)
@@ -1527,6 +1531,11 @@ class PanelEscena(PanelFlotante):
         super().__init__("Configuración de escena", parent)
         self._escena = rc.escena_normalizada()
         self._cargando = False
+        self.miniatura = QLabel(alignment=Qt.AlignCenter, wordWrap=True)    # P-667: solo sin placa de video
+        self.miniatura.setFixedSize(*TAMANO_MINIATURA)
+        temas.poner_rol(self.miniatura, "tenue")
+        self.miniatura.hide()
+        self.cuerpo.addWidget(self.miniatura, 0, Qt.AlignHCenter)
         pestanas = QTabWidget()
         self.cuerpo.addWidget(pestanas)
         conf = QWidget()
@@ -2130,6 +2139,9 @@ class VentanaRender(QMainWindow):
         self.panel_escena.escena_cambiada.connect(self.cambiar_escena)
         self.panel_escena.cerrado.connect(lambda: self._panel_cerrado(self.panel_escena))
         self.panel_escena.hide()
+        self._t_miniatura = QTimer(self, singleShot=True, interval=300)    # al soltar el control, no mientras se arrastra
+        self._t_miniatura.timeout.connect(self._pintar_miniatura)
+        self.cambiado.connect(self._t_miniatura.start)
         self.lienzo.set_filtro({"cuerpo"})
         self.lienzo.entidad_elegida.connect(self._clic_cuerpo)
         self.lienzo.clic_vacio.connect(self._clic_vacio)
@@ -2401,6 +2413,27 @@ class VentanaRender(QMainWindow):
         self._cancelar_aspecto()
         self.panel_escena.set_escena(self.lienzo.escena)
         self._mostrar_panel(self.panel_escena)
+        self._t_miniatura.start()
+
+    def _pintar_miniatura(self):
+        """Sin placa de video el lienzo no muestra luces, sombras ni entorno: una foto chica por CPU en el panel."""
+        if self.panel_escena.isHidden() or self.lienzo.gl_disponible():
+            return
+        if any(s.isSliderDown() for s in self.panel_escena.findChildren(QSlider)):
+            self._t_miniatura.start()
+            return
+        etiqueta = self.panel_escena.miniatura
+        if sum(len(m["v"]) // 3 for m in self.lienzo._mallas) > TOPE_MINIATURA_TRIANGULOS:
+            etiqueta.setText("Vista previa no disponible: la pieza es muy grande.")
+        else:
+            try:
+                img = self.lienzo.renderizar_imagen(*TAMANO_MINIATURA, supermuestreo=1, motor="cpu")
+                etiqueta.setPixmap(QPixmap.fromImage(imagen_a_qimage(img)))
+            except (ErrorGeometria, MemoryError) as e:
+                etiqueta.setText(f"Vista previa no disponible: {e}")
+        if etiqueta.isHidden():
+            etiqueta.show()
+            self.area.reubicar()
 
     def mostrar_aspecto(self):
         if self.panel_aspecto is not None:
@@ -2668,6 +2701,7 @@ class VentanaRender(QMainWindow):
         lz = datos.get("lienzo") or {}
         self.lienzo.supermuestreo = int(lz.get("supermuestreo", 2))
         self.acciones["lienzo"].setChecked(bool(lz.get("alta_calidad", False)))
+        self._t_miniatura.start()
         self.lienzo.alta_calidad = bool(lz.get("alta_calidad", False))
         if datos.get("camara"):
             self.lienzo.aplicar_camara(datos["camara"])

@@ -357,3 +357,23 @@ def test_foto_de_la_pieza_en_un_clic_y_por_la_api(ventana, monkeypatch, tmp_path
         columnas = np.flatnonzero(pieza[:600].any(axis=0))
         assert 40 < columnas[0] < 500 and 1100 < columnas[-1] < 1560           # grande, entera y con aire
     assert api_["width"] == 1600
+
+
+def test_sin_placa_el_panel_de_escena_muestra_una_miniatura(ventana, monkeypatch):
+    """P-667: sin placa de video la escena se ajustaba a ciegas."""
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: False)
+    ventana.mostrar_escena()
+    etiqueta = ventana.panel_escena.miniatura
+    QTest.qWait(600)
+    assert not etiqueta.isHidden() and etiqueta.pixmap().size().width() == 320
+    antes = etiqueta.pixmap().toImage()
+    ventana.panel_escena.exposicion.caja.setValue(3.0)
+    QTest.qWait(600)
+    assert etiqueta.pixmap().toImage() != antes
+
+
+def test_con_placa_no_hay_miniatura(ventana, monkeypatch):
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: True)
+    ventana.mostrar_escena()
+    QTest.qWait(500)
+    assert ventana.panel_escena.miniatura.isHidden()
