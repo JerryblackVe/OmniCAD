@@ -1085,7 +1085,9 @@ def _parte_afuera(chica, grande, cuantas=_MUESTRAS_AFUERA, al_menos=1):
     caja = _caja_occ(grande, 1e-5, holgada=True)
     malla = None if caja is None else _malla_si_conviene(grande, caja, clasificadores)
     por_malla = _adentro_por_malla(malla, np.array([p.Coord() for p in muestras])) if malla else [None] * len(muestras)
-    return sum(not (_adentro_de(clasificadores, p) if v is None else v)
+    # B-2440: con rayos (el exacto decide si el rayo roza): 4000 puntos contra una botella eran 15 s y así 0,07 s
+    rayos = clasificadores_rayo(grande)
+    return sum(not (_adentro_de(rayos, p) if v is None else v)
                for p, v in zip(muestras, por_malla, strict=True)) / len(muestras)
 
 
@@ -2465,14 +2467,30 @@ def _volumen_creible(forma, exacta, volumen):
     return control is None or abs(volumen - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass())
 
 
+def _solo_helices(forma):
+    """True si toda cara curva que no es analítica es el filete reglado de una rosca modelada."""
+    from OCP.GeomAbs import GeomAbs_BSplineSurface
+    from .solidos_modificar import _es_filete     # local: solidos_modificar carga medio núcleo
+    try:
+        curvas = [(c, s) for c in caras(forma) if (s := BRepAdaptor_Surface(c)).GetType() not in _ANALITICAS]
+        return bool(curvas) and all(s.GetType() == GeomAbs_BSplineSurface
+                                    and min(s.BSpline().NbUPoles(), s.BSpline().NbVPoles()) == 2
+                                    and _es_filete(c, minimo=1.2) for c, s in curvas)
+    except Exception:  # noqa: BLE001 — en la duda, se parte como siempre
+        return False
+
+
 def _medir(forma, funcion):
     """Volumen o área. La integración de OpenCascade es exacta y rápida con caras analíticas y con la mayoría de las
     libres (barridos, recubrimientos, bobinas), pero en superficies libres muy recortadas puede errar mucho: el fuelle
     de un .f3d de Fusion daba 180 791 mm³ contra 124 672 de Fusion (con tolerancia, 125 050 en 27 s). Con caras libres
     se controla contra una malla rápida; si difieren más de 5 % (un error grosero: la malla se equivoca menos de 1,5 %
     incluso en un alambre de 1 mm), vale una malla fina: 124 718 mm³ en ~1 s. La integración exacta va sobre
-    `_partida_en_nudos`."""
-    exacta = _partida_en_nudos(forma)
+    `_partida_en_nudos`, salvo el volumen de una rosca (B-2441): la integral fina da lo mismo sin partir y partir los
+    filetes de una rosca parcial costaba 2 s."""
+    rosca = (funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma, _POLOS_REGLADOS)
+             and _solo_helices(forma))
+    exacta = forma if rosca else _partida_en_nudos(forma)
     if not es_forma_libre(forma):
         return _gprop_integral(exacta, funcion)
     volumetrico = funcion is BRepGProp.VolumeProperties_s
@@ -3968,9 +3986,16 @@ def polilinea_arista(arista, deflexion=0.05):
         return np.zeros((0, 3), np.float32)
 
 
-def polilineas_aristas(forma, deflexion=0.05):
-    """Aristas como polilíneas 3D (lista de arrays Kx3) para dibujar el contorno de los cuerpos."""
+def polilineas_aristas(forma, deflexion=0.05, *, finas=False):
+    """Aristas como polilíneas 3D (lista de arrays Kx3) para dibujar el contorno de los cuerpos. `finas` (B-2447, el
+    dibujo sobre la malla): las curvas libres (las hélices de una rosca) van 8 veces más finas que la malla; si no, sus
+    cuerdas pasaban por debajo de las caras y se veían cortadas."""
     salida = []
+    if finas:
+        from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_Line
+
+        from .render_cpu import deflexion_automatica
+        fina = min(deflexion, deflexion_automatica(forma) / 8)
     # TopExp_Explorer visita una arista compartida una vez por cada cara: el mapa las deja únicas.
     mapa = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     TopExp.MapShapes_s(forma, TopAbs_EDGE, mapa)
@@ -3980,7 +4005,8 @@ def polilineas_aristas(forma, deflexion=0.05):
             continue
         try:
             curva = BRepAdaptor_Curve(arista)
-            d = GCPnts_TangentialDeflection(curva, 0.2, deflexion)
+            libre = finas and curva.GetType() not in (GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse)
+            d = GCPnts_TangentialDeflection(curva, *((0.05, fina) if libre else (0.2, deflexion)))
             pts = [d.Value(i) for i in range(1, d.NbPoints() + 1)]
         except Exception:  # noqa: BLE001 — aristas raras: se omiten solo para el dibujo
             continue
