@@ -1390,7 +1390,7 @@ class PanelComando(QFrame):
             self.boton_info.clicked.connect(self._abrir_info)
             pie.addWidget(self.boton_info)
         pie.addStretch(1)
-        self.boton_ok = QPushButton(comando.TEXTO_ACEPTAR, objectName="boton_primario", toolTip="Aceptar (Enter)")
+        self.boton_ok = QPushButton(comando.TEXTO_ACEPTAR, objectName="boton_primario", toolTip="Cerrar (Esc)" if comando.VIVA else "Aceptar (Enter)")
         self.boton_ok.clicked.connect(self.aceptar)
         self.boton_cancelar = QPushButton("Cancelar", toolTip="Cancelar (Esc)")
         self.boton_cancelar.clicked.connect(self.cancelar)

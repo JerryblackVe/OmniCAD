@@ -548,6 +548,13 @@ def test_la_tarjeta_queda_abierta_y_cerrar_no_borra(cargar, monkeypatch, tmp_pat
         assert v.panel is None and len(_trazos(s)) == 3 and trazo() is False
         assert len(sdk_vista.capas(v.doc)[NOTAS]) == 3 and MODO not in sdk_vista.capas(v.doc)      # se siguen viendo
         panel = abrir()
+        assert panel.boton_ok.toolTip() == "Cerrar (Esc)"
+        deshacer = panel.findChild(QPushButton, "boton_viva_deshacer")
+        assert deshacer.isEnabled()      # B-2573: lo anotado antes de cerrar se puede deshacer al volver a abrir
+        deshacer.click()
+        esperar()
+        assert len(_trazos(s)) == 2
+        assert trazo() and len(_trazos(s)) == 3
         assert trazo() and len(_trazos(s)) == 4
         QTest.keyClick(panel, Qt.Key_Escape)
         esperar()

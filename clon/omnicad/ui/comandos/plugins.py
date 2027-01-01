@@ -1,4 +1,5 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
+import json
 import re
 import os
 from contextlib import suppress
@@ -876,7 +877,20 @@ class _AccionPlugin(_ComandoPlugin):
     def _refrescar_deshacer(self, doc):
         self._base = min(self._base, len(doc._deshacer))     # un Ctrl+Z pudo ir más atrás de cuando se abrió
         if self._deshacer_boton is not None:
-            self._deshacer_boton.setEnabled(len(doc._deshacer) > self._base)
+            self._deshacer_boton.setEnabled(self._hay_que_deshacer(doc))
+
+    def _hay_que_deshacer(self, doc):
+        """Hay algo hecho en esta tarjeta o (B-2573) el último paso solo cambió lo que este plugin guarda en el diseño:
+        lo hecho con la tarjeta abierta antes."""
+        if len(doc._deshacer) > self._base:
+            return True
+        if not doc._deshacer:
+            return False
+        plugin = self.CLAVE.removeprefix("plugin_").split("__")[0]
+        antes, ahora = (json.loads(x) for x in (doc._deshacer[-1], doc._instantanea()))
+        de_antes, de_ahora = (x.pop("datos_plugins", {}) for x in (antes, ahora))
+        suyos = de_antes.pop(plugin, None), de_ahora.pop(plugin, None)
+        return antes == ahora and de_antes == de_ahora and suyos[0] != suyos[1]
 
     def al_cambiar(self, panel, clave):
         super().al_cambiar(panel, clave)
@@ -919,7 +933,7 @@ class _AccionPlugin(_ComandoPlugin):
         if not self.confirmar(panel, lambda: self._deshacer_viva(panel)):
             return
         v, doc = panel.ctx.ventana, panel.ctx.doc
-        if len(doc._deshacer) > self._base:
+        if self._hay_que_deshacer(doc):
             v._cambio_aparte(lambda: v._deshacer_doc(doc.deshacer))
 
     def al_cerrar(self, ctx):
