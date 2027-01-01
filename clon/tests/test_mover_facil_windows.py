@@ -185,9 +185,8 @@ def test_f8_en_una_pieza_chica_las_flechas_no_la_tapan(abrir):
     _toque(v, v.visor.proyectar((80, 0, 2)))
     assert c.parte["tipo"] == "lado"
     pieza = _rect_pieza(v, c).adjusted(-6, -6, 6, 6)
-    for clave in ("flecha", "arco"):
-        pts = c.asas[clave]
-        assert not QPolygonF(pts).boundingRect().intersects(pieza), clave
+    assert not QPolygonF(c.asas["flecha"]).boundingRect().intersects(pieza)
+    assert not any(pieza.contains(q.toPoint()) for q in c.asas["arco"])       # el anillo la rodea, no la cruza
     centro = v.visor.proyectar((80, 0, 1))
     assert c.que_hay(centro)[0] == "pieza"
     _arrastrar(v, centro, centro + QPointF(60, 20))
@@ -502,10 +501,10 @@ def test_el_numero_junto_al_arco_no_pasa_de_una_vuelta(abrir, giro):
     c.elegir(PIEZA)
     for _ in range(5):
         c.gesto(c.girar, giro)
-    assert c.valor_medida()[1] == "90°", c.valor_medida()
+    assert c.valor_medida()[1] == f"{(5 * giro) % 360}°", c.valor_medida()      # de 0 a 360
     assert np.isclose((c.pos[5] - giro + 180) % 360, 180)   # la pieza quedó donde la dejó el último cuarto
-    assert c.escribir_medida("100")                         # y escribir sigue para el mismo lado, sin saltar
-    assert np.isclose((c.pos[5] - np.sign(giro) * 100 + 180) % 360, 180), c.pos
+    assert c.escribir_medida("100")                         # lo escrito es en cuánto queda, de 0 a 360
+    assert np.isclose((c.pos[5] - 100 + 180) % 360, 180), c.pos
 
 
 @pytest.mark.parametrize("eje, grados", [(0, 135), (1, 135), (1, -135), (1, 180), (2, 135)])

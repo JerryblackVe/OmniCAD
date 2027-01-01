@@ -183,6 +183,12 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #barra_facil QToolButton#boton_juntar:checked { background: $boton_primario; color: $boton_primario_texto; }
 #numero_facil { background: $flotante; color: $texto; border: 2px solid $aviso; border-radius: ${radio_mediano}px;
                 font-weight: 600; padding: 2px 6px; }
+#boton_otro_eje { background: $flotante; color: $texto; border: 1px solid $aviso; border-radius: ${radio_mediano}px;
+                  padding: 2px 8px; font-weight: 600; }
+#boton_apoyar_aviso { background: $boton_primario; color: $boton_primario_texto; border: 0;
+                      border-radius: ${radio_mediano}px; padding: 2px 10px; font-weight: 600; }
+#boton_otro_eje:hover { background: $hover; }
+#boton_apoyar_aviso:hover { background: $boton_primario_hover; }
 
 /* P-672: barra de vista, sus tres tarjetas y el cartel de la herramienta activa (muestra aprobada). */
 #barra_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }

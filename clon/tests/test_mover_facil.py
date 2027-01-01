@@ -226,8 +226,8 @@ def test_el_arco_gira_de_a_15_con_mayus_libre_y_se_escribe(abrir):
         assert c.pos[5] == pytest.approx(c.girado % 360) and np.allclose(c.pos[3:5], 0)
     assert c.caja_medida.text() == f"{numero(abs(c.girado), 1)}°" and p.valores["giro"].endswith(" deg")
     signo = np.sign(c.girado)
-    assert c.escribir_medida("30") and c.girado == pytest.approx(30 * signo)
-    assert c.escribir_medida("-30") and c.girado == pytest.approx(-30 * signo)
+    assert c.escribir_medida("30") and c.girado == pytest.approx(30)       # lo escrito es en cuánto queda
+    assert c.escribir_medida("-30") and c.girado == pytest.approx(330) and signo
 
 
 def test_mientras_se_arrastra_un_asa_un_fantasma_muestra_adonde_va(abrir):
@@ -514,13 +514,15 @@ def test_girar_en_cada_eje_guarda_y_reabre_igual(abrir, tmp_path, eje):
     assert np.allclose(geo.caja_envolvente(otro.estado_en(otro.marcador).cuerpos[PIEZA].forma), vista, atol=1e-4)
 
 
-def test_girar_sobre_la_cama_no_la_atraviesa(abrir):
-    _v, _p, c = abrir()                                  # 20×20×15 apoyada
+def test_girar_no_la_sube_ni_la_baja_aunque_pase_la_cama(abrir):
+    _v, _p, c = abrir()                                  # 20×20×15 apoyada, sin nada tocado: sobre su centro
     c.elegir(PIEZA)
-    assert _girar(c, 45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
-    assert c.cartel == "Sigue apoyada"
+    assert _girar(c, 45, 0) and np.allclose(c.pos[:3], 0) and c.altura(c.pos) < -4
+    assert c.cartel == "" and c.aviso_cama == "Pasa la cama" and c.boton_apoyar_aviso.isVisible()
     assert c.valor_medida() == ("Cuánto giró", "45°")
-    assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90)
+    assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90) and np.allclose(c.pos[:3], 0)
+    _boton(c, c.boton_apoyar_aviso)
+    assert c.altura(c.pos) == pytest.approx(0, abs=1e-6) and c.aviso_cama == "" and c.boton_apoyar_aviso.isHidden()
 
 
 def test_arrastrar_no_salta_una_pieza(abrir):
@@ -693,7 +695,10 @@ def test_tarjeta_despues_medida_y_enter_aplica_sin_cerrar(abrir):
     campo.setFocus()
     campo.selectAll()
     teclear("35")
+    assert np.allclose(c.pos, 0)                                     # se aplica al salir del campo, no con cada tecla
+    v.visor.setFocus()
     QApplication.processEvents()
+    assert np.allclose(c.pos[:2], (0, 35))
     QTest.mouseClick(c.caja_medida, Qt.LeftButton, pos=c.caja_medida.rect().center())
     QApplication.processEvents()
     teclear("20")
@@ -739,6 +744,7 @@ def _escribir_en_tarjeta(p, clave, texto):
     for letra in texto:
         QTest.keyClicks(campo, letra)
         p._calcular_previa()           # como cuando vence la espera entre tecla y tecla
+    p.visor.setFocus()                 # al salir del campo se aplica lo escrito
     QApplication.processEvents()
 
 
@@ -859,13 +865,14 @@ def test_el_borde_de_una_pieza_con_agujero_son_sus_aristas(abrir, monkeypatch):
     assert len(dibujadas) and all(tuple(np.round(s, 3)) in propias for s in dibujadas)
 
 
-def test_inclinar_apoyada_en_otra_sube_lo_justo(abrir):
+def test_inclinar_apoyada_en_otra_no_la_sube(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([-80.0, 0, 10, 0, 0, 0]))                  # parada sobre la base
-    assert _girar(c, 15, 0)
-    assert not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras())
-    assert c.altura(c.pos) == pytest.approx(10, abs=1e-6) and c.cartel == "Sigue apoyada"
+    assert not _girar(c, 15, 0) and c.cartel.startswith("No hay lugar para girar")      # se metería: frena
+    assert np.allclose(c.pos, [-80, 0, 10, 0, 0, 0])
+    c.boton_frenar.setChecked(False)
+    assert _girar(c, 15, 0) and np.allclose(c.pos[:3], (-80, 0, 10)) and c.cartel.startswith("Quedó metida")
 
 
 def _rect_pieza(v, c):
@@ -997,46 +1004,44 @@ def test_centro_de_cara_a_centro_de_cara_apoya_y_centra_sobre_la_cama(abrir):
     assert np.allclose((mn + mx)[:2] / 2, 0, atol=0.01) and np.isclose(mn[2], 10, atol=0.01)
 
 
-# ---------------------------------------------------------------- B-2598: apoyada sigue apoyada
+# ---------------------------------------------------------------- girar no sube ni baja («que quede en el lugar»)
 @pytest.mark.parametrize("apoyo,dx", [(0, 0), (10, -80)])                  # en la cama / parada sobre la base
 @pytest.mark.parametrize("pivote", [False, True])
-def test_la_apoyada_sigue_apoyada_en_todo_el_giro_y_vuelve_igual(abrir, apoyo, dx, pivote):
+def test_el_clavo_queda_quieto_en_todo_el_giro_y_vuelve_igual(abrir, apoyo, dx, pivote):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([dx, 0.0, apoyo, 0, 0, 0]))
-    local = mf.caja(c.pieza, c.pos)[1] if pivote else c.centro()
-    local = local - mf.matriz(c.pieza, c.pos)[:3, 3]            # el mismo punto de la pieza en cada paso
+    c.boton_frenar.setChecked(False)
+    clavo = mf.caja(c.pieza, c.pos)[1] if pivote else c.centro()
+    local = np.linalg.inv(mf.matriz(c.pieza, c.pos)) @ (*clavo, 1)
     antes = c.pos.copy()
     for grados in (-15, -15, -15, 15, 15, 15):
-        m = mf.matriz(c.pieza, c.pos)
-        assert c.girar(grados, m[:3, :3] @ local + m[:3, 3], (1, 0, 0)), c.cartel
-        assert c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6), (grados, c.pos)
-    assert np.allclose(c.pos, antes, atol=1e-5), c.pos
-    assert _girar(c, 15, 0) and _girar(c, 15, 1) and c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6)
+        assert c.girar(grados, clavo, (1, 0, 0)), c.cartel
+        assert np.allclose(mf.matriz(c.pieza, c.pos) @ local, (*clavo, 1), atol=1e-6), (grados, c.pos)
+    assert np.array_equal(c.pos, antes), c.pos
 
 
-def test_la_apoyada_escrita_en_la_medida_y_en_la_tarjeta(abrir):
+def test_girar_escrito_en_la_medida_y_en_la_tarjeta_no_la_sube(abrir):
     _v, p, c = abrir()
     c.elegir(PIEZA)
     _girar(c, 15, 0)
     for texto in ("45", "0"):
-        assert c.escribir_medida(texto) and c.altura(c.pos) == pytest.approx(0, abs=1e-6), texto
+        assert c.escribir_medida(texto) and np.allclose(c.pos[:3], 0, atol=1e-6), texto
     assert np.allclose(c.pos, 0, atol=1e-5)
     for texto in ("1", "18", "0"):
         _escribir_en_tarjeta(p, "rx", texto)
-        assert c.altura(c.pos) == pytest.approx(0, abs=1e-6), texto
+        assert np.allclose(c.pos[:3], 0, atol=1e-6), (texto, c.pos)
     assert np.allclose(c.pos, 0, atol=1e-5)
 
 
-def test_la_que_empezo_en_el_aire_no_se_baja_sola(abrir):
+def test_la_que_empezo_en_el_aire_gira_en_su_lugar(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([0.0, 0, 30, 0, 0, 0]))
-    assert _girar(c, 45, 0) and c.altura(c.pos) > 25 and _girar(c, -45, 0)
-    assert np.allclose(c.pos, [0, 0, 30, 0, 0, 0], atol=1e-5)
-    c.escribir(np.array([0.0, 0, 1, 0, 0, 0]))                    # tan baja que el giro la hace tocar la cama
-    assert _girar(c, 45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6) and _girar(c, -45, 0)
-    assert np.allclose(c.pos, [0, 0, 1, 0, 0, 0], atol=1e-5)
+    assert _girar(c, 45, 0) and np.allclose(c.pos[:3], (0, 0, 30)) and c.aviso_cama == "Quedó en el aire"
+    assert _girar(c, -45, 0) and np.allclose(c.pos, [0, 0, 30, 0, 0, 0], atol=1e-5)
+    c.escribir(np.array([0.0, 0, 1, 0, 0, 0]))                    # tan baja que el giro la hace pasar la cama
+    assert _girar(c, 45, 0) and c.pos[2] == pytest.approx(1) and c.aviso_cama == "Pasa la cama"
 
 
 # ---------------------------------------------------------------- B-2600: lo que se hizo, sin negativos
@@ -1060,21 +1065,21 @@ def test_sin_negativos_la_palabra_dice_el_lado(abrir):
     assert _fila(p, "dx") == ("A la derecha", "5 mm")
 
 
-@pytest.mark.parametrize("eje,grados,clave,fila", [
-    (0, 30, "rx", "Inclinada hacia adelante"),
-    (0, -30, "rx", "Inclinada hacia atrás"),
-    (1, -15, "ry", "Inclinada a la izquierda"),
-    (2, 15, "giro", "Giro a la izquierda"),
-    (2, -15, "giro", "Giro a la derecha")])
-def test_el_numero_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, clave, fila):
+@pytest.mark.parametrize("eje,grados,clave,fila,al_derecho", [
+    (0, 30, "rx", "Inclinada hacia adelante", "Inclinada hacia adelante"),
+    (0, -30, "rx", "Inclinada hacia atrás", "Inclinada hacia adelante"),
+    (1, -15, "ry", "Inclinada a la izquierda", "Inclinada a la derecha"),
+    (2, 15, "giro", "Giro a la izquierda", "Giro a la izquierda"),
+    (2, -15, "giro", "Giro a la derecha", "Giro a la izquierda")])
+def test_el_numero_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, clave, fila, al_derecho):
     v, p, c = abrir()
     c.elegir(PIEZA)
     _girar(c, grados, eje)
     numero_ = abs(grados)
-    assert _barra(c) == f"{numero_}°" and _fila(p, clave) == (fila, f"{numero_} deg")
+    assert _barra(c) == f"{grados % 360}°" and _fila(p, clave) == (fila, f"{numero_} deg")      # el número, de 0 a 360
     if clave != "giro":
         assert p.seccion.resumen.text() == f"{fila}: {numero_} deg"
-    assert c.escribir_medida("40") and _barra(c) == "40°" and _fila(p, clave) == (fila, "40 deg")
+    assert c.escribir_medida("40") and _barra(c) == "40°" and _fila(p, clave) == (al_derecho, "40 deg")
     p.aceptar()
     assert v.panel is None
 
@@ -1140,12 +1145,12 @@ def test_la_barra_con_el_nombre_largo_no_queda_detras_de_ningun_panel(abrir, anc
         assert not tapan and v.visor.rect().contains(c.barra.geometry()), (c.barra.geometry(), tapan)
 
 
-def test_en_el_numero_un_negativo_va_para_el_otro_lado(abrir):
+def test_en_el_numero_un_negativo_gira_para_el_otro_lado_y_se_lee_de_0_a_360(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     _girar(c, 30, 0)
-    assert c.escribir_medida("-45") and c.girado == pytest.approx(-45) and _barra(c) == "45°"
-    assert c.escribir_medida("10") and c.girado == pytest.approx(-10)
+    assert c.escribir_medida("-45") and c.girado == pytest.approx(315) and _barra(c) == "315°"
+    assert c.escribir_medida("10") and c.girado == pytest.approx(10)
 
 
 # ---------------------------------------------------------------- ↶, Ctrl+Z y la barra

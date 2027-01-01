@@ -56,9 +56,8 @@ def _elegida(abrir, forma, eje=2):
 
 
 def _quieto(c, eje):
-    """El punto fijo de la pieza sigue en su lugar; en vertical solo sube o baja lo que pide la cama."""
-    assert np.allclose(c.pos[:2], 0, atol=1e-4), (eje, c.pos)
-    assert c.altura(c.pos) > -1e-3
+    """El punto fijo de la pieza sigue en su lugar: girar no la sube ni la baja, aunque pase la cama."""
+    assert np.allclose(c.pos[:3], 0, atol=1e-4), (eje, c.pos)
 
 
 @FORMAS
@@ -93,13 +92,14 @@ def test_arrastrar_el_arco_no_corre_el_eje(abrir, forma, eje):
     cara = next(r for r in c.rasgos_de(c.pieza.id)[2] if r["clase"] == "plano" and abs(r["d"][eje]) > 0.9)
     c.tocar_parte(cara)
     assert c.parte["tipo"] == "lado" and c.asas["arco"]
+    clavo = c.eje_de_la_parte()[0]                            # el medio del lado tocado
     movio = False
     for _ in range(2):                                        # dos gestos seguidos
         arco = list(c.asas["arco"])
         _mouse(v, QEvent.MouseButtonPress, arco[3])
         for i in (5, 8, 11, 14, 15, 12):
             _mouse(v, QEvent.MouseMove, arco[i])
-            _quieto(c, eje)
+            assert np.allclose(c.eje_de_la_parte()[0], clavo, atol=1e-3), (eje, c.pos)
             movio = movio or abs(c.girado) > 1
         _mouse(v, QEvent.MouseButtonRelease, arco[12])
         QApplication.processEvents()

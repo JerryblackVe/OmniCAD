@@ -14,13 +14,13 @@ from ...timeline.operaciones import OpCombinar
 from ...timeline.ops_modificar import OpMover
 from ...timeline.parametros import ANGULO, ErrorExpresion
 from ..comando import Comando, ErrorComando, ErrorSeleccion, Expresion
-from ..mover_facil import LADOS, ControlMoverFacil, ErrorValor, numero, signado
+from ..mover_facil import CLAVES, LADOS, ControlMoverFacil, ErrorValor, numero
 from . import registrar
 
 
 class MoverFacil(Comando):
     CLAVE, TITULO, ICONO = "mover_facil", "Mover fácil", "mover_facil"
-    AYUDA = ("Arrastrá la pieza, o tocá un lado, un borde, una esquina o un agujero y usá la flecha o el arco. "
+    AYUDA = ("Arrastrá la pieza, o tocá un lado, un borde, una esquina o un agujero: se ve sobre qué gira. "
              "«Llevar a…» la pega a otra y Ctrl+Z vuelve un paso. Mayús: giro libre. Alt: de a 0,1 y sin imán.")
     SIN_OP = True            # no recalcula mientras se arrastra: la vista se mueve sola y el paso se crea al aceptar
     ERROR_EN_UN_RENGLON = True
@@ -104,7 +104,9 @@ class MoverFacil(Comando):
         if ctx.estado is not c.estado:          # el modelo cambió desde afuera
             c.cargar()
         pos = self._leer(v)
-        if not np.allclose(pos, c.pos, atol=0.01):      # lo cambiaron escribiendo en la tarjeta
+        escribiendo = any((w := c.panel.widgets[k]).hasFocus() and w.isModified() for k in CLAVES)
+        # lo de la tarjeta se aplica al salir del campo o con Enter, no con cada tecla
+        if not escribiendo and not np.allclose(pos, c.pos, atol=0.01):
             antes = c._foto()
             campo = int(np.argmax(np.abs(pos - c.pos)))
             c.avisar_metida(pos)
@@ -113,8 +115,8 @@ class MoverFacil(Comando):
             if eje is not None:                         # la medida sigue lo último que se cambió
                 c.parte = None
                 c.empezar_giro(np.identity(3)[eje])
-                c.girado = float(signado(pos[3 + eje]))
-                c.eje_giro = eje
+                c.girado = float(pos[3 + eje] % 360)
+                c.eje_giro, c.girada_en = eje, pos.copy()
             elif not np.allclose(pos[:2], c.pos[:2], atol=0.01):
                 c.modo, c.parte = "plano", None
                 if np.linalg.norm(pos[:2]) > 1e-6:
@@ -122,6 +124,7 @@ class MoverFacil(Comando):
             elif abs(pos[2] - c.pos[2]) > 0.01:
                 c.modo, c.parte = "altura", None
             c.pos, c.union = pos, None
+            c.panel.set_valores(c.textos(pos, ["altura"]))      # girar no la cambia: el campo dice la que quedó
             c.olvidar.start()
             c.anotar(antes, clave=f"tarjeta {campo}")
         c.refrescar()
