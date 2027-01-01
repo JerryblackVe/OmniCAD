@@ -5,7 +5,7 @@ import io
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
@@ -261,3 +261,32 @@ def test_las_vistas_estandar_de_la_ventana_giran_la_camara_y_la_guardan(ventana)
         assert np.allclose(ventana.doc.espacios["render"]["camara"]["R"][2], adelante, atol=0.01)
     ventana.acciones["vista_iso"].trigger()
     assert min(np.abs(ventana.lienzo.R[2])) > 0.4
+
+
+def test_renderizar_recuerda_tamano_calidad_motor_y_carpeta(ventana, monkeypatch, tmp_path):
+    """P-662: cada vez volvía a Full HD, 2×, OpenGL y la carpeta del diseño."""
+    ajustes = QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)
+    ventana.prefs = type("P", (), {"q": ajustes})()
+    (tmp_path / "fotos").mkdir()
+    vistos = []
+
+    def aceptar(d):
+        vistos.append(d.valores())
+        if len(vistos) == 1:
+            d.preset.setCurrentIndex(d.preset.findText("Personalizado"))
+            d.bloquear.setChecked(False)
+            d.ancho.setValue(300)
+            d.alto.setValue(200)
+            d.calidad.setCurrentIndex(0)
+            d.motor.setCurrentIndex(1)
+            d.ruta.setText(str(tmp_path / "fotos" / "uno.png"))
+        d.accept()
+        return d.result()
+
+    monkeypatch.setattr(ur.DialogoRenderizar, "exec", aceptar)
+    monkeypatch.setattr(ventana, "renderizar", lambda **_v: None)
+    ventana.dialogo_renderizar()
+    ventana.dialogo_renderizar()
+    v = vistos[1]
+    assert (v["ancho"], v["alto"], v["supermuestreo"], v["motor"]) == (300, 200, 1, "cpu")
+    assert v["ruta"].startswith(str(tmp_path / "fotos"))

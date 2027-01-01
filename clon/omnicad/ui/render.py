@@ -1636,8 +1636,9 @@ def _motivo_guardado(e):
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
-    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False):
+    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False, ajustes=None):
         super().__init__(parent)
+        self.ajustes = ajustes              # QSettings donde se recuerda lo último (P-662); None: no se recuerda
         self.setWindowTitle("Capturar imagen" if captura else "Configuración de render")
         self.setFixedWidth(ANCHOS["ancho"])               # los textos de los combos (resolución, renderizador) son largos
         self.tam_ventana = tam_ventana
@@ -1710,7 +1711,29 @@ class DialogoRenderizar(QDialog):
         self.ruta.textChanged.connect(lambda _t: self._t_ruta.start())
         self.preset.setCurrentIndex(5 if captura else 2)
         self._preset()
+        if ajustes is not None:
+            self._recordar()
         self._mirar_carpeta()
+
+    def _recordar(self):
+        """Lo que se usó la última vez: tamaño, calidad y motor (la carpeta la pone quien arma la ruta propuesta)."""
+        leer = self.ajustes.value
+        tam = leer("render/tamano", "", type=str)
+        i = next((i for i in range(self.preset.count()) if "x".join(map(str, self.preset.itemData(i))) == tam), -1)
+        if i >= 0:
+            self.preset.setCurrentIndex(i)
+            if self.preset.itemData(i)[0] < 0:
+                self.bloquear.setChecked(False)
+                self.ancho.setValue(leer("render/ancho", self.ancho.value(), type=int))
+                self.alto.setValue(leer("render/alto", self.alto.value(), type=int))
+                self.bloquear.setChecked(True)
+                self._relacion = self.ancho.value() / max(self.alto.value(), 1)
+        i = self.calidad.findData(leer("render/calidad", 0, type=int))
+        if i >= 0:
+            self.calidad.setCurrentIndex(i)
+        i = self.motor.findData(leer("render/motor", "", type=str))
+        if i >= 0 and self.motor.model().item(i).isEnabled():
+            self.motor.setCurrentIndex(i)
 
     def _mirar_carpeta(self):
         """Mira el disco (una vez por pausa al teclear): guarda la carpeta de destino si no existe, o None."""
@@ -1783,6 +1806,15 @@ class DialogoRenderizar(QDialog):
             if ruta != self._confirmada and Path(ruta).is_file() and not confirmar_reemplazo(self, [Path(ruta)]):
                 return
             self.ruta.setText(ruta)
+        if self.ajustes is not None:
+            guardar = self.ajustes.setValue
+            guardar("render/tamano", "x".join(map(str, self.preset.currentData())))
+            guardar("render/ancho", self.ancho.value())
+            guardar("render/alto", self.alto.value())
+            guardar("render/calidad", self.calidad.currentData())
+            guardar("render/motor", self.motor.currentData())
+            if ruta:
+                guardar("render/carpeta", str(Path(ruta).expanduser().absolute().parent))
         super().accept()
 
     def valores(self):
@@ -2349,8 +2381,10 @@ class VentanaRender(QMainWindow):
             self.panel_escena.set_escena(self.lienzo.escena)
 
     # ------------------------------------------------------------ renderizar
-    def _ruta_defecto(self, sufijo="render"):
+    def _ruta_defecto(self, sufijo="render", carpeta=""):
         base = Path(self.doc.ruta).parent if getattr(self.doc, "ruta", None) else Path.home()
+        if carpeta and Path(carpeta).is_dir():
+            base = Path(carpeta)
         n = len(self.renders) + 1
         nombre = "".join(c if c.isalnum() or c in " -_" else "_" for c in self.doc.nombre).strip() or "render"
         while (base / f"{nombre}_{sufijo}{n}.png").exists():      # B-947: lo propuesto no pide reemplazar nada
@@ -2361,7 +2395,10 @@ class VentanaRender(QMainWindow):
         return max(16, self.lienzo.width()), max(16, self.lienzo.height())
 
     def dialogo_renderizar(self):
-        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(), sin_gl=not self.lienzo.gl_disponible())
+        ajustes = getattr(self.prefs, "q", None)
+        carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
+        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(carpeta=carpeta),
+                              sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes)
         if d.exec() == QDialog.Accepted:
             self.renderizar(**d.valores())
 
