@@ -23,18 +23,58 @@ _CARAS_CAJA = ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6,
 _RAYO = np.array([0.5773, 0.5779, 0.5769])      # torcido a propósito: no pasa justo por aristas de piezas derechas
 
 
+def _hacia_adentro(v, t):
+    """Cuánto correr cada vértice para que todas sus caras entren 1 mm en el material: n·d = −1 por cada normal distinta.
+    None si la malla es abierta o está dada vuelta."""
+    lados, n = t[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), len(v)
+    if not np.array_equal(np.sort(lados[:, 0] * n + lados[:, 1]), np.sort(lados[:, 1] * n + lados[:, 0])):
+        return None
+    tris = v[t] - v.mean(0)
+    normal = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    if (tris[:, 0] * normal).sum() <= 0:
+        return None
+    area = np.linalg.norm(normal, axis=1)
+    sirve = area > 1e-8                                    # una astilla no tiene normal confiable
+    i, u = t[sirve].ravel(), np.repeat(normal[sirve] / area[sirve, None], 3, axis=0)
+    q = np.rint(u * 1000).astype(np.int64) + 1000                   # cada normal distinta de cada vértice, una vez
+    una = np.unique(((i * 2001 + q[:, 0]) * 2001 + q[:, 1]) * 2001 + q[:, 2], return_index=True)[1]
+    i, u = i[una], u[una]
+    suma = lambda x: np.bincount(i, x, n)  # noqa: E731
+    m = np.stack([suma(u[:, j] * u[:, k]) for j in range(3) for k in range(3)], axis=1).reshape(n, 3, 3) + 1e-5 * np.identity(3)
+    b = np.stack([suma(u[:, j]) for j in range(3)], axis=1)
+    d = -np.linalg.solve(m, b[..., None])[..., 0]
+    return d / np.maximum(1.0, np.linalg.norm(d, axis=1) / 5)[:, None]     # en una punta muy aguda no se escapa
+
+
 class Pieza:
-    """Una malla preparada: vértices sin repetir, triángulos y su caja. `caja`: la exacta del sólido, si se sabe."""
+    """Una malla preparada: vértices sin repetir, triángulos y su caja. `caja`: la exacta del sólido, si se sabe. Un grupo
+    da una tupla de mallas: cada pieza se suelda sola, así las caras apoyadas entre ellas no se mezclan."""
 
     def __init__(self, ident, nombre, sopa, caja=None, cerrada=True):
-        sopa = np.asarray(sopa, float).reshape(-1, 3)
-        self.es_caja = len(sopa) > 3 * TOPE_TRIANGULOS
-        if self.es_caja:
-            p = np.array(list(product(*zip(*(caja or (sopa.min(0), sopa.max(0))), strict=True))), float)
-            sopa = np.concatenate([p[[a, b, c, a, c, d]] for a, b, c, d in _CARAS_CAJA])
-        v, i = np.unique(np.round(sopa, 5), axis=0, return_inverse=True)
+        sopas = [np.asarray(s, float).reshape(-1, 3) for s in (sopa if isinstance(sopa, tuple) else (sopa,))]
+        self.es_caja = sum(map(len, sopas)) > 3 * TOPE_TRIANGULOS
+        vs, ts, corre, fino, self.partes, desde = [], [], [], [], [], 0
+        for s in sopas:
+            if self.es_caja:
+                extremos = caja if caja is not None and len(sopas) == 1 else (s.min(0), s.max(0))
+                p = np.array(list(product(*zip(*extremos, strict=True))), float)
+                s = np.concatenate([p[[a, b, c, a, c, d]] for a, b, c, d in _CARAS_CAJA])
+            v, i = np.unique(np.round(s, 5), axis=0, return_inverse=True)
+            t = i.reshape(-1, 3)
+            lado, d = v.max(0) - v.min(0), _hacia_adentro(v, t) if cerrada else None
+            tope = 0.25 * lado.min()                        # más fina que la holgura: no se da vuelta
+            if d is None:                                   # abierta o dada vuelta: se achica hacia el centro de su caja
+                d, tope = -(v - (v.max(0) + v.min(0)) / 2) * 2 / np.maximum(lado, 0.04), np.inf
+            self.partes.append(slice(desde, desde + len(v)))
+            vs.append(v)
+            ts.append(t + desde)
+            corre.append(d)
+            fino.append(np.full(len(v), tope))
+            desde += len(v)
+        v = np.concatenate(vs)
         self.id, self.nombre, self.cerrada = ident, nombre, cerrada
-        self.v, self.t = v, i.reshape(-1, 3)
+        self.v, self.t = v, np.concatenate(ts)
+        self.corre, self.fino = np.concatenate(corre), np.concatenate(fino)
         self.mn, self.mx = (np.asarray(c, float) for c in (caja or (v.min(0), v.max(0))))
         self.centro = (self.mn + self.mx) / 2
         tris = v[self.t]
@@ -220,10 +260,8 @@ def chocan(a, pos, b, holgura=HOLGURA):
     if np.any(np.minimum(mx, b.mx) - np.maximum(mn, b.mn) < min(0.0, holgura)):
         return False
     m = matriz(a, pos)
-    va = a.v @ m[:3, :3].T + m[:3, 3]
-    # `a` se achica (o agranda) esa holgura hacia su centro: así las caras que solo se apoyan no cuentan
-    centro, lado = (mn + mx) / 2, np.maximum(mx - mn, 1e-9)
-    va = centro + (va - centro) * np.maximum(0.0, 1 - 2 * holgura / lado)
+    # las caras de `a` entran (o salen) esa holgura en su material: así las que solo se apoyan no cuentan
+    va = (a.v + a.corre * np.minimum(holgura, a.fino)[:, None]) @ m[:3, :3].T + m[:3, 3]
     # Un perno en su agujero: las facetas de uno y otro no coinciden y se cruzan aunque las formas no. Solo entre esos dos
     # redondos, los vértices del perno van por dentro de las facetas del agujero; lo demás choca como siempre.
     vb, tris_b, imposible = b.v, b.tris, None
@@ -257,7 +295,7 @@ def chocan(a, pos, b, holgura=HOLGURA):
             if _cruza(va[ea[:, 0]], va[ea[:, 1]], tris_b[gb]) or _cruza(vb[eb[:, 0]], vb[eb[:, 1]], tris_a[ga]):
                 return True
     # sin cruces de superficies, una puede estar entera dentro de la otra
-    if b.cerrada and np.all(va.min(0) >= b.mn) and np.all(va.max(0) <= b.mx) and _adentro(va[0], tris_b):
+    if b.cerrada and any(np.all(va[s] >= b.mn) and np.all(va[s] <= b.mx) and _adentro(va[s.start], tris_b) for s in a.partes):
         return True
     return bool(a.cerrada and np.all(b.mn >= va.min(0)) and np.all(b.mx <= va.max(0)) and _adentro(vb[0], tris_a))
 
@@ -329,8 +367,8 @@ def giro_libre(a, pos, punto, eje, grados, otras):
 def frenar(a, desde, hasta, otras, precision=0.004):
     """Lleva la posición de `desde` (libre) hacia `hasta` sin atravesar: primero derecho y, lo que no se pueda, eje por
     eje (así la pieza se desliza contra la pared en vez de quedarse pegada). Devuelve (posición, pieza que frenó o None)."""
-    r, hasta = np.asarray(desde, float), np.asarray(hasta, float)
-    frena = None
+    desde, hasta = np.asarray(desde, float), np.asarray(hasta, float)
+    r, frena = desde, None
     for ejes in ((0, 1, 2), (0,), (1,), (2,)):
         meta = r.copy()
         meta[list(ejes)] = hasta[list(ejes)]
@@ -339,10 +377,23 @@ def frenar(a, desde, hasta, otras, precision=0.004):
         frena = frena or b
         if t == 1.0 and len(ejes) == 3:
             return hasta, None
-    redondo = r.copy()
-    redondo[:3] = np.round(r[:3], 2)          # el contacto de piezas con medidas redondas queda en el número justo
-    if not any(chocan(a, redondo, b) for b in otras):
-        r = redondo
+    # el contacto de piezas con medidas redondas queda en el número justo. Las facetas de un redondo dejan meterse hasta su
+    # flecha: ahí va el número más redondo que quede de ese lado hacia de donde venía (el de afuera), sin pasar la flecha
+    flecha = max((c["r"] - c["adentro"] for p in (a, frena) if p is not None for c in p.cilindros if not c["hueco"]),
+                 default=0.0)
+    atras = np.where(np.abs(r[:3] - desde[:3]) > 1e-9, np.sign(desde[:3] - r[:3]), 0.0)
+    xyz = np.round(r[:3], 2)
+    for e in np.nonzero(atras)[0]:
+        for paso in (1.0, 0.1, 0.01):
+            x = math.ceil(r[e] * atras[e] / paso - 0.05) * paso * atras[e]
+            if abs(x - r[e]) <= flecha + 0.005:
+                xyz[e] = x
+                break
+    for cand in (xyz, np.round(r[:3], 2)):
+        redondo = np.array([*cand, *r[3:]])
+        if not any(chocan(a, redondo, b) for b in otras):
+            r = redondo
+            break
     return r, (frena if np.linalg.norm(r[:3] - hasta[:3]) > 1e-3 else None)
 
 

@@ -456,7 +456,7 @@ class ControlMoverFacil(QObject):
         propias = [self.preparar(i) for i in self.grupo]
         mn, mx = np.min([p.mn for p in propias], axis=0), np.max([p.mx for p in propias], axis=0)
         nombre = self.estado.componentes[comp]["nombre"] if comp else f"{len(self.grupo)} piezas"
-        self.pieza = mf.Pieza(self.grupo[0], nombre, np.concatenate([self._mallas[i] for i in self.grupo]), (mn, mx),
+        self.pieza = mf.Pieza(self.grupo[0], nombre, tuple(self._mallas[i] for i in self.grupo), (mn, mx),
                               all(p.cerrada for p in propias))
         self.pieza.poner_cilindros([(c["p"], c["u"], c["r"], c["hueco"], *c["t"]) for p in propias for c in p.cilindros])
         # «Mover» gira alrededor del promedio de los centros de las cajas: con el mismo, lo visto es lo que se guarda
