@@ -1332,6 +1332,19 @@ def test_b345_el_asa_frena_donde_la_pieza_lo_admite(app_qt, caso):
     panel.cancelar()
 
 
+def test_b2572_soltar_sin_ninguna_previa_en_el_camino_tambien_frena(app_qt):
+    """B-2572: con la previa atrasada el arrastre llega a soltarse sin que el freno haya corrido: se prueba lo soltado."""
+    from omnicad.ui.comandos.modificar import Empalme
+    doc = _doc_caja()
+    panel, visor, _estados = _panel(Empalme(), doc, {"aristas": [_arista_de_arriba(doc)], "radio": "2 mm"})
+    panel._calcular_previa()
+    medio, d = _sobre_flecha(panel, "flecha:radio")
+    _arrastrar(visor, medio, medio + d * 300)
+    panel._calcular_previa()
+    assert panel._previa_ok and panel.ctx.evaluar(panel.valores["radio"]) > 2, panel.mensaje.text()
+    panel.cancelar()
+
+
 def _cara_lateral(doc):
     from omnicad.nucleo import referencias as refs
     from omnicad.ui.comando import hit_desde_ref

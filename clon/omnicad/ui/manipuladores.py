@@ -2020,6 +2020,7 @@ class GestorManipuladores(QObject):
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
+        self._soltado = None            # B-2572: (sano, soltado) a la espera de una previa pesada
         self._freno = {}                # B-345: clave → (valor sano, sentido) que el asa no pasa en este arrastre
         self._saltos = None             # P-456: etiqueta «Salto 5 mm · 15°» junto a la tríada
         self._tamano = None             # B-2453: el rótulo de `Manipulador.etiqueta`
@@ -2583,7 +2584,7 @@ class GestorManipuladores(QObject):
         self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set(), "antes": dict(self.panel.valores),
                           "otros": False}           # B-2465: el asa escribió algo que no es un número
         self._sano = None if not getattr(self.panel, "_previa_ok", False) else {}
-        self._freno = {}
+        self._freno, self._soltado = {}, None
         self._aviso_tope = ""
         self.redibujar()
         return True
@@ -2634,6 +2635,9 @@ class GestorManipuladores(QObject):
         if not (self._cerrado or self.oculto):
             self._ubicar_cajas()    # la previa ya está en el visor: las cajas esquivan las copias nuevas (B-1257)
         if self._arrastre is None or self._sano is None:
+            soltado, self._soltado = self._soltado, None        # B-2572: la previa de lo soltado llegó tarde y falló
+            if soltado and not sana and all(self.valor(k) == v for k, v in soltado[1].items()):
+                self.escribir(soltado[0])
             return
         actuales = {k: self.valor(k) for k in self._arrastre["claves"]}
         if sana:
@@ -2675,6 +2679,14 @@ class GestorManipuladores(QObject):
     def soltar(self):
         if self._arrastre is None:
             return
+        # B-2572: con la previa atrasada (plugin, cálculo aparte) el freno no llegó a correr: se prueba lo que se soltó
+        if self._sano is not None and self._arrastre["claves"]:
+            sueltos = {k: self.valor(k) for k in self._arrastre["claves"]}
+            sana = self.panel.previa_sana({k: self.texto(k, v) for k, v in sueltos.items()}, 300)
+            if sana is False:
+                self.previa_calculada(False)
+            elif sana is None:      # pesada: decide la previa cuando llegue (ver `previa_calculada`)
+                self._soltado = ({k: self._sano[k] for k in sueltos if k in self._sano}, sueltos)
         a, self._arrastre = self._arrastre, None
         antes = {k: a["antes"].get(k) for k in a["claves"]}
         if a.get("otros"):      # con un texto (el tamaño de Rosca) la tarjeta cambia otros campos sola: van todos, en su orden

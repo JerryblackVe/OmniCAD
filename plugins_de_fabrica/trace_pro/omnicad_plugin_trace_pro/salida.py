@@ -3,6 +3,8 @@ import math
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import numpy as np
+
 from .ajuste import extremos, invertir, muestrear_segmento
 from .base import ErrorTrazado, _una_linea
 
@@ -56,19 +58,73 @@ def entidades_boceto(modelo):
 
 def desplazar_entidades(entidades, dx, dy):
     """Copia de las entidades del boceto con todo punto movido (dx, dy); el radio no cambia."""
-    def mover(q):
-        return [round(q[0] + dx, 5), round(q[1] + dy, 5)]
+    return _transformar(entidades, lambda q: [round(q[0] + dx, 5), round(q[1] + dy, 5)])
 
+
+def _transformar(entidades, mover, k=1.0):
     salida = []
     for e in entidades:
         n = dict(e)
         for clave in ("center", "start", "mid", "end"):
             if clave in n:
                 n[clave] = mover(n[clave])
+        if "radius" in n:
+            n["radius"] = round(n["radius"] * k, 5)
         if "points" in n:
             n["points"] = [mover(q) for q in n["points"]]
         salida.append(n)
     return salida
+
+
+def _curva_spline(puntos, cerrada):
+    """Puntos de la curva que dibuja el boceto al PASAR por `puntos`, que se sale un poco de la poligonal: la
+    interpola la misma función de OmniCAD (quíntica de ajuste)."""
+    from omnicad.restricciones.boceto_geometria import interpolar_spline
+    from scipy.interpolate import BSpline
+    polos, nudos, grado = interpolar_spline(puntos, 5, cerrada)
+    return BSpline(nudos, np.asarray(polos), grado)(np.linspace(nudos[0], nudos[-1], 64 * len(puntos)))
+
+
+def _puntos_del_arco(a, m, b):
+    """Extremos y puntos más salientes (0°, 90°, 180°, 270°) del arco que va de `a` a `b` pasando por `m`."""
+    (ax, ay), (bx, by), (cx, cy) = a, m, b
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    na, nb, nc = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ox = (na * (by - cy) + nb * (cy - ay) + nc * (ay - by)) / d
+    oy = (na * (cx - bx) + nb * (ax - cx) + nc * (bx - ax)) / d
+    r, giro = math.hypot(ax - ox, ay - oy), 1.0 if d > 0 else -1.0
+
+    def avance(x, y):       # ángulo recorrido desde `a` en el sentido del arco
+        return (giro * (math.atan2(y - oy, x - ox) - math.atan2(ay - oy, ax - ox))) % (2 * math.pi)
+
+    fin = avance(cx, cy)
+    cardinales = [(ox + r, oy), (ox, oy + r), (ox - r, oy), (ox, oy - r)]
+    return [a, b] + [q for q in cardinales if avance(*q) <= fin]
+
+
+def caja_de_entidades(entidades):
+    """(x0, y0, x1, y1) de lo que el boceto dibuja de verdad con estas entidades."""
+    puntos = []
+    for e in entidades:
+        if e["type"] == "circle":
+            (x, y), r = e["center"], e["radius"]
+            puntos += [(x - r, y - r), (x + r, y + r)]
+        elif e["type"] == "line":
+            puntos += [e["start"], e["end"]]
+        elif e["type"] == "arc":
+            puntos += _puntos_del_arco(e["start"], e["mid"], e["end"])
+        else:
+            puntos += _curva_spline(e["points"], e["closed"]).tolist()
+    xs, ys = [q[0] for q in puntos], [q[1] for q in puntos]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def ajustar_entidades_al_ancho(entidades, ancho_mm):
+    """Entidades escaladas desde el origen para que lo dibujado mida `ancho_mm` de punta a punta: las curvas del boceto
+    se salen un poco de los puntos con que se midió el trazado."""
+    x0, _y0, x1, _y1 = caja_de_entidades(entidades)
+    k = ancho_mm / (x1 - x0)
+    return _transformar(entidades, lambda q: [round(q[0] * k, 5), round(q[1] * k, 5)], k)
 
 
 def _fmt(x):

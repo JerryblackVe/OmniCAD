@@ -17,7 +17,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from . import motor
 from .base import ErrorAPI
 from .icono_b64 import PNG as _ICONO
-from .salida import desplazar_entidades
+from .salida import ajustar_entidades_al_ancho, caja_de_entidades, desplazar_entidades
 
 plugin = sdk.Plugin(sdk.VERSION_API, sdk_minimo="1.68",
                     descripcion="Convertí imágenes en bocetos editables y archivos SVG de alta calidad.")
@@ -69,6 +69,8 @@ sdk.en_plano("XY", sdk.Polilinea(((0.0, 0.0), (1.0, 0.0))))
 def _ancho_mm_accion(sesion, valores):
     """El ancho final evaluado con las unidades del documento, sin interpretar a mano."""
     crudo = valores.get("ancho_final", "60 mm")
+    if isinstance(crudo, str):      # B-2567: «60 MM» es 60 mm
+        crudo = re.sub(r"(?i)^(\s*[\d.,]+\s*)(mm|cm|m|in|ft)(\s*)$", lambda m: m[1] + m[2].lower() + m[3], crudo)
     try:
         return float(sesion.doc.parametros.evaluar(crudo))
     except Exception as exc:  # noqa: BLE001 — se reformula en una línea, no se tapa
@@ -328,9 +330,7 @@ def trace_pro(sesion, valores):
     """Imagen -> modelo vectorial -> boceto y/o SVG, según «¿Qué querés crear?»."""
     try:
         return _trazar(sesion, valores)
-    except motor.ErrorTrazado as exc:
-        if not exc.detalle:
-            raise
+    except motor.ErrorTrazado as exc:      # B-2567: un dato mal puesto no es «falló el plugin»
         # la tarjeta muestra el mensaje corto; el detalle viaja en las pistas del resultado de MCP/CLI
         raise ErrorAPI(str(exc), exc.detalle) from None
 
@@ -349,7 +349,7 @@ def _trazar(sesion, valores):
         raise motor.ErrorTrazado("«Reemplazar» tiene que ser sí o no.")
     # la app crea vacío el archivo a guardar antes de llamar al plugin (sdk._abrir_elegidos): 0 bytes = todavía no existe
     if salida in ("svg", "ambos") and not reemplazar and os.path.exists(destino) and os.path.getsize(destino):
-        raise motor.ErrorTrazado("Ese SVG ya existe: marcá «Reemplazar».", "Marcá «Reemplazar si existe» (reemplazar=true) para pisarlo.")
+        raise motor.ErrorTrazado("Ese SVG ya existe: «Reemplazar si existe».", "Ese SVG ya existe: marcá la casilla (reemplazar=true) para pisarlo.")
     try:
         detalle = float(valores.get("detalle", 50))
     except (TypeError, ValueError):
@@ -375,8 +375,9 @@ def _trazar(sesion, valores):
             raise motor.ErrorTrazado("No se generó ninguna entidad.")
         plane_arg, body_arg = _plano_para_spec(valores.get("plano"), sesion)
         hueco = _hueco_del_dibujo(valores.get("plano"), sesion.doc.estado_final)
+        entidades = ajustar_entidades_al_ancho(entidades, modelo["ancho_dibujo_mm"])      # B-2565
         if hueco:
-            dx, dy, aviso_cara = _centrar(hueco, motor.caja_del_dibujo(modelo))
+            dx, dy, aviso_cara = _centrar(hueco, caja_de_entidades(entidades))
             entidades = desplazar_entidades(entidades, dx, dy)
         resultado["plano"] = plane_arg
         args_spec = {"plane": plane_arg, "entities": entidades, "name": "Trace PRO"}

@@ -182,6 +182,12 @@ def get_preferences(sesion, keys: list[str] | None = None):
                              "options": list(_OPCIONES[k][1])} for k in claves]}
 
 
+@herramienta("get_print_clearance", "documento", "La holgura de impresión 3D de Preferencias (impresion/holgura_mm), "
+             "en mm por lado, y la de fábrica. Solo lee; la puede usar un plugin.")
+def get_print_clearance(sesion):
+    return {"clearance_mm": holgura_general(), "default_mm": _OPCIONES["impresion/holgura_mm"][0]}
+
+
 @herramienta("reset_overlay_style", "documento", "Devuelve al color, tamaño y opacidad de fábrica todas las asas y "
              "superposiciones del visor (Preferencias › Asas y superposiciones). No modifica el documento ni entra en "
              "deshacer.", modifica=True, transaccion=False)

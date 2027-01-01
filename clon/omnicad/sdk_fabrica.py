@@ -27,13 +27,13 @@ _LOG = logging.getLogger(__name__)
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Administrar plugins.
 DE_FABRICA = {"patrones_pro": {"version": "1.18.0", "permisos": ("lee", "cambia", "eventos"),
                                "sha256": "6323a0c561a85bc94116c11993083e80c5724238be7e81c7abbadb0c089f2b62"},
-              "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),
-                              "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
-              "cortar_unir": {"version": "2.1.7", "permisos": ("lee", "cambia"),
-                              "sha256": "9507aade55271b0f438e76f0fa5b2fe16de547d023b7c425e3b7070a7cc39b65"},
+              "anotaciones": {"version": "1.0.7", "permisos": ("lee", "cambia", "datos", "eventos"),
+                              "sha256": "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"},
+              "cortar_unir": {"version": "2.1.8", "permisos": ("lee", "cambia"),
+                              "sha256": "d3f048a58533c7db048392d9521cc29da3462b2ca524ae494a8dcc6006a6ac8f"},
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
-              "trace_pro": {"version": "1.4.5", "permisos": ("lee", "cambia", "archivos"),
-                            "sha256": "07651aa221f7598b602f5bfead7c1278ca537772cf58ff87c3fe36994ab2ebca"},
+              "trace_pro": {"version": "1.4.6", "permisos": ("lee", "cambia", "archivos"),
+                            "sha256": "2581a5ca6c3438353fb67078e8317c7e1ab5915d7375d9f358e6764daecbe131"},
               "organizador_3d": {"version": "0.5.10", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
                                  "sha256": "c3cf5ec098d7921cd4a54c937220a738fbf4a1d84831d3d836498e952ffdf11d"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
@@ -53,7 +53,8 @@ ANTERIORES = {
                     "2b3a2b07356d83f9d1381a2836171542da3e3cbeca98184d0db9dd6cc2c2b344",
                     "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c",
                     "ad84dffdf1264e879fafd08a1b321de10a8486a56c0a29c1268db2edddf3f818",
-                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"),
+                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f",
+                    "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"),
 }
 PENDIENTES = {}      # id → permisos que la versión nueva pide de más: no se puso sola
 

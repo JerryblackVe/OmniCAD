@@ -5,14 +5,14 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-515 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+516 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
 
 | Grupo | Herramientas | Para qué |
 |---|---|---|
-| [documento](#grupo-documento) | 74 | Archivo, escena, timeline y deshacer. |
+| [documento](#grupo-documento) | 75 | Archivo, escena, timeline y deshacer. |
 | [parametros](#grupo-parametros) | 7 | Medidas con nombre que gobiernan el modelo. |
 | [boceto](#grupo-boceto) | 76 | Bocetos 2D: geometría, restricciones y cotas. |
 | [vectores](#grupo-vectores) | 38 | Texto y vectores: fuentes, texto de boceto, SVG, DXF e imágenes vectorizadas. |
@@ -62,6 +62,7 @@ Archivo, escena, timeline y deshacer.
 | [`recover_document`](#recover_document) | sí | Recupera una copia de autoguardado y la deja como documento activo, como el botón Abrir de «Documentos recuperados»: huérfanos entran como «Recuperado» sin ruta; con project, guardar a mano pisa el proyecto original. |
 | [`discard_recoverable_document`](#discard_recoverable_document) | no | Suprime una copia de autoguardado de la lista de documentos recuperables (el botón Suprimir de «Documentos recuperados»). |
 | [`get_preferences`](#get_preferences) | no | Consulta las preferencias autorizadas, sus valores por defecto y opciones válidas. |
+| [`get_print_clearance`](#get_print_clearance) | no | La holgura de impresión 3D de Preferencias (impresion/holgura_mm), en mm por lado, y la de fábrica. |
 | [`reset_overlay_style`](#reset_overlay_style) | sí | Devuelve al color, tamaño y opacidad de fábrica todas las asas y superposiciones del visor (Preferencias › Asas y superposiciones). |
 | [`set_preference`](#set_preference) | sí | Valida y guarda una preferencia autorizada. |
 | [`list_shortcuts`](#list_shortcuts) | no | Lista los comandos con su atajo de teclado de fábrica y el vigente (Preferencias › Atajos de teclado). conflicts_with nombra los comandos que usan la misma combinación. |
@@ -393,6 +394,14 @@ Consulta las preferencias autorizadas, sus valores por defecto y opciones válid
 - Parámetros:
   - `keys` (lista de texto o null; opcional, por defecto `null`): claves a consultar; omitido devuelve toda la lista blanca de preferencias. Las de fuente devuelven una lista de opciones vacía: aceptan el nombre de cualquier fuente instalada (en «boceto/fuente_cotas», vacío = la de la interfaz). Las de color aceptan «#rrggbb» o vacío (de fábrica).
 - CLI: `omnicad call get_preferences --doc pieza.omnicad`
+
+### `get_print_clearance`
+
+La holgura de impresión 3D de Preferencias (impresion/holgura_mm), en mm por lado, y la de fábrica. Solo lee; la puede usar un plugin.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call get_print_clearance --doc pieza.omnicad`
 
 ### `reset_overlay_style`
 

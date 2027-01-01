@@ -70,7 +70,7 @@ def _conector(estado, tipo, valor, *piezas):
     ref = valor.get("cuerpo") if isinstance(valor, dict) else valor
     cuerpo = estado.cuerpos.get(ref) if ref else None
     if cuerpo is None or cuerpo.tipo != "solido":
-        raise ErrorOperacion("Elegí el cuerpo que va de conector (en «Más opciones»)", campo="conector")
+        raise ErrorOperacion("Elegí el cuerpo que va de conector.", campo="conector")
     if ref in piezas:
         raise ErrorOperacion("El conector no puede ser la pieza que unís.", campo="conector")
     return cuerpo.forma
@@ -109,7 +109,8 @@ class CortarUnir(Operacion):
     ETIQUETA, ICONO = "Cortar y unir", "U"
     PARAMS = {"corte": None, "tipo": "clavija_suelta", "ancho": "8 mm", "profundidad": "8 mm",
               "holgura": f"{HOLGURA_FABRICA} mm", "pieza": "", "posicion": "0 mm", "cantidad": 2, "puntos": [],
-              "conector": "", "invertir": False, "distancia": "0 mm"}
+              "conector": "", "invertir": False, "distancia": "0 mm", "version_calculo": motor.VERSION_CALCULO}
+    PARAMS_AL_ABRIR = {"version_calculo": 1}       # un paso guardado sin la clave se calcula como antes
     EXPRESIONES = ("ancho", "profundidad", "holgura", "posicion", "distancia")
 
     def dependencias(self):
@@ -124,12 +125,12 @@ class CortarUnir(Operacion):
     def ejecutar(self, estado, ctx):
         pid, pieza = _pieza(estado, self.p["pieza"])
         punto, normal = _plano_de_corte(estado, self.p["corte"])
-        punto = punto + normal * ctx.evaluar(self.p["posicion"])
+        punto = punto + normal * _medida(ctx, self.p, "posicion")
         try:
-            res = motor.dividir(pieza.forma, punto, normal, self.p["tipo"], ctx.evaluar(self.p["ancho"]),
-                                ctx.evaluar(self.p["profundidad"]), ctx.evaluar(self.p["holgura"]), self.p["cantidad"],
+            res = motor.dividir(pieza.forma, punto, normal, self.p["tipo"], _medida(ctx, self.p, "ancho"),
+                                _medida(ctx, self.p, "profundidad"), _medida(ctx, self.p, "holgura"), self.p["cantidad"],
                                 _puntos(estado, self.p["puntos"]), _conector(estado, self.p["tipo"], self.p["conector"], pid),
-                                self.p["invertir"], ctx.evaluar(self.p["distancia"]))
+                                self.p["invertir"], _medida(ctx, self.p, "distancia"), self.p["version_calculo"])
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
         pedazos = aplicar_resultado(estado, ctx, self.id, res.semi, "cortar", objetivo=pid)     # queda la parte A
@@ -155,7 +156,8 @@ class UnirPiezas(Operacion):
     ETIQUETA, ICONO = "Unir dos piezas", "U"
     PARAMS = {"pieza_a": "", "pieza_b": "", "tipo": "clavija_suelta", "ancho": "8 mm", "profundidad": "8 mm",
               "holgura": f"{HOLGURA_FABRICA} mm", "cantidad": 2, "puntos": [], "conector": "", "invertir": False,
-              "distancia": "0 mm"}
+              "distancia": "0 mm", "version_calculo": motor.VERSION_CALCULO}
+    PARAMS_AL_ABRIR = {"version_calculo": 1}
     EXPRESIONES = ("ancho", "profundidad", "holgura", "distancia")
 
     def dependencias(self):
@@ -169,10 +171,10 @@ class UnirPiezas(Operacion):
         if self.p["invertir"]:
             con_saliente, con_hueco = con_hueco, con_saliente
         try:
-            res = motor.unir_piezas(con_saliente[1].forma, con_hueco[1].forma, self.p["tipo"], ctx.evaluar(self.p["ancho"]),
-                                    ctx.evaluar(self.p["profundidad"]), ctx.evaluar(self.p["holgura"]), self.p["cantidad"],
+            res = motor.unir_piezas(con_saliente[1].forma, con_hueco[1].forma, self.p["tipo"], _medida(ctx, self.p, "ancho"),
+                                    _medida(ctx, self.p, "profundidad"), _medida(ctx, self.p, "holgura"), self.p["cantidad"],
                                     _puntos(estado, self.p["puntos"]), _conector(estado, self.p["tipo"], self.p["conector"], con_saliente[0], con_hueco[0]),
-                                    ctx.evaluar(self.p["distancia"]))
+                                    _medida(ctx, self.p, "distancia"), self.p["version_calculo"])
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
         for herramienta, operacion, objetivo in ((res.unir_A, "unir", con_saliente[0]), (res.cortar_A, "cortar", con_saliente[0]),
@@ -182,6 +184,18 @@ class UnirPiezas(Operacion):
         _sueltas(estado, self.id, res, {c.nombre for _k, c in estado.cuerpos.items()})
         for aviso in res.avisos:
             ctx.aviso(aviso)
+
+
+def _medida(ctx, p, clave):
+    """P-688: la medida `clave` ya evaluada; si no es un número, el error dice en qué campo."""
+    try:
+        return ctx.evaluar(p[clave])
+    except Exception:      # noqa: BLE001  (expresión vacía o con un nombre que no existe)
+        raise ErrorOperacion(f"{_NOMBRES_MEDIDA[clave]}: escribí un número o un parámetro.", campo=clave) from None
+
+
+_NOMBRES_MEDIDA = {"ancho": "Ancho", "profundidad": "Profundidad", "holgura": "Holgura", "posicion": "Posición",
+                   "distancia": "Separación"}
 
 
 def _sueltas(estado, op_id, res, usados):
@@ -217,7 +231,7 @@ def _resultado(estado, valores):
             minimo, maximo = motor.caja(pieza.forma)
             medidas = tuple(maximo - minimo)
             if None in (valores["ancho"], valores["profundidad"], valores["holgura"]):
-                raise ErrorOperacion("Completá el ancho, la profundidad y la holgura")
+                raise ErrorOperacion("Completá ancho, profundidad y holgura")
             res = motor.dividir(pieza.forma, punto, normal, valores["tipo"], valores["ancho"], valores["profundidad"],
                                 valores["holgura"], valores["cantidad"], _puntos(estado, valores["puntos"]),
                                 _conector(estado, valores["tipo"], valores["conector"], pid), valores["invertir"],
@@ -232,7 +246,7 @@ def vista(valores, estado):
     """Lo que se ve mientras la tarjeta está abierta: el corte, los centros de los conectores y el estado."""
     hecho = _resultado(estado, valores)
     if hecho is None:
-        return (sdk.Rotulo((320, 16), "Elegí el plano o la línea de corte", color="guia", pantalla=True),)
+        return (sdk.Rotulo((320, 16), "Elegí un plano del origen, una cara o una línea", color="guia", pantalla=True),)
     return _dibujo(valores, *hecho, ya_cortada=_ya_cortada(estado, valores))
 
 
@@ -257,7 +271,7 @@ def vista_unir(valores, estado):
             if valores.get("invertir"):
                 a, b = b, a
             if None in (valores["ancho"], valores["profundidad"], valores["holgura"]):
-                raise ErrorOperacion("Completá el ancho, la profundidad y la holgura")
+                raise ErrorOperacion("Completá ancho, profundidad y holgura")
             res = motor.unir_piezas(a[1].forma, b[1].forma, valores["tipo"], valores["ancho"], valores["profundidad"],
                                     valores["holgura"], valores["cantidad"], _puntos(estado, valores["puntos"]),
                                     _conector(estado, valores["tipo"], valores["conector"], a[0], b[0]), valores.get("distancia") or 0.0)
@@ -285,7 +299,7 @@ def _dibujo(valores, res, medidas, error, ya_cortada=False):
         cara = "el corte" if medidas else "la unión"
         estado, color = f"✓ Sin soportes si imprimís cada parte con {cara} arriba", "ok"
     dibujos = [sdk.Marcas([tuple(c) for c in res.centros], tamano=9, color="acento"),
-               *([sdk.Rotulo((320, 34), "Pieza: %.1f × %.1f × %.1f mm" % medidas, color="guia", pantalla=True)] if medidas else []),
+               *([sdk.Rotulo((320, 34), ("Pieza: %.1f × %.1f × %.1f mm" % medidas).replace(".", ","), color="guia", pantalla=True)] if medidas else []),
                _rotulo(16, estado, color)]
     conectores = [f for f in (res.unir_A, *(f for _n, f in res.sueltas)) if f is not None]
     dibujos += [sdk.silueta(f, ancho=3, color="aviso") for f in conectores]       # su contorno se ve aunque quede dentro de la pieza
@@ -293,11 +307,20 @@ def _dibujo(valores, res, medidas, error, ya_cortada=False):
     return tuple(dibujos)
 
 
+def _mm(valor):
+    """B-2570: en la tarjeta el valor llega como texto («8 mm»); None si es una expresión que no se lee acá."""
+    try:
+        return float(str(valor).lower().replace("mm", "").replace(",", ".").strip())
+    except ValueError:
+        return None
+
+
 def _que_es(v):
     """El renglón bajo el mosaico: qué es la unión elegida (del imán, la medida del bolsillo)."""
-    if v.get("tipo") == "iman" and v.get("ancho") and v.get("profundidad") is not None:
-        return ("Bolsillo: %.1f × %.1f mm" % (v["ancho"] + 2 * (v.get("holgura") or 0),
-                                              v["profundidad"] + (v.get("holgura") or 0))).replace(".", ",")
+    if v.get("tipo") == "iman":
+        ancho, prof, holgura = (_mm(v.get(k)) for k in ("ancho", "profundidad", "holgura"))
+        if ancho and prof is not None:
+            return ("Bolsillo: %.1f × %.1f mm" % (ancho + 2 * (holgura or 0), prof + (holgura or 0))).replace(".", ",")
     return motor.QUE_ES.get(v.get("tipo"), "")
 
 
@@ -325,7 +348,7 @@ _CAMPOS_CORTAR = [
                                                 **_UNION}),
     ("holgura", "Holgura", "longitud", {"minimo": 0, "ayuda": "Espacio por lado para que las piezas encajen (0,10 mm "
                                                              "si no calibraste tu impresora).", **_UNION}),
-    ("conector", "Cuerpo conector", "cuerpo", {"opcional": True, "visible_si": {"tipo": "propio"},
+    ("conector", "Cuerpo conector", "cuerpo", {"opcional": True, "visible_si": {"tipo": "propio"}, "a_la_vista": True,
                                               "ayuda": "El cuerpo que se usa de conector: su eje vertical (Z) es el de "
                                                        "inserción. Se centra sobre el corte y se escala al ancho y la "
                                                        "profundidad. Sigue en la escena: ocultalo.", **_UNION}),
@@ -363,10 +386,10 @@ plugin.comando(UnirPiezas, [
 def _holgura_de_la_persona(sesion):
     """La holgura calibrada de la impresora (Preferencias › Impresión); si no la cambió, la de fábrica del plugin."""
     try:
-        for fila in sdk.llamar(sesion, "get_preferences", {"keys": ["impresion/holgura_mm"]})["preferences"]:
-            if fila["value"] != fila["default"]:
-                return float(fila["value"])
-    except Exception:       # noqa: BLE001  (un plugin aislado no puede leer las preferencias: ahí vale la de fábrica)
+        dato = sdk.llamar(sesion, "get_print_clearance")       # B-2559: un plugin no puede leer las preferencias
+        if dato["clearance_mm"] != dato["default_mm"]:
+            return float(dato["clearance_mm"])
+    except Exception:       # noqa: BLE001  (un OmniCAD sin esa herramienta: vale la de fábrica)
         pass
     return HOLGURA_FABRICA
 

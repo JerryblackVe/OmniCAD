@@ -7,7 +7,7 @@ que para un ingeniero: una sola tarjeta, cinco campos.
 ## Instalación (3 pasos)
 
 1. En OmniCAD: **Archivo › Plugins › Instalar plugin…** y elegir la rueda
-   `omnicad_plugin_trace_pro-1.4.5-py3-none-any.whl`. Marcarlo y aceptar.
+   `omnicad_plugin_trace_pro-1.4.6-py3-none-any.whl`. Marcarlo y aceptar.
 2. Abrir la única herramienta **Trace PRO** y elegir una imagen.
 3. Elegir «¿Qué querés crear?» (Boceto, SVG o Ambos), comprobar «Ancho final» y Aceptar.
 
@@ -31,7 +31,7 @@ Una sola tarjeta, todo en un lugar:
 - **Mensajes de error** (1.4.2): en la tarjeta son de 45 letras como mucho; el detalle largo (qué se recibió, qué formatos
   vale usar) viaja en las `pistas` del resultado de MCP y CLI.
 - **Plano o cara** (justo debajo de Ancho final; solo con Boceto o Ambos): tocá en el visor un
-  plano de origen, uno de construcción o una cara plana del modelo; vacío = XY. La previa se
+  plano de origen, uno de construcción o una cara plana del modelo; vacío = XY (por MCP/CLI, un plano del origen se pasa como `{"tipo": "plano", "id": "XY"}`). La previa se
   dibuja sobre ese mismo plano o cara. **El dibujo queda centrado** (1.4.3): en el origen del plano o en el
   centro de la cara (no por la esquina de la imagen). Si es más grande que la cara avisa «El dibujo es más grande
   que la cara.» y no cambia la escala. Sin elegir nada (XY) queda como siempre, con la esquina de la imagen en el origen.
