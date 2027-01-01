@@ -105,6 +105,24 @@ def test_tarjeta_empalme_cambia_a_chaflan(tmp_path):
     _cerrar(v)
 
 
+def test_tarjeta_empalme_avisa_por_un_borde_de_otro_conjunto(tmp_path):
+    from omnicad.api import selectores as sl
+    sesion = _caja()
+
+    def aristas(selector, estado):
+        from omnicad.ui.comando import hit_desde_ref
+        c = next(iter(estado.cuerpos.values()))
+        return [hit_desde_ref(sl.referencia(x, y), estado) for x, y in sl.elegir(sesion, selector, "arista", c.id)][:1]
+
+    v, p = _tarjeta(sesion, tmp_path, "empalme_3d", aristas=lambda e: [h["ref"] for h in aristas(">Z", e)])
+    assert "cama" not in p.mensaje.text()
+    p.comando._agregar_conjunto(p)
+    p.set_valor("c_aristas", aristas("<Z", v.doc.estado_final))
+    _previa(p)
+    assert "cama" in p.mensaje.text() and "Cambiar a chaflán" not in p.mensaje.text()
+    _cerrar(v)
+
+
 def test_tarjeta_dividir_dice_las_piezas(tmp_path):
     v, p = _tarjeta(_caja(), tmp_path, "dividir_cuerpo", cuerpo=_cuerpo,
                     herramienta=lambda e: [{"tipo": "plano", "id": "YZ"}])

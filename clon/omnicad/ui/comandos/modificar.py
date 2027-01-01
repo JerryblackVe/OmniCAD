@@ -217,16 +217,20 @@ class Empalme(Comando):
         v = panel.valores
         if v.get("tipo") != "empalme" or panel.mensaje.text():
             return
+        conjuntos = v.get("_conjuntos") or []
+        elegidas = [v.get("aristas"), *(c.get("aristas") for c in conjuntos), v.get("c_aristas") if conjuntos else None]
         try:
             en_la_cama = any(
                 impresion.apoya_en_la_cama(panel.ctx.estado.cuerpos[h["ref"]["cuerpo"]].forma,
                                            [ent.resolver(h["ref"], panel.ctx.estado).forma])
-                for h in v.get("aristas") or [])
+                for lista in elegidas for h in lista or [])
         except ent.ErrorReferencia:      # editando: la arista ya no está en la pieza de antes
             return
         if en_la_cama:      # P-733
-            panel.avisar_con_detalle("Apoya en la cama: redondo se imprime mal.", "Cambiar a chaflán",
-                                     (lambda: _pasar_a_chaflan(panel)) if panel.ctx.op is None else None)
+            # con más conjuntos no se ofrece el cambio: el chaflán llevaría solo las aristas del primero
+            cambiar = (lambda: _pasar_a_chaflan(panel)) if panel.ctx.op is None and not conjuntos else None
+            panel.avisar_con_detalle("Apoya en la cama: redondo se imprime mal.",
+                                     "Cambiar a chaflán" if cambiar else "Mejor un chaflán en ese borde", cambiar)
 
     def manipuladores(self, ctx, v):
         if v.get("tipo") == "reglas":
