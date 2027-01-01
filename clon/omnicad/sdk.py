@@ -2151,6 +2151,23 @@ class Plugin:
                                                                   opciones_exportar)
 
 
+def admitir_campos(clase):
+    """B-2480: un campo del plugin puede llamarse como un argumento propio del paso («nombre», «id», «suprimida»):
+    va a `p`, y el nombre, el id y la supresión del paso quedan los suyos."""
+    base = clase.__init__
+    if getattr(base, "admite_campos", False):      # el plugin aislado lo pide en cada llamada: una sola envoltura
+        return
+
+    def __init__(self, id, nombre=None, suprimida=False, /, **params):
+        propios = {k: params.pop(k) for k in ("id", "nombre", "suprimida", "self") if k in params and k in self.PARAMS}
+        nombre, suprimida = params.pop("nombre", nombre), params.pop("suprimida", suprimida)
+        base(self, id, nombre, suprimida, **params)
+        self.p.update(propios)
+
+    __init__.admite_campos = True
+    clase.__init__ = __init__
+
+
 def _registrar_operaciones(plugin, nombre, operaciones):
     if not plugin._operaciones:
         return
@@ -2172,6 +2189,7 @@ def _registrar_operaciones(plugin, nombre, operaciones):
             raise ValueError(f"{clase.__name__}: PARAMS debe ser un dict, EXPRESIONES claves de PARAMS y ETIQUETA "
                              "un texto")
         json.dumps(clase.PARAMS, allow_nan=False)
+        admitir_campos(clase)
         tipos[tipo] = clase
 
 

@@ -386,7 +386,7 @@ class Comando:
             n += 1
         return f"{base}{n}"
 
-    def crear_op(self, clase, v, ctx, **params):
+    def crear_op(self, clase, v, ctx, /, **params):        # B-2480: un campo de plugin puede llamarse «v» o «ctx»
         """Arma la operación nueva o la versión editada (conserva id, nombre y supresión)."""
         if ctx.op is not None:          # una versión de cálculo se conserva: editar no le cambia el cálculo a una receta vieja (salvo las que se renuevan)
             # Aceptar sin tocar nada no renueva: el paso guardado vuelve tal cual (la pieza cambiaba hasta un 12 % sin avisar)
