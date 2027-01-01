@@ -2064,16 +2064,15 @@ class PanelComando(QFrame):
                     w.setStyleSheet(f"background: {temas.color('campo_error')};")
                     primera = primera or c
                     self.invalidos.add(c.clave)
-        if self.invalidos:
-            for c in self.campos:
-                if getattr(c, "derivado", False) and (w := dict.get(self.widgets, c.clave)) is not None:
-                    w.setText("—")
         if getattr(self, "boton_ok", None) is not None:
             # B-468: como Fusion, con un valor fuera de rango Aceptar queda apagado. B-444: un campo opcional vacío
             # (sin valor por defecto, como «Límite mínimo») no cuenta: si no, editar una unión dejaba Aceptar gris.
             vacios = {c.clave for c in self.campos if isinstance(c, Expresion) and not c.defecto
                       and not (str(self.valores.get(c.clave) or "") if c.clave in self._pendientes else self.widgets[c.clave].text()).strip()}
             self.boton_ok.setEnabled(self.comando.VIVA or not self.invalidos - vacios)     # «Cerrar» siempre anda
+            for c in self.campos if self.invalidos - vacios else ():      # B-2579: sin la cuenta del valor anterior
+                if getattr(c, "derivado", False) and (w := dict.get(self.widgets, c.clave)) is not None:
+                    w.setText("—")
         return primera
 
     def _sin_foco(self, w):

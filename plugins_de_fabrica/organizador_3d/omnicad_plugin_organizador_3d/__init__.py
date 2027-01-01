@@ -295,8 +295,10 @@ def _cuadricula(silueta, angulo, util, hueco, placa, res):
     for f in range(int((util[1] + hueco + EPS) // (d + hueco))):
         for c in range(int((util[0] + hueco + EPS) // (w + hueco))):
             x, y = c * (w + hueco), f * (d + hueco)
-            if not placa[int(y / res):ceil((y + d) / res), int(x / res):ceil((x + w) / res)].any() and len(puestos) < LIMITE:
+            if not placa[int(y / res):ceil((y + d) / res), int(x / res):ceil((x + w) / res)].any():
                 puestos.append((0, 0, y / res, x / res, angulo))
+                if len(puestos) == LIMITE:
+                    return puestos
     return puestos
 
 
