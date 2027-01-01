@@ -627,19 +627,23 @@ def _perpendicular(direccion):
     return _unit(_cross(aux, direccion))
 
 
+def _solidos(forma):
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    exp, salida = TopExp_Explorer(forma, TopAbs_SOLID), []
+    while exp.More():
+        salida.append(TopoDS.Solid(exp.Current()))
+        exp.Next()
+    return salida
+
+
 def _cuerpos_de_forma(forma, estado):
     """Ids de los sólidos del estado que son parte de `forma` (misma caja y volumen). Un corte con el cuerpo
     automático no nombra el cuerpo en sus parámetros: la app resuelve el paso a los sólidos que tocó (B-1322)."""
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-
     if forma is None:
         return []
-    partes, explorador = [], TopExp_Explorer(forma, TopAbs_SOLID)
-    while explorador.More():
-        sol = explorador.Current()
-        partes.append((geo.volumen(sol), geo.caja_envolvente(sol)))
-        explorador.Next()
+    partes = [(geo.volumen(sol), geo.caja_envolvente(sol)) for sol in _solidos(forma)]
 
     def igual(a, b):
         return a is not None and b is not None and all(abs(x - y) < 1e-6 for p, q in zip(a, b, strict=True)
@@ -899,8 +903,9 @@ def _transforms_b(num, estado, centro0):
     if num["inicio_b"] is None:
         raise ErrorOperacion("El inicio del segundo patrón no es un número válido.", campo="inicio_b")
     inicio = float(num["inicio_b"])
+    base = ruta.total - inicio if num["invertir_b"] and not _antes_de_4(num) else inicio      # B-2554: dónde está el original
     try:
-        p_ini, _t = ruta.punto_en(inicio)
+        p_ini, _t = ruta.punto_en(base)
     except ErrorOperacion as exc:
         raise ErrorOperacion(str(exc), campo="inicio_b") from exc
     seguir = num["orientacion_b"] == "seguir"
@@ -914,7 +919,7 @@ def _transforms_b(num, estado, centro0):
         except ErrorOperacion as exc:
             raise ErrorOperacion(str(exc), campo="distancia_b") from exc
         if seguir:
-            eje_giro, ang_giro = ruta.rotacion_desde(s, inicio)
+            eje_giro, ang_giro = ruta.rotacion_desde(s, base)
             datos = (p_ini, eje_giro, ang_giro, _sub(p_hasta, p_ini))
         else:
             datos = (p_ini, (1.0, 0.0, 0.0), 0.0, _sub(p_hasta, p_ini))
@@ -1176,7 +1181,8 @@ def _calcular(num, estado):
         if num["inicio"] is None:
             raise ErrorOperacion("El inicio no es un número válido: revisá el valor o la expresión.", campo="inicio")
         inicio = float(num["inicio"])
-        p_ini, _t_ini = ruta.punto_en(inicio)
+        base = ruta.total - inicio if num["invertir"] and not _antes_de_4(num) else inicio      # B-2554
+        p_ini, _t_ini = ruta.punto_en(base)
         seguir = num["orientacion"] == "seguir"
         for i, off in enumerate(_offsets(n, paso, si)):
             s = inicio + off
@@ -1184,7 +1190,7 @@ def _calcular(num, estado):
                 s = ruta.total - s
             p_hasta, _t_hasta = ruta.punto_en(s)
             if seguir:
-                eje_giro, ang_giro = ruta.rotacion_desde(s, inicio)
+                eje_giro, ang_giro = ruta.rotacion_desde(s, base)
                 datos = (p_ini, eje_giro, ang_giro, _sub(p_hasta, p_ini))
             else:
                 datos = (p_ini, (1.0, 0.0, 0.0), 0.0, _sub(p_hasta, p_ini))
@@ -1276,7 +1282,22 @@ def _evaluar_valores(valores, evaluar):
         else:
             v = valores.get(clave)
             salida[clave] = int(v) if type(v) is int else None
+    if not _antes_de_4(salida):
+        for clave in ("completo", "simetrico", "invertir", "unir", "completo_b", "simetrico_b", "invertir_b"):
+            salida[clave] = _si_o_no(salida[clave], clave)
     return salida
+
+
+def _si_o_no(valor, campo):
+    """B-2554: por API «no» llegaba como texto y contaba como sí."""
+    if isinstance(valor, str):
+        texto = valor.strip().lower()
+        if texto in ("sí", "si", "true", "1"):
+            return True
+        if texto in ("no", "false", "0", ""):
+            return False
+        raise ErrorOperacion(f"«{valor[:20]}» no se entiende: {campo} va con sí o no.", campo=campo)
+    return bool(valor)
 
 
 def _misma_pieza(cand, pieza, agregadas=()):
@@ -1345,6 +1366,7 @@ class PatronPro(Operacion):
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
         # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza, y en un cilindro la fila da la vuelta
         # 4: un paso con varios cuerpos se copia cuerpo por cuerpo (B-2551); un plano queda como marco, sin hoja (B-2553)
+        # y además: «unir» junta con el original, «invertir» en trayectoria no suma una copia y «no» es no (B-2554)
         "version_repetir": 4,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
@@ -1497,7 +1519,10 @@ class PatronPro(Operacion):
         if tocan:
             ctx.aviso(f"{tocan}{'+' if recortado else ''} par(es) de copias se tocan.")
 
-        if p["unir"] and nuevas and all(t == "solido" for _f, t, _n, _de in nuevas) and not previa:
+        if valores["unir"] and nuevas and all(t == "solido" for _f, t, _n, _de in nuevas) and not previa:
+            if not _antes_de_4(valores):
+                _unir_con_el_original(estado, ctx, self.id, calc["origenes"], nuevas)
+                return
             unida = geo.unir_todos([f for f, _t, _n, _de in nuevas]) if len(nuevas) > 1 else nuevas[0][0]
             if not geo.es_valida(unida):
                 raise ErrorOperacion("Al unir las copias quedó geometría inválida.")
@@ -1508,6 +1533,25 @@ class PatronPro(Operacion):
         for forma_nueva, tipo, nombre, de in nuevas:
             estado.nuevo_cuerpo(self.id, forma_nueva, tipo, nombre=nombre, k=k, **de)
             k += 1
+
+
+def _unir_con_el_original(estado, ctx, op_id, origenes, nuevas):
+    """B-2554: «unir» junta cada copia con la pieza original que toca; las que no llegan quedan como cuerpos aparte."""
+    originales = [o for o in dict.fromkeys(origenes) if o and estado.cuerpos[o].tipo == "solido"]
+    antes = {o: estado.cuerpos[o].forma for o in originales}
+    todo = geo.unir_todos([*antes.values(), *(f for f, _t, _n, _de in nuevas)])
+    k = 0
+    for pieza in _solidos(todo):
+        if not geo.es_valida(pieza):
+            raise ErrorOperacion("Al unir las copias quedó geometría inválida.")
+        duenos = [o for o, forma in antes.items() if geo.se_tocan(forma, pieza)
+                  and geo.volumen(geo.booleano(pieza, forma, "intersecar")) > 1e-6]
+        if duenos:
+            sdk.aplicar_resultado(estado, ctx, op_id, pieza, "unir", duenos)
+            continue
+        k += 1
+        estado.nuevo_cuerpo(op_id, pieza, "solido", nombre=nuevas[min(k, len(nuevas)) - 1][2], k=k,
+                            **(nuevas[0][3] if len(nuevas) == 1 else {}))
 
 
 def num_clave(valor, tipo, params, ctx):

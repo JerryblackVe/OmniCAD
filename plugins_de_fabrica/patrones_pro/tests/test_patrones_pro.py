@@ -2028,3 +2028,67 @@ def test_b2553_repetir_construccion_no_deja_hojas_para_imprimir(activar, tmp_pat
     assert int.from_bytes(stl.read_bytes()[80:84], "little") == 12    # solo la caja
     if ref[0] == "plano":                                             # un paso de antes sigue dejando la hoja
         assert len(geo.caras(_cuerpos_del(sesion, _paso_viejo(sesion))[0].forma)) == 1
+
+
+def test_b2554_unir_junta_con_el_original_y_deja_sueltas_las_separadas(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="5 mm", unir=True)        # encimadas: una sola pieza
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())
+    assert [c.id for c in cuerpos] == [caja]
+    assert geo.volumen(cuerpos[0].forma) == pytest.approx(2000)
+    op = _paso_viejo(sesion)
+    assert len(sesion.doc.estado_final.cuerpos) == 2 and len(_cuerpos_del(sesion, op)) == 1
+
+    _llamar(sesion, "edit_feature", feature=op, params={"version_repetir": 4, "distancia": "20 mm"})
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())                        # separadas: cada una su cuerpo
+    assert [len(geo.solidos(c.forma)) for c in cuerpos] == [1, 1, 1]
+    # copias que se tocan entre sí pero no al original: juntas entre ellas, aparte de él
+    _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 5, "distancia": "20 mm", "simetrico": False,
+                                                        "cantidad2": 2, "distancia2": "5 mm", "suprimidas": "r_1_0_0_0"})
+    volumenes = sorted(round(geo.volumen(c.forma)) for c in sesion.doc.estado_final.cuerpos.values())
+    assert volumenes == [1000, 1500, 1500, 1500, 1500] and caja in sesion.doc.estado_final.cuerpos, volumenes
+
+
+@pytest.mark.parametrize("patron_b", [False, True])
+def test_b2554_invertir_en_trayectoria_no_suma_una_copia(activar, patron_b):
+    from omnicad import api
+    from omnicad.api.herramientas_modificar import _refs
+
+    sesion = api.Sesion()
+    cubo = _primitiva(sesion, ancho="4 mm", largo="4 mm", alto="4 mm")
+    _llamar(sesion, "create_box", name="riel", length=100, width=4, height=2, x=0, y=40)
+    riel = _refs(sesion, "|X and >Y and >Z", "arista", "riel")[0]
+    base = {"objetos": [cubo], "patron": "trayectoria", "trayectoria_ref": riel, "cantidad": 3, "distancia": "20 mm"}
+    if patron_b:
+        base.update(patron="rectangular", cantidad=1, patron_b="trayectoria", cantidad_b=3, distancia_b="20 mm",
+                    trayectoria_ref_b=riel)
+    _patron(sesion, **base, **({"invertir_b": True} if patron_b else {"invertir": True}))
+    op = sesion.doc.operaciones[-1].id
+    assert len(_cuerpos_del(sesion, op)) == 2
+    _paso_viejo(sesion)
+    assert len(_cuerpos_del(sesion, op)) == 3
+
+
+@pytest.mark.parametrize("valor, copias", [("no", 2), ("false", 2), ("sí", 2), (False, 2)])
+def test_b2554_simetrico_escrito_no_es_no(activar, valor, copias):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm", simetrico=valor)
+    xs = sorted(round(geo.caja_envolvente(c.forma)[0][0]) for c in sesion.doc.estado_final.cuerpos.values())
+    assert xs == ([-20, 0, 20] if valor == "sí" else [0, 20, 40])
+
+
+def test_b2554_una_casilla_que_no_se_entiende_se_rechaza(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _falla(sesion, "run_operation", type=TIPO, params={"objetos": [caja], "simetrico": "quizás"})
+    assert "sí o no" in str(r)
