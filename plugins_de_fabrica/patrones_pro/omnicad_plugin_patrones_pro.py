@@ -1402,7 +1402,7 @@ class PatronPro(Operacion):
         suprimidas = _suprimidas(p["suprimidas"])
         if calc["duplicadas"]:
             ctx.aviso(f"Se descartaron {calc['duplicadas']} copia(s) repetida(s).")
-        if len(calc["posiciones"]) > 200:
+        if previa and len(calc["posiciones"]) > 200:
             ctx.aviso("Patrón grande: la vista previa es simplificada.")
         # Sin opción de boceto en Objetos (ver TIPO_OBJETOS): las curvas de boceto
         # quedan solo como Referencia/trayectoria, que no crea cuerpos.

@@ -2092,3 +2092,23 @@ def test_b2554_una_casilla_que_no_se_entiende_se_rechaza(activar):
     caja = _primitiva(sesion)
     r = _falla(sesion, "run_operation", type=TIPO, params={"objetos": [caja], "simetrico": "quizás"})
     assert "sí o no" in str(r)
+
+
+def test_b2555_el_aviso_de_previa_no_queda_en_el_paso(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _patron(sesion, objetos=[caja], cantidad=201, distancia="20 mm")
+    assert "previa" not in str(r), r
+
+
+@pytest.mark.parametrize("distancia", ["0.0001 mm", "0.0004 mm"])
+def test_b2555_un_paso_diminuto_avisa(activar, distancia):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {"objetos": [caja], "cantidad": 3, "distancia": distancia}})
+    print(r)
+    assert "descartaron" in str(r) or "0,001" in str(r), r
