@@ -4735,7 +4735,7 @@ def _datos_alineacion(ref):
     raise geo.ErrorGeometria(f"Referencia de alineación desconocida: {tipo}")
 
 
-def alinear(forma, origen, destino, *, voltear=False, angulo=0.0):
+def alinear(forma, origen, destino, *, voltear=False, angulo=0.0, centrar=True):
     """Align: devuelve (forma alineada o None si forma es None, matriz 4x4) que lleva origen sobre destino.
 
     origen/destino: {"tipo": "punto", "punto"} | {"tipo": "plano", "origen", "normal"} (o "plano": geo.Plano)
@@ -4744,6 +4744,8 @@ def alinear(forma, origen, destino, *, voltear=False, angulo=0.0):
     y eje, la normal del plano hace de eje. `voltear` invierte el resultado 180° (Flip).
     `angulo` (grados; Fusion: botón Angle, de a 90°) gira el resultado
     alrededor de la normal o del eje del destino. Un punto puede ir a cualquier destino (se usa su punto/origen).
+    Con `centrar=False` y plano sobre plano solo se arrima (P-709): la pieza gira en su lugar y se corre por la normal
+    del destino hasta tocarlo, sin centrarse sobre él.
     """
     t_o, p_o, d_o = _datos_alineacion(origen)
     t_d, p_d, d_d = _datos_alineacion(destino)
@@ -4756,6 +4758,9 @@ def alinear(forma, origen, destino, *, voltear=False, angulo=0.0):
     m = np.eye(4)
     m[:3, :3] = r
     m[:3, 3] = p_d - r @ p_o
+    if not centrar and t_o == t_d == "plano":
+        m[:3, 3] = p_o - r @ p_o + d_d * float((p_d - p_o) @ d_d)
+        p_d = p_o + d_d * float((p_d - p_o) @ d_d)      # el giro extra, en el lugar de la pieza
     if angulo % 360.0:
         if d_d is None:
             raise geo.ErrorGeometria("⚠ El giro necesita un destino plano o eje")
@@ -6217,11 +6222,45 @@ def _desvio_pcurva(arista, cara, puntos=5):
     return peor
 
 
+def cortina_de_curvas(aristas, normal, forma, *, extender=True):
+    """Curvas de un boceto como herramienta de Split Body (H-128): cada una se barre en la `normal` del boceto de lado
+    a lado del cuerpo; con `extender`, además las puntas sueltas siguen derecho. Devuelve una herramienta por tramo."""
+    n = np.asarray(normal, float)
+    n = n / np.linalg.norm(n)
+    centro, diag = _centro(forma), _diagonal(forma)
+    tramos, puntas = list(aristas), []
+    for a in aristas:
+        curva = BRepAdaptor_Curve(a)
+        for t, sentido in ((curva.FirstParameter(), -1.0), (curva.LastParameter(), 1.0)):
+            p, v = gp_Pnt(), gp_Vec()
+            curva.D1(t, p, v)
+            puntas.append((_np(p), sentido * _np(v)))
+    if extender:
+        for i, (p, v) in enumerate(puntas):
+            largo = np.linalg.norm(v)
+            if largo > 1e-12 and not any(np.linalg.norm(p - q) < 1e-6 for j, (q, _) in enumerate(puntas) if j != i):
+                fin = p + v / largo * 2 * diag
+                tramos.append(BRepBuilderAPI_MakeEdge(gp_Pnt(*map(float, p)), gp_Pnt(*map(float, fin))).Edge())
+    alto = 2 * diag + max(abs(float((centro - p) @ n)) for p, _v in puntas)
+    caras = []
+    for a in tramos:
+        abajo = geo.transformar(a, np.block([[np.identity(3), (-alto * n)[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]))
+        # en un compuesto: `_herramienta_corte` la usa tal cual (un tramo recto no se agranda a un plano entero)
+        caras.append(geo.compuesto([BRepPrimAPI_MakePrism(abajo, gp_Vec(*map(float, 2 * alto * n))).Shape()]))
+    return caras
+
+
 def dividir_cuerpo(forma, herramienta, *, extender=True):
     """Split Body: parte el cuerpo con un plano, una cara (extendida si se pide) o un cuerpo.
     Devuelve los sólidos —o, si el cuerpo es de superficie, sus caras o cascarones (SUP-2)— ordenados por centro."""
-    herr = _herramienta_corte(herramienta, forma, extender)
-    resultado = _partir(forma, [herr])
+    return dividir_con_varias(forma, [herramienta], extender=extender)
+
+
+def dividir_con_varias(forma, herramientas, *, extender=True):
+    """`dividir_cuerpo` con varias herramientas en un mismo corte (H-127)."""
+    herrs = [_herramienta_corte(h, forma, extender) for h in herramientas]
+    herr = herrs[0]
+    resultado = _partir(forma, herrs)
     piezas = geo.solidos(resultado)
     if not piezas:                                    # cuerpo de superficie
         piezas = [TopoDS.Shell(s) for s in _unicos(resultado, TopAbs_SHELL)]
@@ -6245,7 +6284,8 @@ def dividir_cuerpo(forma, herramienta, *, extender=True):
         return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
     except geo.ErrorGeometria:
         # B-2592: en paredes desfasadas (engranaje vaciado) el divisor deja caras inválidas y la booleana común no
-        if not (isinstance(herramienta, geo.Plano) and geo.solidos(forma)):
+        herramienta = herramientas[0]
+        if len(herrs) > 1 or not (isinstance(herramienta, geo.Plano) and geo.solidos(forma)):
             raise
         piezas = _mitades_por_comun(forma, herr, herramienta.normal)
         if piezas is None:

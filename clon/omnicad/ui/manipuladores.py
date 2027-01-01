@@ -2687,8 +2687,8 @@ class GestorManipuladores(QObject):
         self.enfocar_caja()                       # B-1203: tras soltar la flecha el teclado queda en la caja: Enter acepta
         if getattr(self.panel, "_prisma_previa", None) is not None:
             self.panel._t_previa.start(0)  # el B-rep exacto reemplaza al estimado incluso sin otro movimiento
-        else:
-            self.panel.avisar_choque()
+        elif not (getattr(self.panel, "_t_previa", None) and self.panel._t_previa.isActive() or getattr(self.panel, "_hijo_previa", None)):
+            self.panel.avisar_choque()    # B-2582: con la previa en camino avisa ella (`_previa_lista`)
 
     def puede_deshacer(self, rehacer=False):
         return bool(self._pila_rehacer if rehacer else self._pila_arrastres)

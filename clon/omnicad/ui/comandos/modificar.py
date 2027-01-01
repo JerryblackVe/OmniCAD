@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """Comandos de SÓLIDO › MODIFICAR con diálogo al estilo Fusion."""
+from itertools import product
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QTableWidget, QTableWidgetItem,
                                QToolButton, QVBoxLayout, QWidget)
@@ -1019,6 +1021,20 @@ def _imanes_otros_cuerpos(ctx, ids, mp, geo):
     return puntos
 
 
+def _cajas_otros_cuerpos(ctx, ids, geo):
+    """P-706: cajas de los cuerpos a la vista que NO se mueven. shortcut: 50 cuerpos, un árbol de cajas si falta."""
+    cajas = []
+    for cid, cuerpo in ctx.estado.cuerpos.items():
+        if cid in ids or not getattr(cuerpo, "visible", True) or len(cajas) >= 50:
+            continue
+        try:
+            if (caja := geo.caja_envolvente(cuerpo.forma)) is not None:
+                cajas.append((caja[0], caja[1]))
+        except Exception:  # noqa: BLE001 — un cuerpo de malla sin caja exacta no frena
+            continue
+    return cajas
+
+
 _PUNTOS_GIRO = {}
 
 
@@ -1285,8 +1301,6 @@ class MoverCopiar(Comando):
 
     def puntos_a_no_tapar(self, ctx, v):
         """B-1200: las esquinas de la caja de lo que se mueve; la tarjeta nace donde no las tape."""
-        from itertools import product
-
         from ...nucleo import geometria as geo
         esquinas = []
         for i in self._ids_objetivo(ctx, v):
@@ -1297,6 +1311,15 @@ class MoverCopiar(Comando):
             if caja is not None:
                 esquinas += [tuple(c) for c in product(*zip(*caja, strict=True))]
         return esquinas
+
+    def puntos_a_respetar(self, ctx, v):
+        """B-2584: las esquinas de las piezas contra las que se puede arrimar (las que no se mueven)."""
+        movidos = self._ids_objetivo(ctx, v)
+        if not movidos:
+            return []
+        from ...nucleo import geometria as geo
+        cajas = _cajas_otros_cuerpos(ctx, movidos, geo)
+        return [tuple(e) for caja in cajas for e in product(*zip(*caja, strict=True))]
 
     def _asas(self, ctx, v):
         """La tríada de Fusion en el pivote (libre: flechas, planos, esfera y un anillo de giro por eje), la flecha de
@@ -1421,6 +1444,13 @@ class ApoyarEnPlano(Comando):
                 Casilla("juntos", "Mantener posición relativa", True)]
 
     def construir(self, v, ctx):
+        if ctx.op is None and not _cuerpos(v) and not ref1(v, "plano"):
+            # B-2583: «todos juntos» con una pieza ya en el piso no mueve nada y dejaba un paso vacío
+            zs = [z for z in map(OpApoyar._z_min, ctx.estado.cuerpos.values()) if z is not None]
+            if zs and abs(min(zs) if v.get("juntos", True) else max(zs, key=abs)) < 1e-6:
+                flota = any(z > 1e-6 for z in zs)
+                raise ErrorComando("Elegí la pieza que querés bajar al piso." if flota
+                                   else "Las piezas ya están apoyadas en el piso.")
         return self.crear_op(OpApoyar, v, ctx, cuerpos=_cuerpos(v), juntos=bool(v.get("juntos", True)),
                              plano=ref1(v, "plano"))
 

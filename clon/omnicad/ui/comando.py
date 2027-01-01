@@ -1221,6 +1221,10 @@ class PanelComando(QFrame):
                                   and ventana.width() < ANCHO_VENTANA_CHICA)
         if self.tarjeta_chica:              # B-1200: en una ventana chica la tarjeta ocupa menos y no tapa la pieza
             self.ancho_panel = min(self.ancho_panel, ANCHO_TARJETA_CHICA)
+        if self.tarjeta_chica:      # B-2584: en 300 px no entran etiqueta y control en la misma fila: salían cortados
+            for c in self.campos:
+                if isinstance(c, Botones):
+                    c.etiqueta_arriba = True
         self._por_clave = {c.clave: c for c in self.campos}
         self.boton_preajustes = self.boton_estrella = None
         if preajustes_ui.tiene_preajustes(self):      # UI-4: los preajustes van en la cabecera, no en una fila aparte
@@ -1839,7 +1843,8 @@ class PanelComando(QFrame):
         et = _Etiqueta(_texto_seguro(campo.etiqueta_si, self.valores, campo.etiqueta)
                        if campo.etiqueta_si else campo.etiqueta,
                        objectName="etiqueta_cmd", wordWrap=True)
-        et.setFixedWidth(ANCHO_ETIQUETA)
+        if not (self.tarjeta_chica and getattr(campo, "etiqueta_arriba", False)):      # B-2584: arriba, a todo el ancho
+            et.setFixedWidth(ANCHO_ETIQUETA)
         if campo.ayuda:
             et.setToolTip(campo.ayuda)
         w = self._widget(campo)

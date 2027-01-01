@@ -19,8 +19,8 @@ from typing import Literal
 
 import numpy as np
 
-from ..nucleo import geometria as geo
-from ..timeline.operaciones import OpPlano
+from ..nucleo import geometria as geo, impresion
+from ..timeline.operaciones import Contexto, OpPlano
 from ..timeline.ops_modificar import (OpChaflan, OpDesfaseAristas, OpDesfaseCara, OpDesmoldeo, OpEliminarOperaciones,
                                       OpEmpalme, OpQuitarEmpalmes, OpVaciado)
 from ..timeline.ops_ensamblar import pose_de_componente
@@ -67,6 +67,17 @@ def _puntos_radio(puntos, radius_type):
         _numero_positivo(q["radius"], "radius", _MEDIDA_MINIMA)
         salida.append({"posicion": texto_expr(q["position"]), "radio": texto_expr(q["radius"])})
     return salida
+
+
+def _avisar_retroceso(sesion, grupos):
+    """B-2595: un retroceso de esquina más largo que la arista se recorta solo (al 45 %): se avisa."""
+    for elegidos, setback in grupos:
+        if setback is None:
+            continue
+        mm = Contexto(sesion.doc.parametros.valores()).evaluar(texto_expr(setback))
+        corta = min((e.firma.get("largo", 0.0) for _c, e in elegidos), default=0.0)
+        if mm > 0.45 * corta:
+            sesion.avisar(f"El retroceso de {mm:g} mm no entra en una arista de {corta:g} mm: se usa el 45 % de la arista.")
 
 
 def _conjunto_empalme(sesion, d, body):
@@ -217,12 +228,24 @@ def fillet(sesion, edges: Elementos | None = None, radius: Expr | None = None, b
         extra["puntos_radio"] = _puntos_radio(radius_points, radius_type)
     if sets:
         extra["conjuntos"] = [_conjunto_empalme(sesion, d, body) for d in sets]
+        vistas = list(refs)
+        for conjunto in extra["conjuntos"]:      # B-2595: la tarjeta no deja repetir una arista en dos conjuntos
+            if any(r in vistas for r in conjunto["aristas"]):
+                raise error("INVALID_ARGUMENTS", "Una arista está en dos conjuntos: dejala en uno solo, cada arista lleva un radio.")
+            vistas += conjunto["aristas"]
+    _avisar_retroceso(sesion, [(elegidos, setback if corner_type == "setback" else None)]
+                      + [(_refs(sesion, d["edges"], "arista", d.get("body", body))[1], d.get("setback"))
+                         for d in sets or [] if d.get("corner_type") == "setback"])
     op = OpEmpalme(doc.nuevo_id(), nombre_nuevo(doc, "Empalme", OpEmpalme), aristas=refs,
                    tipo_radio={"constant": "constante", "chord": "cuerda", "variable": "variable",
                                "asymmetric": "asimetrico"}[radius_type], continuidad=continuity,
                    radio=texto_expr(1 if radius is None else radius), cadena_tangente=bool(tangent_chain),
                    peso_tangencia=texto_expr(tangency_weight), **extra)
-    return _informe(_agregar(sesion, op), elegidos, "edges_used")
+    en_la_cama = any(impresion.apoya_en_la_cama(c.forma, [e.sub]) for c, e in elegidos)     # antes: el paso cambia la pieza
+    res = _informe(_agregar(sesion, op), elegidos, "edges_used")
+    if en_la_cama:      # P-733
+        sesion.avisar("Un borde elegido apoya en la cama: redondo se imprime mal, mejor un chaflán (chamfer).")
+    return res
 
 
 @herramienta("chamfer", "solido", "Achaflana aristas: distancia igual en las dos caras (por defecto), dos distancias "
@@ -321,6 +344,10 @@ def shell(sesion, body: str | list[str], faces: Elementos, thickness: Expr = "",
                    direccion=_DIRECCION_VACIADO[direction], tangente=bool(tangent_chain),
                    tipo="afilado" if corners == "sharp" else "redondeado")
     res = _informe(_agregar(sesion, op), elegidos, "faces_removed")
+    usados = {"inside": ("espesor_interior",), "outside": ("espesor_exterior",)}.get(direction, ("espesor_interior", "espesor_exterior"))
+    medidas = [Contexto(doc.parametros.valores()).evaluar(op.p[k]) for k in usados if str(op.p[k]).strip()]
+    if medidas and (aviso := impresion.aviso_pared(min(medidas))):     # P-732
+        sesion.avisar(aviso)
     res["bodies_affected"] = sorted(cuerpos)
     return res
 
