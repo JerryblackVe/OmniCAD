@@ -1336,6 +1336,7 @@ def motion_study(sesion, joint: str, values: list[float] | None = None, start: f
             if pares:
                 choques.append(_r(v))
         pasos.append(paso)
+        sesion.informar_avance(len(pasos), len(lista), f"Valor {len(pasos)} de {len(lista)}")
     resultado = {"joint": {"id": op.id, "name": op.nombre, "type": A_INGLES.get(tipo, tipo)},
                  "motion": A_MOVIMIENTO[clave], "unit": unidad, "steps": pasos, "document_changed": False}
     if check_interference:

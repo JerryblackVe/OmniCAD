@@ -36,6 +36,7 @@ class Sesion:
         self._llamadas = 0       # llamadas en curso de registro.llamar (más de una: anidadas, p. ej. execute_code)
         self.al_deshacer = None           # lo arma el puente en vivo: la ventana deshace/rehace con `_deshacer_doc` (B-766)
         self.al_cambiar_espacios = None   # lo arma el puente en vivo: la ventana vuelve a leer doc.espacios
+        self.al_avanzar = None            # lo arma el servidor MCP en cada llamada (B-2499): (hecho, total, texto)
         self.recargar_plugin = None       # lo arma la ventana (P-407): recarga y rehace sus menús y pestañas
         self.preguntar_al_usuario = None  # lo arma la ventana (P-509): (texto, opciones, defecto) → opción o None
         self.respuestas_plugins = {}      # P-509: pregunta → respuesta que dejó el agente (`answer_plugin_questions`)
@@ -71,6 +72,12 @@ class Sesion:
 
     def avisar(self, texto):
         self.avisos.append(str(texto))
+
+    def informar_avance(self, hecho, total, texto):
+        """Avance de una herramienta larga, si alguien lo escucha. Las anidadas (`execute_code`) no informan: su cuenta
+        volvería a empezar y el protocolo exige que el avance solo crezca."""
+        if self.al_avanzar is not None and self._llamadas <= 1:
+            self.al_avanzar(hecho, total, texto)
 
     # ------------------------------------------------------------ archivo
     def reemplazar_doc(self, doc):

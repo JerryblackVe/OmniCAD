@@ -105,6 +105,19 @@ class ServidorOmniCAD(MCPServer):
         """Ejecuta `funcion` en el hilo de la API (una llamada a la vez)."""
         return await asyncio.get_running_loop().run_in_executor(self._ejecutor, funcion, *args)
 
+    def _despachar_con_avance(self, nombre, args, context, bucle):
+        """B-2499: corre en el hilo de la API y manda el avance por el bucle. Si el cliente no lo pidió (sin
+        `progressToken`), el SDK no envía nada."""
+        def avanzar(hecho, total, texto):
+            with suppress(Exception):           # un aviso que no sale nunca hace fallar la herramienta
+                asyncio.run_coroutine_threadsafe(context.report_progress(hecho, total, texto), bucle).result(5)
+
+        self.sesion.al_avanzar = avanzar if context is not None else None
+        try:
+            return self.despachar(nombre, args)
+        finally:
+            self.sesion.al_avanzar = None
+
     def cerrar(self):
         self._ejecutor.shutdown(wait=False, cancel_futures=True)
         if self.cliente is not None:
@@ -210,9 +223,11 @@ class ServidorOmniCAD(MCPServer):
                 respuesta = _error("INVALID_ARGUMENTS", "args tiene que ser un objeto con los argumentos de la "
                                    "herramienta.", "find_tools(names=[...]) da su esquema.")
             else:
-                respuesta = await self.en_hilo(self.despachar, real, args)
+                respuesta = await self.en_hilo(self._despachar_con_avance, real, args, context,
+                                               asyncio.get_running_loop())
         else:
-            respuesta = await self.en_hilo(self.despachar, name, arguments)
+            respuesta = await self.en_hilo(self._despachar_con_avance, name, arguments, context,
+                                           asyncio.get_running_loop())
         real = arguments.get("name") if name == "call_tool" else name
         if context is not None and real == "reload_plugin" and respuesta.get("ok"):
             for avisar in (context.notify_tools_changed, context.session.send_tool_list_changed):    # protocolo nuevo y viejo

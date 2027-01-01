@@ -551,6 +551,7 @@ def export_animation_video(sesion, path: str, storyboard: str | int | None = Non
                     "Creala primero, o usá una ruta de una carpeta que exista.")
     cam_defecto = _camara_ajustada(sesion, "iso", width / height)
     archivos, cuadros = [], []
+    total = len(tramos) + (format != "png")              # el GIF suma el paso de escribir el archivo
     for i, (g, t) in enumerate(tramos):
         fr = anim.evaluar(g, t, centros)
         img = _render_cuadro(sesion, fr, fr["camara"] or cam_defecto, width, height)
@@ -560,8 +561,10 @@ def export_animation_video(sesion, path: str, storyboard: str | int | None = Non
             archivos.append(str(nombre))
         else:
             cuadros.append(anim.cuadro_gif(img))
+        sesion.informar_avance(i + 1, total, f"Cuadro {i + 1} de {len(tramos)}")
     if format != "png":
         anim.guardar_gif(cuadros, ruta, int(fps))
         archivos = [str(ruta)]
+        sesion.informar_avance(total, total, "GIF escrito")
     return {"files": archivos, "frames": len(tramos), "path": archivos[0] if len(archivos) == 1 else str(ruta),
             "format": format, "fps": int(fps)}
