@@ -626,6 +626,34 @@ def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos
                      version)
 
 
+def _otro_lugar(caras, fr, pz, cantidad, probar, intentos=60):
+    """Recorre la sección probando de a un conector, de lo más holgado y centrado a lo demás, hasta juntar `cantidad`.
+    shortcut: `intentos` puntos por cara, separados entre sí; en una sección enorme puede quedar un rincón sin probar."""
+    piso, hallados, salidos = pz.radio + PARED_MIN, [], 0
+    for cara in caras:
+        segs = _segmentos(cara, fr)
+        if len(segs) == 0:
+            continue
+        pu, pv, dentro, dist, (u0, v0, u1, v1) = _cuadricula(segs)
+        idx = np.flatnonzero(dentro & (dist >= piso))
+        puntaje = np.minimum(dist[idx], 2.0 * piso) - 1e-3 * np.hypot(pu[idx] - (u0 + u1) / 2, pv[idx] - (v0 + v1) / 2)
+        paso, probados, aqui = max(pz.radio, 0.1 * max(u1 - u0, v1 - v0)), [], []
+        for i in idx[np.argsort(-puntaje, kind="stable")]:
+            x, y = float(pu[i]), float(pv[i])
+            if len(hallados) >= min(cantidad, MAX_CONECTORES) or len(probados) >= intentos:
+                break
+            if any(math.hypot(x - a, y - b) < paso for a, b in probados) \
+                    or any(math.hypot(x - a, y - b) < 2 * piso for a, b in aqui):
+                continue
+            probados.append((x, y))
+            puestos, salio, _finas = probar(segs, [(x, y)])
+            salidos += salio
+            if puestos:
+                hallados += puestos
+                aqui.append((x, y))
+    return hallados, salidos
+
+
 def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia, version):
     """Arma los conectores sobre `caras` (el apoyo entre `A0`, lado -n, y `B0`, lado +n)."""
     espesor = min(_espesor(A0, fr), _espesor(B0, fr))
@@ -655,7 +683,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
     sobre = set()           # los puntos elegidos que caen sobre alguna parte de la sección
     elegidos = [((np.asarray(q, float) - fr[0]) @ fr[1], (np.asarray(q, float) - fr[0]) @ fr[2]) for q in puntos]
     afuera_A, afuera_B = (_afuera(A0, fr), _afuera(B0, fr)) if pz is not None else (None, None)
-    hubo_fina = False
+    hubo_fina = hubo_salida = False
 
     def probar(segs, lugares):
         """(los que entran [(centro, herramientas)], cuántos se salen de la pieza, los de pared fina [(pared, x, y)])."""
@@ -678,6 +706,18 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                 continue
             puestos.append((centro, fuera))
         return puestos, salidos, finas
+
+    def poner(puestos):
+        libres = max(MAX_CONECTORES - len(centros), 0)
+        if len(puestos) > libres:
+            avisos.append(f"Se pusieron {MAX_CONECTORES} conectores: es el máximo en total.")
+        for centro, fuera in puestos[:libres]:
+            centros.append(centro)
+            for clave in ("unir_A", "cortar_A", "cortar_B"):
+                if fuera[clave] is not None:
+                    herramientas[clave].append(fuera[clave])
+            if fuera["suelta"] is not None:
+                herramientas["sueltas"].append((pz.nombre, fuera["suelta"]))
 
     for cara in caras:
         segs = _segmentos(cara, fr)
@@ -741,16 +781,8 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             avisos += ["Un conector se salía de la pared de la pieza: se omitió."] * salidos
             avisos += ["Un conector dejaba menos de 1,2 mm de pared: se omitió."] * len(finas)
             hubo_fina = hubo_fina or bool(finas)
-            libres = max(MAX_CONECTORES - len(centros), 0)
-            if len(puestos) > libres:
-                avisos.append(f"Se pusieron {MAX_CONECTORES} conectores: es el máximo en total.")
-            for centro, fuera in puestos[:libres]:
-                centros.append(centro)
-                for clave in ("unir_A", "cortar_A", "cortar_B"):
-                    if fuera[clave] is not None:
-                        herramientas[clave].append(fuera[clave])
-                if fuera["suelta"] is not None:
-                    herramientas["sueltas"].append((pz.nombre, fuera["suelta"]))
+            hubo_salida = hubo_salida or bool(salidos)
+            poner(puestos)
             continue
         if len(centros) >= MAX_CONECTORES:
             break
@@ -785,6 +817,16 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             herramientas["cortar_B"].append(ranura_B)
             herramientas["cortar_A"].append(ranura_A)
             herramientas["sueltas"].append(("Mariposa", _comun(mover(llave(ancho, prof, largo + 2.0), t), doble)))
+    if pz is not None and not centros and not elegidos and not (distancia > 0 and cantidad > 1):
+        # B-2562: el lugar automático no sirvió en ninguna cara
+        encontrados, salidos = _otro_lugar(caras, fr, pz, cantidad, probar)
+        hubo_salida = hubo_salida or bool(salidos)
+        if encontrados:
+            avisos = [a for a in avisos if not a.endswith(("se omitió.", "sin unión.")) and "entraron solo" not in a]
+            avisos.append("Se buscó otro lugar: el automático no servía.")
+            if len(encontrados) < cantidad:
+                avisos.append(f"Entraron solo {len(encontrados)} de {cantidad}.")
+            poner(encontrados)
     if puntos and pz is None:
         avisos.append("Los puntos elegidos no se usan con este tipo de unión.")
     avisos += [f"El punto {k} no está sobre la sección de corte: se omitió." for k in range(1, len(elegidos) + 1)
@@ -794,6 +836,8 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             raise ErrorMotor("Ningún punto elegido está sobre la sección de corte.")
         if hubo_fina:
             raise ErrorMotor("Quedaba menos de 1,2 mm de pared: achicá o elegí Puntos.")
+        if hubo_salida:
+            raise ErrorMotor("No entra: toca un hueco o una pared. Probá con Puntos.")
         raise ErrorMotor("Sección muy chica: probá un ancho menor." if not avisos else "Sección muy chica: probá otra medida o posición.")
     if pz is not None:
         avisos.extend(pz.avisos)
