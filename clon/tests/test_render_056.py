@@ -161,3 +161,18 @@ def test_la_ventana_corta_con_la_seccion_y_usa_la_opacidad_como_la_api(ventana):
                                                                 quality="draft")))).convert("RGB")).astype(int)
     distintos = (np.abs(api_img - cortada["imagen"][..., :3].astype(int)).sum(axis=2) > 24).mean()
     assert distintos < 0.02, distintos
+
+
+def test_volver_a_renderizar_repite_el_motor_y_guarda_un_archivo_nuevo(ventana, monkeypatch, tmp_path):
+    """B-2528: un render por CPU se repetía por placa y no se guardaba."""
+    motores = []
+    original = ventana.lienzo.renderizar_imagen
+    monkeypatch.setattr(ventana.lienzo, "renderizar_imagen",
+                        lambda a, h, ss, motor, *r: (motores.append(motor), original(a, h, ss, "cpu", *r))[1])
+    (tmp_path / "foto_2.png").write_bytes(b"ajeno")
+    ventana.renderizar(64, 48, "cpu", 1, ruta=str(tmp_path / "foto.png"))
+    otro = ventana.volver_a_renderizar(0)
+    assert motores == ["cpu", "cpu"] and otro["ruta"] == str(tmp_path / "foto_3.png")
+    assert (tmp_path / "foto_3.png").is_file() and (tmp_path / "foto_2.png").read_bytes() == b"ajeno"
+    ventana.renderizar(64, 48, "gl", 1)
+    assert ventana.volver_a_renderizar(len(ventana.renders) - 1)["ruta"] is None and motores[-1] == "gl"

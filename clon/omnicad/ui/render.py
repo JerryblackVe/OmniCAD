@@ -2397,7 +2397,7 @@ class VentanaRender(QMainWindow):
         ruta = os.path.expanduser(ruta) if ruta and not sin_nombre else None      # «~/x.png» es la carpeta personal, no una carpeta «~»
         render = {"nombre": f"Render {len(self.renders) + 1}" if a_galeria else "Captura", "imagen": img,
                   "ancho": int(ancho), "alto": int(alto), "motor": f"Local ({usado}, {self.lienzo.ultimo_ss}×)",
-                  "segundos": segundos, "escena": dict(escena or esc_previa), "camara": camara or cam_previa,
+                  "motor_pedido": motor, "segundos": segundos, "escena": dict(escena or esc_previa), "camara": camara or cam_previa,
                   "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta}
         motivo = "no escribiste dónde guardarla" if sin_nombre else None
         if ruta:
@@ -2448,9 +2448,16 @@ class VentanaRender(QMainWindow):
             self.indicar(f"Guardado: {ruta}")
 
     def volver_a_renderizar(self, i):
-        """Galería › Volver a renderizar [RND-RERENDER-IMAGE]: misma cámara, escena y tamaño."""
+        """Galería › Volver a renderizar [RND-RERENDER-IMAGE]: misma cámara, escena, tamaño y motor. Si el original está en
+        un archivo, el nuevo se guarda al lado con otro nombre."""
         r = self.renders[i]
-        return self.renderizar(r["ancho"], r["alto"], "gl", r["supermuestreo"], r["fondo_transparente"], None,
+        ruta = None
+        if r["ruta"]:
+            base, n = Path(r["ruta"]), 2
+            while (ruta := base.with_stem(f"{base.stem}_{n}")).exists():
+                n += 1
+        return self.renderizar(r["ancho"], r["alto"], r["motor_pedido"], r["supermuestreo"], r["fondo_transparente"],
+                               None if ruta is None else str(ruta),
                                camara=r["camara"], escena=r["escena"])
 
     def _borrar_render(self, i):
