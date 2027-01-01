@@ -1281,7 +1281,7 @@ class ControlMoverFacil(QObject):
         d, self._drag, self.fuerte = self._drag, None, None
         if d and d["tipo"] == "pivote" and d["movido"] and not d.get("sobre"):
             self.pivote = d["pivote"]
-            self.cartel = "Va en una esquina, un borde o un centro de tu pieza: volvió"
+            self.cartel = "Volvió: va en esquina, medio de borde o centro de cara"
         self.refrescar()
 
     def subir(self, mm):

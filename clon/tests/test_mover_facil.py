@@ -827,7 +827,7 @@ def test_punto_de_giro_fuera_vuelve_y_en_un_agujero_va_a_su_centro(abrir):
     c.poner_pivote((90, 10, 15))
     antes = c.pivote.copy()
     _arrastrar(v, v.visor.proyectar(c.centro_giro()), v.visor.proyectar((120, 40, 0)))
-    assert np.allclose(c.pivote, antes) and c.cartel.startswith("Va en una esquina")
+    assert np.allclose(c.pivote, antes) and c.cartel.startswith("Volvió: va en esquina")
     _arrastrar(v, v.visor.proyectar(c.centro_giro()), v.visor.proyectar((82.5, 1.5, 15)))
     assert c.cartel == "El centro del agujero" and np.allclose(c.centro_giro()[:2], (80, 0), atol=0.01)
 
@@ -1048,3 +1048,11 @@ def test_la_flecha_sigue_la_vertical_de_la_pieza(abrir, rodado):
     medio = (base + punta) / 2
     _arrastrar(v, medio, medio + unidad * (20 * v.visor.px_por_mm()))
     assert c.pos[2] == pytest.approx(20)
+
+
+def test_el_cartel_del_punto_de_giro_no_promete_lo_que_no_se_puede(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    piv = c.asas["pivote"]
+    _arrastrar(v, piv, piv + QPointF(150, 90))
+    assert c.cartel == "Volvió: va en esquina, medio de borde o centro de cara" and len(c.cartel) <= 60
