@@ -49,9 +49,12 @@ from .. import NOMBRE_APP, api, deshabilitado
 from ..api.herramientas_render import TOPE_PIXELES     # un solo tope de imagen para la ventana y la API (B-2527)
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
+from ..nucleo import render_estilos as rs
 from ..nucleo.geometria import ErrorGeometria
 from ..nucleo.malla import caja_columnas
+from ..timeline import analisis_vista as av
 from ..timeline import aspectos_doc as ad
+from ..timeline.analisis_vista import cortes_de_cuerpo
 from ..timeline.ops_ensamblar import cuerpos_ocultos
 from ..timeline.ops_insertar import calcomanias_vigentes
 from ..timeline.operaciones import propiedades_cuerpo
@@ -146,7 +149,7 @@ uniform vec3 u_ojo; uniform vec3 u_atras; uniform int u_orto;
 uniform vec3 u_color; uniform vec3 u_color2; uniform float u_met; uniform float u_rug; uniform float u_transp;
 uniform float u_barniz; uniform int u_madera; uniform int u_modo;
 uniform sampler2D u_prof; uniform int u_con_ao; uniform mat4 u_vista; uniform mat4 u_proy; uniform float u_radio_ao;
-uniform float u_lejos; uniform float u_z_suelo;
+uniform float u_lejos; uniform float u_z_suelo; uniform int u_emisivo;
 varying vec3 v_pos; varying vec3 v_nor; varying vec3 v_loc;
 const vec3 NUCLEO[12] = vec3[12](%(dirs)s);
 const float ESCALA[12] = float[12](%(esc)s);
@@ -191,6 +194,7 @@ void main() {
     if (dot(n, v) < 0.0) n = -n;
     vec3 base = (u_madera == 1) ? veta(v_loc, u_color, u_color2) : u_color;
     if (u_modo == 2) { gl_FragColor = vec4(mix(vec3(1.0), a_srgb(base), u_transp), 1.0); return; }
+    if (u_emisivo == 1) { gl_FragColor = vec4(a_srgb(base), 1.0); return; }     // tapas y líneas del corte: sin luces
     float sh = (u_modo == 3) ? 1.0 : sombra(v_pos, n);
     float ao = (u_modo == 0) ? oclusion(v_pos, n) : 1.0;
     float nv = clamp(dot(n, v), 1e-4, 1.0);
@@ -406,6 +410,34 @@ def _clave_cara(ref):
     return json.dumps(ref, sort_keys=True, default=str)
 
 
+_LISO = {"metalico": 0.0, "rugosidad": 1.0, "transparencia": 0.0, "barniz": 0.0, "patron": ""}
+
+
+def _malla_emisiva(objeto):
+    """Una tapa o una línea de sección (`render_estilos.capas_a_objetos`) como malla del lienzo."""
+    v = np.ascontiguousarray(objeto["v"], _F)
+    return {"v": v, "n": np.ascontiguousarray(objeto["n"], _F), "loc": v, "seg": np.zeros((0, 3), _F), "indice": 0,
+            "id": None, "color": tuple(objeto["color"]), "tipo": "solido", "acabado": _LISO, "emisivo": True,
+            "caja": tuple(x.astype(float) for x in caja_columnas(v))}
+
+
+def _cortar(mallas, corte):
+    """Las mallas recortadas por las secciones de `corte` (`analisis_vista.combinar`), más sus tapas (B-2526)."""
+    salida = []
+    for m in mallas:
+        cortes = cortes_de_cuerpo(corte["cortes"], corte["cortes_de"], m["id"])
+        if not cortes:
+            salida.append(m)
+            continue
+        for o in rs.recortar([{"v": m["v"], "n": m["n"], "local": m["loc"]}], cortes):
+            v = np.ascontiguousarray(o["v"], _F)
+            salida.append(dict(m, v=v, n=np.ascontiguousarray(o["n"], _F), loc=np.ascontiguousarray(o["local"], _F),
+                               seg=np.ascontiguousarray(rs.recortar_segmentos(m["seg"], cortes), _F),
+                               caja=tuple(x.astype(float) for x in caja_columnas(v))))
+    tapas = [capa for capa in corte["capas"] if capa[0] == "tris"]
+    return salida + [_malla_emisiva(o) for o in rs.capas_a_objetos(tapas, None, 1)]
+
+
 def _coordenadas_veta(v, acabado, cuerpo):
     """Las coordenadas que mira la veta de la madera (`rc.coordenadas_veta`); los demás acabados no las usan."""
     return rc.coordenadas_veta(v, cuerpo).astype(_F) if acabado.get("patron") == "madera" else v
@@ -427,6 +459,7 @@ class LienzoRender(Visor3D):
         self.escena = rc.escena_normalizada(escena)
         self.alta_calidad = False           # «Renderizar en el lienzo»
         self.supermuestreo = 2              # del render en el lienzo
+        self.secciones = None               # Análisis de sección visibles, ya combinados (B-2526)
         self.aristas = False                # dibujar las aristas encima (como «Sombreado con aristas visibles»)
         self.deflexion = 0.04
         self.objetos = {}                   # id de cuerpo → {"v0", "n0", "seg0", "color", "acabado", …}
@@ -539,14 +572,15 @@ class LienzoRender(Visor3D):
                                "seg": np.ascontiguousarray(seg, _F), "loc": parte["loc0"], "indice": o["indice"],
                                "id": cid, "color": tuple(parte["color"]), "tipo": o["tipo"],
                                "acabado": parte["acabado"], "caja": caja[1]})
-        self._mallas = mallas
+        self._mallas = _cortar(mallas, self.secciones) if self.secciones else mallas
         self._hover_ent = None
         self.update()
 
     def objetos_render(self):
         """Los cuerpos visibles en el formato de `render_cpu.renderizar`."""
         return [{"v": m["v"], "n": m["n"], "local": m["loc"], "color": list(m["color"]), "acabado": m["acabado"],
-                 "opacidad": float(self.opacidad.get(m["id"], 1.0))} for m in self._mallas]
+                 "opacidad": float(self.opacidad.get(m["id"], 1.0)), "emisivo": m.get("emisivo", False)}
+                for m in self._mallas]
 
     # ------------------------------------------------------------ cámara
     def camara_dict(self):
@@ -588,7 +622,7 @@ class LienzoRender(Visor3D):
         o, d = self.rayo(pos)
         mejor = (np.inf, None)
         for m in self._mallas:
-            if (self.opacidad.get(m["id"], 1.0) < 0.05 or not len(m["v"])
+            if (m.get("emisivo") or self.opacidad.get(m["id"], 1.0) < 0.05 or not len(m["v"])
                     or rayo_caja(o, d, *m["caja"]) >= mejor[0]):
                 continue
             t, _i = primer_rayo_triangulos(o, d, m["v"].reshape(-1, 3, 3), m, "bvh")
@@ -724,7 +758,8 @@ class LienzoRender(Visor3D):
         GL.glClientActiveTexture(GL.GL_TEXTURE0)
 
         # 1) mapa de sombras de la luz principal
-        casters = [m for m in todos if m["acabado"]["transparencia"] < 0.6]
+        casters = [m for m in todos if not m.get("emisivo") and max(        # como `render_cpu`: lo casi invisible no
+            m["acabado"]["transparencia"], 1.0 - float(self.opacidad.get(m["id"], 1.0))) < 0.6]          # da sombra
         con_sombras = bool(e["sombras"] and casters)
         luz01, r_luz = identidad, 1.0
         if con_sombras:
@@ -789,6 +824,7 @@ class LienzoRender(Visor3D):
             p.f("u_transp", max(a["transparencia"], 1.0 - float(self.opacidad.get(m["id"], 1.0))))
             p.f("u_barniz", a["barniz"])
             p.i("u_madera", 1 if a["patron"] == "madera" else 0)
+            p.i("u_emisivo", 1 if m.get("emisivo") else 0)
 
         # 3) reflejos en el suelo: los cuerpos espejados en una textura
         con_refl = bool(e["suelo"] and e["reflejos"] and opacos)
@@ -1030,6 +1066,18 @@ class LienzoRender(Visor3D):
 
     # ------------------------------------------------------------ imagen final
     def renderizar_imagen(self, ancho, alto, supermuestreo=2, motor="gl", fondo_transparente=False, progreso=None):
+        """`_imagen` más las líneas de las secciones: miran a la cámara y miden en píxeles de la imagen pedida."""
+        mallas = self._mallas
+        if self.secciones:
+            lineas = [capa for capa in self.secciones["capas"] if capa[0] != "tris"]
+            self._mallas = mallas + [_malla_emisiva(o) for o in
+                                     rs.capas_a_objetos(lineas, self.camara_dict(), max(1, int(alto)))]
+        try:
+            return self._imagen(ancho, alto, supermuestreo, motor, fondo_transparente, progreso)
+        finally:
+            self._mallas = mallas
+
+    def _imagen(self, ancho, alto, supermuestreo, motor, fondo_transparente, progreso):
         """Imagen RGBA uint8 (alto, ancho, 4) de la vista actual a la resolución pedida. motor "gl" usa el camino
         GLSL en un framebuffer propio (si no hay OpenGL cae al de CPU); "cpu" usa `render_cpu.renderizar`."""
         ancho, alto, ss = int(ancho), int(alto), max(1, int(supermuestreo))
@@ -2027,7 +2075,35 @@ class VentanaRender(QMainWindow):
             cuerpo = props.get(cid, {})
             propias = {_clave_cara(r): p for r, p in ad.caras_propias(cuerpo)} | cambios
             props[cid] = dict(cuerpo, caras=[p for p in propias.values() if p is not None])
-        self.lienzo.cargar(self.doc.estado_final, props, self._ocultos())
+        ocultos = self._ocultos()
+        self.lienzo.secciones = self._secciones(ocultos)
+        self.lienzo.opacidad = self._opacidades()
+        self._firma_vista = self._firma(ocultos)
+        self.lienzo.cargar(self.doc.estado_final, props, ocultos)
+
+    def _opacidades(self):
+        """La opacidad de cada cuerpo, la misma que usa `render_image` (B-2526)."""
+        return {c: float(a) for c in self.doc.estado_final.cuerpos
+                if (a := self.doc.propiedad(c, "opacidad", 1.0)) != 1.0}
+
+    def _analisis_de_seccion(self):
+        return [(n, a) for n, a in self.doc.analisis.items() if a["tipo"] == "seccion" and a.get("visible", True)]
+
+    def _secciones(self, ocultos):
+        """Los Análisis de sección visibles combinados, o None."""
+        propiedades = dict(self.doc.propiedades, __navegador__={"ocultos": sorted(ocultos)})
+        resultados = []
+        for nombre, a in self._analisis_de_seccion():
+            try:
+                resultados.append(av.calcular(a["tipo"], a["params"], self.doc.estado_final, propiedades))
+            except Exception as e:  # noqa: BLE001 — como Diseño: uno que perdió su referencia no rompe la vista
+                log.warning("Análisis %s: %s", nombre, e)
+                self.indicar(f"«{nombre}» no se ve: falta lo que usaba. Editalo.")
+        return av.combinar(resultados) if resultados else None
+
+    def _firma(self, ocultos):
+        """Lo que Diseño cambia sin recalcular nada: el ojo, la opacidad y las secciones."""
+        return ocultos, self._opacidades(), repr(self._analisis_de_seccion())
 
     def _ocultos(self):
         """Los cuerpos con el ojo cerrado (B-2523): los que no muestra Diseño, o los del archivo si no hay ventana."""
@@ -2038,8 +2114,8 @@ class VentanaRender(QMainWindow):
         return frozenset(cuerpos_ocultos(estado, self.doc.propiedad("__navegador__", "ocultos", [])))
 
     def _releer_vista(self):
-        """El ojo se cambia en Diseño sin recalcular nada: al volver a esta ventana se mira de nuevo."""
-        if self._ocultos() != self.lienzo._ocultos:
+        """Nada de esto recalcula: al volver a esta ventana se mira de nuevo."""
+        if self._firma(self._ocultos()) != self._firma_vista:
             self._vista()
 
     def changeEvent(self, e):

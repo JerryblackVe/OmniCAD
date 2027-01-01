@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Fallas del espacio Render de la auditoría del 31/12 (B-2523 a B-2530)."""
+import io
+
 import numpy as np
 import pytest
+from PIL import Image
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
@@ -133,3 +136,28 @@ def test_un_cuerpo_oculto_no_sale_en_el_render(ventana):
     assert pedido["width"] == 200
     s.doc.propiedades["__navegador__"]["ocultos"] = [caja, cilindro]
     assert api.llamar(s, "render_image", {})["error_kind"] == "NOTHING_TO_RENDER"
+
+
+def test_la_ventana_corta_con_la_seccion_y_usa_la_opacidad_como_la_api(ventana):
+    """B-2526: la misma pieza daba dos imágenes distintas."""
+    s = ventana.sesion
+    _llamar(s, "set_render_scene", ground=False, shadows=False, ambient_occlusion=False)
+    ventana.desde_dict(s.doc.espacios["render"])
+    ventana.lienzo.vista("frente")
+    entera = ventana.renderizar(160, 120, "cpu", 1)["imagen"]
+    _llamar(s, "section_view", plane="XY", offset=5)
+    cuerpo = next(iter(s.doc.estado_final.cuerpos))
+    s.doc.propiedades.setdefault(cuerpo, {})["opacidad"] = 0.5
+    ventana.show()
+    QApplication.processEvents()                  # el encuadre de apertura
+    ventana.lienzo.vista("frente")
+    z = max(float(m["v"][:, 2].max()) for m in ventana.lienzo._mallas)
+    assert z == pytest.approx(5, abs=1e-3) and ventana.lienzo.opacidad == {cuerpo: 0.5}
+    assert any(m.get("emisivo") for m in ventana.lienzo._mallas)                     # la tapa del corte
+    cortada = ventana.renderizar(160, 120, "cpu", 1)
+    assert not np.array_equal(cortada["imagen"], entera)
+    s.doc.espacios["render"] = ventana.a_dict()
+    api_img = np.asarray(Image.open(io.BytesIO(_bytes(_llamar(s, "render_image", width=160, height=120,
+                                                                quality="draft")))).convert("RGB")).astype(int)
+    distintos = (np.abs(api_img - cortada["imagen"][..., :3].astype(int)).sum(axis=2) > 24).mean()
+    assert distintos < 0.02, distintos
