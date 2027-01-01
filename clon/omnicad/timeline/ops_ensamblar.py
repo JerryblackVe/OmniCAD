@@ -1315,22 +1315,21 @@ def delta_libre(v):
     return a if a.shape == (4, 4) else _tras(a)
 
 
-def poses_de_componentes(estado, valores, libres=None):
-    """Estudio de movimiento: {id de componente: matriz 4x4} para ver las uniones con otros valores SIN recalcular.
-    La unión que cierra un lazo no mueve nada: la cumplen las demás (quien arrastra resuelve el cierre, `posicion.py`).
-    `valores` = {id de unión: {movimiento: valor}} (grados o mm; lo que falte se queda como está). Una unión que
-    sigue a un vínculo toma su valor de la otra. Cada unión mueve los cuerpos de sus componentes y también los de las
-    uniones que cuelgan de ellos (su componente 2 es uno de los que mueve). `libres` = {componente: [x, y, z]}: lo que
-    se desplazan los componentes que ninguna unión mueve, y con ellos lo que cuelga."""
-    libres = libres or {}
+def delta_de_union(u, valores):
+    """Matriz 4x4 (mundo) que lleva lo que mueve la unión `u` de sus valores actuales a `valores` (todos sus movimientos)."""
+    if valores == u["valores"]:
+        return np.identity(4)
+    F = np.asarray(u["marco"], float)
+    eje = (u["eje_giro"], u["eje_desliz"])
+    return F @ movimiento(u["tipo"], valores, *eje) @ np.linalg.inv(
+        movimiento(u["tipo"], u["valores"], *eje)) @ np.linalg.inv(F)
+
+
+def cadenas_de_uniones(estado):
+    """{id de componente: (ids de las uniones que lo mueven, de la raíz a la hoja)}. La unión que cierra un lazo no mueve
+    nada."""
     uniones = {k: u for k, u in estado.uniones.items() if not u.get("cierra_lazo")}
-    efectivos = valores_de_estudio(estado, valores)
-    delta = {}
-    for k, u in uniones.items():
-        F = np.asarray(u["marco"], float)
-        eje = (u["eje_giro"], u["eje_desliz"])
-        delta[k] = F @ movimiento(u["tipo"], efectivos[k], *eje) @ np.linalg.inv(
-            movimiento(u["tipo"], u["valores"], *eje)) @ np.linalg.inv(F)
+
     def hondura(comp):
         n, vistos = 0, set()
         while comp and comp not in vistos:
@@ -1339,8 +1338,12 @@ def poses_de_componentes(estado, valores, libres=None):
             n += bool(comp)
         return n
 
-    def clave(u, comp):           # la unión propia del componente gana; si no, la de la pieza más anidada
-        return u["comp1"] == comp, hondura(u["comp1"])
+    grupos = {}
+
+    def clave(u, comp):           # gana la unión propia; si no, la de su grupo rígido; si no, la de la pieza más anidada
+        if estado.grupos_rigidos and comp not in grupos:
+            grupos[comp] = grupo_rigido(estado, comp)
+        return u["comp1"] == comp, u["comp1"] in grupos.get(comp, ()), hondura(u["comp1"])
 
     quien_mueve = {}      # componente -> su unión: la de su pieza más anidada (R3-B01: no importa en qué orden se crearon)
     for k, u in uniones.items():
@@ -1355,14 +1358,31 @@ def poses_de_componentes(estado, valores, libres=None):
                 quien_mueve[comp] = quien_mueve[padre]
             padre = estado.componentes.get(padre, {}).get("padre") or ""
 
-    def total(k, vistos=()):
+    def cadena(k, vistos=()):
         padre = quien_mueve.get(uniones[k]["comp2"])
         if padre is None or padre == k or padre in vistos:
-            return delta_libre(libres.get(uniones[k]["comp2"], (0.0, 0.0, 0.0))) @ delta[k]
-        return total(padre, (*vistos, k)) @ delta[k]
+            return (k,)
+        return (*cadena(padre, (*vistos, k)), k)
 
+    return {c: cadena(k) for c, k in quien_mueve.items()}
+
+
+def poses_de_componentes(estado, valores, libres=None):
+    """Estudio de movimiento: {id de componente: matriz 4x4} para ver las uniones con otros valores SIN recalcular.
+    La unión que cierra un lazo no mueve nada: la cumplen las demás (quien arrastra resuelve el cierre, `posicion.py`).
+    `valores` = {id de unión: {movimiento: valor}} (grados o mm; lo que falte se queda como está). Una unión que
+    sigue a un vínculo toma su valor de la otra. Cada unión mueve los cuerpos de sus componentes y también los de las
+    uniones que cuelgan de ellos (su componente 2 es uno de los que mueve). `libres` = {componente: [x, y, z]}: lo que
+    se desplazan los componentes que ninguna unión mueve, y con ellos lo que cuelga."""
+    libres = libres or {}
+    efectivos = valores_de_estudio(estado, valores)
+    delta = {k: delta_de_union(u, efectivos[k]) for k, u in estado.uniones.items() if not u.get("cierra_lazo")}
     poses = {c: delta_libre(v) for c, v in libres.items()}
-    poses.update({c: total(k) for c, k in quien_mueve.items()})
+    for comp, cadena in cadenas_de_uniones(estado).items():
+        m = delta_libre(libres.get(estado.uniones[cadena[0]]["comp2"], (0.0, 0.0, 0.0)))
+        for k in cadena:
+            m = m @ delta[k]
+        poses[comp] = m
     return poses
 
 

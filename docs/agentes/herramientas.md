@@ -890,7 +890,7 @@ Copia un paso del timeline (el Ctrl+C y Ctrl+V del timeline): mismo tipo y mismo
 
 ### `export_viewer`
 
-Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles y su color. En la página se gira, se mide, se toca un punto para copiar el pedido de un cambio, se corta, se separan las piezas, se anima el armado y se ve si cada una se puede imprimir (capa por capa: islas, voladizos, estabilidad, paredes finas y la cama). Devuelve la ruta, las medidas, el orden de armado y las piezas a revisar, nunca la malla. No hace falta exportar antes. Tras cambiar una medida, llamala de nuevo con overwrite=true.
+Vista previa 3D para el usuario: escribe UN .html sin internet con los cuerpos visibles y su color. En la página se gira, se mide, se toca un punto para copiar el pedido de un cambio, se corta, se separan las piezas, se anima el armado y se ve si cada una se puede imprimir (capa por capa: islas, voladizos, estabilidad, paredes finas y la cama). Si hay uniones con movimiento (giro, corredera, vínculos, topes, cadenas), en «Ver» las piezas se arrastran y se mueven como en el ensamble. Devuelve la ruta, las medidas, el orden de armado, las piezas a revisar y en moving lo que se puede mover, nunca la malla. No hace falta exportar antes. Tras cambiar una medida, llamala de nuevo con overwrite=true.
 
 - Modifica el documento: no.
 - Parámetros:

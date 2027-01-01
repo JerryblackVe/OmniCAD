@@ -109,6 +109,7 @@ En Windows, `py` en lugar de `python`. Si dice que no encuentra la CLI, poné su
 6. **Mostrala en el visor 3D. Siempre, aunque no lo pidan**, con el control ya en verde:
    `export_viewer` con `path` = `<carpeta de la pieza>/<pieza>_visor.html` (ruta absoluta) y `overwrite: true`,
    y abrilo vos (Windows: `Start-Process "<ruta del html>"`). Si cambiás algo después, volvé a generarlo.
+   Con uniones de giro o corredera, las piezas se mueven ahí arrastrándolas: decíselo a la persona.
 
 ## 4. Reporte (formato fijo, corto)
 ```
