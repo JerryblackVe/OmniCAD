@@ -151,7 +151,8 @@ def juntar(a, b):
     (matrices 4×4 sobre lo que se ve ahora, eje de la unión). La unión queda donde va a parar `a["p"]`. Las siguientes
     giran sobre la unión, por si la
     primera queda metida en algo. Cara con cara se arrima derecho (sin centrar, que hundiría la pieza) y, si así no
-    llegan a tocarse, va al centro de la cara. Lanza ValueError con el motivo si esas dos partes no se juntan."""
+    llegan a tocarse, va al centro de la cara. Esquina o medio de borde contra otro igual solo se traslada: no gira.
+    Lanza ValueError con el motivo si esas dos partes no se juntan."""
     b = como_destino(b)
     ca, cb, pa, pb = a["clase"], b["clase"], a["p"], b["p"]
     if (ca, cb) in NO_SE_PUEDE:
@@ -185,6 +186,9 @@ def juntar(a, b):
         traslados = [falta - eje * float(falta @ eje)]
     else:
         traslados = [falta]
+    sueltos = ("Esta esquina", "El medio de este borde")
+    if ca == cb == "punto" and a["texto"] in sueltos and b["texto"] in sueltos:
+        return [_corrimiento(falta)], eje
     matrices = []
     for vuelta in (0, 180, 90, 270):
         for primera in primeras:
