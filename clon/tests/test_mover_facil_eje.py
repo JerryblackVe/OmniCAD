@@ -81,6 +81,7 @@ def test_el_boton_girar_90_desde_un_giro_cualquiera(abrir, forma, eje):
     for _ in range(4):
         _boton(c, c.boton_girar)
         _quieto(c, eje)
+    c.eje_giro = eje             # el botón, sin nada tocado, giró sobre la cama (A5): se deshace el giro sobre `eje`
     c.girar(-30)
     assert np.allclose(c.pos, 0, atol=1e-4), c.pos
 
