@@ -13,7 +13,7 @@ from ...timeline.operaciones import OpCombinar
 from ...timeline.ops_modificar import OpMover
 from ...timeline.parametros import ANGULO, ErrorExpresion
 from ..comando import Comando, ErrorComando, Expresion
-from ..mover_facil import ControlMoverFacil, numero
+from ..mover_facil import LADOS, ControlMoverFacil, numero, signado
 from . import registrar
 
 
@@ -35,14 +35,15 @@ class MoverFacil(Comando):
         return None
 
     def campos(self, ctx):
-        return [Expresion("dx", "Corrido a la derecha", "0 mm", ayuda="Cuánto se corrió desde donde estaba."),
-                Expresion("dy", "Corrido hacia atrás", "0 mm", ayuda="Cuánto se corrió desde donde estaba."),
+        def lado(clave, *a, **k):      # la etiqueta cambia de lado en vez de mostrar un número negativo
+            return Expresion(clave, LADOS[clave][0], *a, etiqueta_si=lambda _v: self.control.etiqueta(clave), **k)
+
+        return [lado("dx", "0 mm", ayuda="Cuánto se corrió desde donde estaba."),
+                lado("dy", "0 mm", ayuda="Cuánto se corrió desde donde estaba."),
                 Expresion("altura", "Altura sobre la cama", "0 mm", ayuda="De la cama a lo más bajo de la pieza."),
-                Expresion("giro", "Giro", "0 deg", ANGULO, ayuda="Giro sobre la cama."),
-                Expresion("rx", "Inclinada hacia adelante", "0 deg", ANGULO, avanzado=True,
-                          ayuda="Cuánto se volcó hacia quien mira."),
-                Expresion("ry", "Inclinada a la derecha", "0 deg", ANGULO, avanzado=True,
-                          ayuda="Cuánto se volcó hacia la derecha.")]
+                lado("giro", "0 deg", ANGULO, ayuda="Giro sobre la cama."),
+                lado("rx", "0 deg", ANGULO, avanzado=True, ayuda="Cuánto se volcó para adelante o para atrás."),
+                lado("ry", "0 deg", ANGULO, avanzado=True, ayuda="Cuánto se volcó para un costado.")]
 
     def preparar_panel(self, panel):
         op = panel.ctx.op
@@ -100,10 +101,9 @@ class MoverFacil(Comando):
             eje = c.giro_cambiado(pos)
             if eje is not None:                         # la medida sigue lo último que se cambió
                 c.modo, c.eje_giro = "giro", eje
+                c.angulo = float(signado(pos[3 + eje]))
                 if c.pivote is not None:                # al girar sobre el punto de giro el centro se corre
-                    medidas = {"dx": f"{numero(pos[0])} mm", "dy": f"{numero(pos[1])} mm",
-                                 "altura": f"{numero(c.altura(pos))} mm"}
-                    c.panel.set_valores(medidas)
+                    c.panel.set_valores(c.textos(pos, ("dx", "dy", "altura")))
             elif not np.allclose(pos[:2], c.pos[:2], atol=0.01):
                 c.modo = "plano"
                 if np.linalg.norm(pos[:2]) > 1e-6:

@@ -25,9 +25,22 @@ CLAVES = ("dx", "dy", "altura", "giro", "rx", "ry")
 EJES = np.identity(3)
 ARO = ((1, 2, 135), (2, 0, 45), (0, 1, -90))     # por eje X, Y, Z: los dos ejes del aro y dónde va su punto (grados)
 NOMBRE_GIRO = ("Inclinar", "Ladear", "Giro")
+LADO_GIRO = (("adelante", "atrás"), ("derecha", "izquierda"), ("izquierda", "derecha"))     # ángulo positivo, negativo
+# sin números negativos: la etiqueta dice el lado. clave: (en cero, positivo, negativo)
+LADOS = {"dx": ("Corrido a la derecha", "Corrido a la derecha", "Corrido a la izquierda"),
+         "dy": ("Corrido hacia atrás", "Corrido hacia atrás", "Corrido hacia adelante"),
+         "giro": ("Giro", "Giro a la izquierda", "Giro a la derecha"),
+         "rx": ("Inclinada hacia adelante", "Inclinada hacia adelante", "Inclinada hacia atrás"),
+         "ry": ("Inclinada a la derecha", "Inclinada a la derecha", "Inclinada a la izquierda")}
+UNIDAD = {"dx": "mm", "dy": "mm", "altura": "mm", "giro": "deg", "rx": "deg", "ry": "deg"}
 GUIA = ("1 de 2: tocá qué parte de tu pieza", "2 de 2: tocá adónde va (otra pieza o la cama)")
 RADIO_PIVOTE, IMAN_PUNTO_PX, IMAN_LINEA_PX = 8, 12, 8
 LADO_PARA_PIVOTE = 48
+
+
+def signado(grados):
+    """El mismo ángulo, de −180 a 180."""
+    return 180 - (180 - grados) % 360
 
 
 def numero(x, decimales=3):
@@ -129,6 +142,7 @@ class ControlMoverFacil(QObject):
         self.estado = self.pieza = None
         self.piezas = {}
         self.pos = np.zeros(6)                 # (dx, dy, dz, rx, ry, rz)
+        self.lados = dict.fromkeys(LADOS, 0)   # el lado que dice la etiqueta de cada campo: 1, −1 o 0 (en cero)
         self.eje_giro, self.angulo = 2, 0.0    # el último eje con que se giró y cuánto lleva en ese gesto
         self.fuerte = None                     # el aro bajo el mouse
         self.pivote = None                     # punto de giro en coordenadas de la pieza; None = su centro
@@ -238,19 +252,33 @@ class ControlMoverFacil(QObject):
         self.pos[3:] %= 360
         if self.pieza is None:
             return
-        dx, dy = self.pos[:2]
-        rx, ry, rz = 180 - (180 - self.pos[3:]) % 360          # en la tarjeta, de −180 a 180
-        self.panel.set_valores({"dx": f"{numero(dx)} mm", "dy": f"{numero(dy)} mm",
-                                "altura": f"{numero(self.altura(self.pos))} mm", "giro": f"{numero(rz, 1)} deg",
-                                "rx": f"{numero(rx, 1)} deg", "ry": f"{numero(ry, 1)} deg"})
+        self.panel.set_valores(self.textos(self.pos, CLAVES))
         self.refrescar()
+
+    def textos(self, pos, claves):
+        """Lo que va en esos campos para `pos`; de paso anota el lado de cada etiqueta."""
+        rx, ry, rz = signado(pos[3:])
+        valores = {"dx": pos[0], "dy": pos[1], "altura": self.altura(pos), "giro": rz, "rx": rx, "ry": ry}
+        r = {}
+        for k in claves:
+            texto = numero(valores[k], 1 if UNIDAD[k] == "deg" else 3)
+            if k in LADOS:
+                self.lados[k] = 0 if texto == "0" else -1 if texto.startswith("-") else 1
+                texto = texto.lstrip("-")
+            r[k] = f"{texto} {UNIDAD[k]}"
+        return r
+
+    def etiqueta(self, clave):
+        return LADOS[clave][self.lados[clave]]
 
     def leer(self, v):
         """Posición que dicen los campos. Lanza ErrorExpresion o ValueError con el motivo."""
         dx, dy, altura = (self.ctx.evaluar(v.get(k) or "", LONGITUD) for k in CLAVES[:3])
         rz, rx, ry = (self.ctx.evaluar(v.get(k) or "", ANGULO) for k in CLAVES[3:])
+        lado = {k: self.lados[k] or 1 for k in LADOS}      # «29» con «a la izquierda» es −29
+        dx, dy, rz, rx, ry = dx * lado["dx"], dy * lado["dy"], rz * lado["giro"], rx * lado["rx"], ry * lado["ry"]
         # la tarjeta muestra un decimal: si el texto es el que puso ella, vale el ángulo entero
-        rz, rx, ry = (actual if v.get(k) == f"{numero(180 - (180 - actual) % 360, 1)} deg" else escrito
+        rz, rx, ry = (actual if v.get(k) == f"{numero(abs(signado(actual)), 1)} deg" else escrito
                       for k, escrito, actual in zip(CLAVES[3:], (rz, rx, ry), self.pos[[5, 3, 4]], strict=True))
         if not all(math.isfinite(x) and abs(x) <= TOPE_MM for x in (dx, dy, altura, rx, ry, rz)):
             raise ValueError("Ese número es demasiado grande (hasta 100.000).")
@@ -397,7 +425,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para girar: chocaría con {otra.nombre}. Correla un poco."
             self.refrescar()
             return False
-        self.angulo += grados
+        self.angulo += grados if u[self.eje_giro] > 0 else -grados
         self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
                        else "La subí para que entre el giro" if levantada
                        else "" if abs(ajuste) < 1e-6
@@ -777,7 +805,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra else 'la cama'}"
             self.refrescar()
             return
-        self.cartel = ""
+        self.cartel, self.modo, self.angulo = "", "plano", 0.0
         self.escribir(meta)
 
     # ------------------------------------------------------------ medida y barra
@@ -811,7 +839,9 @@ class ControlMoverFacil(QObject):
 
     def valor_medida(self):
         if self.modo == "giro":
-            return NOMBRE_GIRO[self.eje_giro], f"{numero(180 - (180 - self.pos[3 + self.eje_giro]) % 360, 1)}°"
+            grados = numero(signado(self.angulo), 1)
+            lado = "" if grados == "0" else " " + LADO_GIRO[self.eje_giro][grados.startswith("-")]
+            return NOMBRE_GIRO[self.eje_giro] + lado, f"{grados.lstrip('-')}°"
         if self.modo == "altura":
             return "Altura", f"{numero(self.altura(self.pos), 2)} mm"
         return "Corrido", f"{numero(math.hypot(*self.pos[:2]), 2)} mm"
@@ -829,7 +859,7 @@ class ControlMoverFacil(QObject):
                 meta[2] += x - self.altura(self.pos)
             elif self.modo != "giro":
                 meta[:2] = self.direccion * x
-            if self.altura(meta) < self.piso() - 1e-6:
+            if self.modo != "giro" and self.altura(meta) < self.piso() - 1e-6:
                 raise ValueError("La altura no puede ser negativa: quedaría debajo de la cama.")
         except ErrorExpresion:
             self._medida_mal("Escribí un número, por ejemplo 20")
@@ -838,13 +868,9 @@ class ControlMoverFacil(QObject):
             self._medida_mal(str(e))
             return False
         self.caja_medida.setStyleSheet("")
-        if self.modo == "giro":          # un número escrito se respeta; se avisa si queda metida
-            meta = self.pos.copy()
-            meta[3 + self.eje_giro] = x % 360
-            meta = self.con_giro(meta)
-            self.avisar_metida(meta)
-            self.union = None
-            self.escribir(meta)
+        if self.modo == "giro":          # el número dice cuánto girar para el lado que muestra la barra
+            antes = signado(self.angulo)
+            self.girar((-x if numero(antes, 1).startswith("-") else x) - antes, self.eje_giro, frenar=False)
             return True
         self.avisar_metida(meta)
         self.escribir(meta)
@@ -1032,7 +1058,9 @@ class ControlMoverFacil(QObject):
         nombre, texto = self.valor_medida()
         self.nombre_medida.setText(nombre)
         # el ancho sale de la letra puesta (crece al 150 %) y no cambia con el nombre: la barra no se estira y encoge
-        for w, ejemplo, margen in ((self.nombre_medida, "Inclinar", 12), (self.caja_medida, "1000,00 mm", 16)):
+        nombres = [f"{n} {lado}" for n, lados in zip(NOMBRE_GIRO, LADO_GIRO, strict=True) for lado in lados]
+        largo = max(nombres, key=self.nombre_medida.fontMetrics().horizontalAdvance)
+        for w, ejemplo, margen in ((self.nombre_medida, largo, 12), (self.caja_medida, "1000,00 mm", 16)):
             w.ensurePolished()
             w.setFixedWidth(w.fontMetrics().horizontalAdvance(ejemplo) + margen)
         if not (self.caja_medida.hasFocus() and self.caja_medida.isModified()):      # lo a medio escribir se respeta
@@ -1148,8 +1176,10 @@ class ControlMoverFacil(QObject):
             d["rasante"] = abs(float(rayo[2])) < RASANTE
             d["punto"] = None if d["rasante"] else self._en_plano(pos, d["z"])
         elif tipo == "giro":
-            self.modo, self.eje_giro, self.angulo, self.fuerte, self.union = "giro", golpe, 0.0, golpe, None
-            d["angulo"] = self._angulo(pos, golpe)
+            if self.modo != "giro" or golpe != self.eje_giro:
+                self.angulo = 0.0
+            self.modo, self.eje_giro, self.fuerte, self.union = "giro", golpe, golpe, None
+            d["angulo"], d["girado"] = self._angulo(pos, golpe), self.angulo
         self._drag = d
         return True
 
@@ -1220,7 +1250,7 @@ class ControlMoverFacil(QObject):
             eje = self.eje_giro
             a = (self._angulo(pos, eje) - d["angulo"] + 180) % 360 - 180
             paso = 1.0 if mods & Qt.ShiftModifier else 15.0
-            falta = (round(a / paso) * paso - self.angulo + 180) % 360 - 180
+            falta = signado(round(a / paso) * paso - (self.angulo - d["girado"]))
             if falta:
                 self.girar(falta, eje, d["ignorar"])
 

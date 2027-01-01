@@ -418,7 +418,7 @@ def test_girar_sobre_la_cama_no_la_atraviesa(abrir):
     c.elegir(PIEZA)
     assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
     assert c.cartel == "Sigue apoyada"
-    assert c.valor_medida() == ("Inclinar", "45°")
+    assert c.valor_medida() == ("Inclinar adelante", "45°")
     assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90)
 
 
@@ -662,13 +662,12 @@ def test_la_barra_dice_lo_mismo_que_la_tarjeta(abrir):
     c.elegir(PIEZA)
     c.girar(90, 2)
     c.girar(45, 2)
-    assert _barra(c) == ("Giro", "135°") and p.widgets["giro"].text() == "135 deg"
+    assert _barra(c) == ("Giro izquierda", "135°") and p.widgets["giro"].text() == "135 deg"
     _escribir_en_tarjeta(p, "giro", "45")
-    assert _barra(c) == ("Giro", "45°")
+    assert _barra(c) == ("Giro izquierda", "45°")
     QTest.mouseClick(c.caja_medida, Qt.LeftButton, pos=c.caja_medida.rect().center())     # con el foco en la medida
     c.girar(30, 0)                                                                        # cambia de eje
-    nombre, texto = _barra(c)
-    assert nombre == "Inclinar" and texto.rstrip("°") == p.widgets["rx"].text().split()[0]
+    assert _barra(c) == ("Inclinar adelante", "30°")          # lo girado, aunque la tarjeta reparta distinto el giro
     _escribir_en_tarjeta(p, "rx", "0")
     assert _barra(c) == ("Inclinar", "0°")
     c.elegir(BASE)
@@ -686,7 +685,7 @@ def test_el_giro_escrito_gira_desde_el_punto_de_giro(abrir):
         assert np.allclose(c.centro_giro(), esquina, atol=0.02), texto
     mn, mx = mf.caja(c.pieza, c.pos)
     assert np.allclose(mx[:2] - mn[:2], 20, atol=0.02) and np.allclose(mn[:2], esquina[:2], atol=0.02)
-    assert p.widgets["dx"].text() == f"{numero(c.pos[0])} mm" and p.widgets["dy"].text() == f"{numero(c.pos[1])} mm"
+    assert p.widgets["dx"].text() == f"{numero(abs(c.pos[0]))} mm" and p.widgets["dy"].text() == f"{numero(abs(c.pos[1]))} mm"
     p.aceptar()
     mn2, mx2 = geo.caja_envolvente(v.doc.estado_final.cuerpos[PIEZA].forma)
     assert np.allclose(mn2, mn, atol=0.02) and np.allclose(mx2, mx, atol=0.02)
@@ -714,7 +713,8 @@ def test_doble_clic_en_el_historial_abre_mover_facil(abrir):
     v.editar_operacion(op.id)
     QApplication.processEvents()
     p = v.panel
-    _escribir_en_tarjeta(p, "dx", "30")
+    assert p.etiquetas["dx"].text() == "Corrido a la izquierda" and p.widgets["dx"].text() == "10 mm"
+    _escribir_en_tarjeta(p, "dx", "-30")                          # en contra de la palabra: 30 a la derecha
     p.aceptar()
     QApplication.processEvents()
     mn, _mx = geo.caja_envolvente(v.doc.estado_final.cuerpos[PIEZA].forma)
@@ -972,3 +972,52 @@ def test_la_que_empezo_en_el_aire_no_se_baja_sola(abrir):
     c.escribir(np.array([0.0, 0, 1, 0, 0, 0]))                    # tan baja que el giro la hace tocar la cama
     assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6) and c.girar(-45, 0)
     assert np.allclose(c.pos, [0, 0, 1, 0, 0, 0], atol=1e-5)
+
+
+# ---------------------------------------------------------------- B-2600: lo que se hizo, sin negativos
+def _fila(p, clave):
+    return p.etiquetas[clave].text(), p.widgets[clave].text()
+
+
+def test_sin_negativos_la_palabra_dice_el_lado(abrir):
+    _v, p, c = abrir()
+    c.elegir(PIEZA)
+    c.escribir(np.array([-29.0, -12, 0, 0, 0, 0]))
+    assert _fila(p, "dx") == ("Corrido a la izquierda", "29 mm")
+    assert _fila(p, "dy") == ("Corrido hacia adelante", "12 mm")
+    p._calcular_previa()
+    assert np.allclose(c.pos[:2], [-29, -12]), "leer la tarjeta no cambia el lado"
+    _escribir_en_tarjeta(p, "dx", "40")
+    assert c.pos[0] == -40
+    _escribir_en_tarjeta(p, "dx", "-5")                    # en contra de la palabra: pasa al otro lado
+    assert c.pos[0] == 5
+    c.completar()
+    assert _fila(p, "dx") == ("Corrido a la derecha", "5 mm")
+
+
+@pytest.mark.parametrize("eje,grados,barra,clave,fila", [
+    (0, 30, "Inclinar adelante", "rx", "Inclinada hacia adelante"),
+    (0, -30, "Inclinar atrás", "rx", "Inclinada hacia atrás"),
+    (1, -15, "Ladear izquierda", "ry", "Inclinada a la izquierda"),
+    (2, 15, "Giro izquierda", "giro", "Giro a la izquierda"),
+    (2, -15, "Giro derecha", "giro", "Giro a la derecha")])
+def test_la_barra_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, barra, clave, fila):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    c.girar(grados, eje)
+    numero_ = abs(grados)
+    assert _barra(c) == (barra, f"{numero_}°") and _fila(p, clave) == (fila, f"{numero_} deg")
+    if clave != "giro":
+        assert p.seccion.resumen.text() == f"{fila}: {numero_} deg"
+    assert c.escribir_medida("40") and _barra(c) == (barra, "40°") and _fila(p, clave) == (fila, "40 deg")
+    p.aceptar()
+    assert v.panel is None
+
+
+def test_la_barra_muestra_lo_girado_con_dos_giros(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    c.girar(45, 2)
+    for _ in range(3):
+        c.girar(15, 1)
+    assert _barra(c) == ("Ladear derecha", "45°")

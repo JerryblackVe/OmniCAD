@@ -1782,7 +1782,8 @@ class PanelComando(QFrame):
             if isinstance(c, Seleccion):
                 partes.append(c.etiqueta)
                 continue
-            partes.append((c.etiqueta if valor else f"{c.etiqueta}: no") if isinstance(c, Casilla) else f"{c.etiqueta}: {self._texto_valor(c, valor)}")
+            nombre = _texto_seguro(c.etiqueta_si, self.valores, c.etiqueta) if c.etiqueta_si else c.etiqueta
+            partes.append((nombre if valor else f"{nombre}: no") if isinstance(c, Casilla) else f"{nombre}: {self._texto_valor(c, valor)}")
         return ", ".join(partes)
 
     # ------------------------------------------------------------ valores
