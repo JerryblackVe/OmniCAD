@@ -40,6 +40,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Patrones PRO:** la Cantidad acepta parámetros y cuentas, como «n» o «2*3».
+- **Trazador, imagen sin dibujo:** avisa antes de aceptar si la imagen parece puro ruido.
 - **Extruir con pared fina:** ahora sale también en corazones, elipses y contornos trazados desde una imagen; por ejemplo, un cortador de galletas.
 - **Trazador:** el boceto mide justo el ancho que pedís, también con curvas, y acepta «60 MM».
 - **Anotaciones:** al volver a abrir Anotar podés deshacer lo último, y la separación acepta «2,5» o «1 cm».
