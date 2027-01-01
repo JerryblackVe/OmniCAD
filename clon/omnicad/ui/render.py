@@ -36,7 +36,7 @@ from pathlib import Path
 import numpy as np
 from OpenGL import GL
 from PIL import Image
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap,
                            QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
@@ -52,6 +52,7 @@ from ..nucleo import render_cpu as rc
 from ..nucleo.geometria import ErrorGeometria
 from ..nucleo.malla import caja_columnas
 from ..timeline import aspectos_doc as ad
+from ..timeline.ops_ensamblar import cuerpos_ocultos
 from ..timeline.ops_insertar import calcomanias_vigentes
 from ..timeline.operaciones import propiedades_cuerpo
 from . import estilo_asas, temas
@@ -2026,7 +2027,25 @@ class VentanaRender(QMainWindow):
             cuerpo = props.get(cid, {})
             propias = {_clave_cara(r): p for r, p in ad.caras_propias(cuerpo)} | cambios
             props[cid] = dict(cuerpo, caras=[p for p in propias.values() if p is not None])
-        self.lienzo.cargar(self.doc.estado_final, props)
+        self.lienzo.cargar(self.doc.estado_final, props, self._ocultos())
+
+    def _ocultos(self):
+        """Los cuerpos con el ojo cerrado (B-2523): los que no muestra Diseño, o los del archivo si no hay ventana."""
+        estado = self.doc.estado_final
+        principal = self.parent()
+        if getattr(principal, "doc", None) is self.doc:
+            return frozenset(principal._ocultos_efectivos(estado))
+        return frozenset(cuerpos_ocultos(estado, self.doc.propiedad("__navegador__", "ocultos", [])))
+
+    def _releer_vista(self):
+        """El ojo se cambia en Diseño sin recalcular nada: al volver a esta ventana se mira de nuevo."""
+        if self._ocultos() != self.lienzo._ocultos:
+            self._vista()
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.ActivationChange and self.isActiveWindow():
+            self._releer_vista()
 
     @staticmethod
     def _cambio_aparte(funcion, _al_terminar):
@@ -2046,6 +2065,8 @@ class VentanaRender(QMainWindow):
         super().showEvent(e)
         if self._pendiente:
             self.actualizar()
+        else:
+            self._releer_vista()
 
     # ------------------------------------------------------------ selección y aspectos
     def _clic_cuerpo(self, hit):
