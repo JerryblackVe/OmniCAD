@@ -5,11 +5,14 @@ import io
 import numpy as np
 import pytest
 from PIL import Image
-from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QToolButton
 
 from omnicad import api
+from omnicad.api import atajos
+from omnicad.nucleo import render_cpu as rc
 from omnicad.ui import render as ur
 
 
@@ -232,3 +235,192 @@ def test_render_image_guarda_jpg_por_la_extension(ventana, tmp_path):
         assert _bytes(r)[:4] == b"\x89PNG"                      # la imagen que ve el agente sigue siendo PNG
     r = api.llamar(s, "render_image", {"path": str(tmp_path / "c.jpg"), "transparent_background": True})
     assert r["error_kind"] == "INVALID_ARGUMENTS" and not (tmp_path / "c.jpg").exists()
+
+
+def test_la_ventana_guarda_jpg(ventana, tmp_path, monkeypatch):
+    """P-665 en la ventana: el filtro ofrece JPG y con fondo transparente se avisa antes."""
+    ventana.renderizar(64, 48, "cpu", 1, ruta=str(tmp_path / "a.jpg"))
+    ventana.guardar_render(0, str(tmp_path / "b.jpeg"))
+    for nombre in ("a.jpg", "b.jpeg"):
+        with Image.open(tmp_path / nombre) as im:
+            assert im.format == "JPEG"
+    d = ur.DialogoRenderizar(None, (640, 480), tmp_path / "c.jpg")
+    assert d.aceptar.isEnabled()
+    d.transparente.setChecked(True)
+    assert "JPG" in d.mensaje.text() and not d.aceptar.isEnabled()
+    d.ruta.setText(str(tmp_path / "c.png"))
+    d._mirar_carpeta()
+    assert d.aceptar.isEnabled()
+    monkeypatch.setattr(ventana, "isVisible", lambda: True)
+    ventana.renderizar(64, 48, "cpu", 1, True, str(tmp_path / "t.jpg"), a_galeria=False)
+    assert "transparencia" in ventana.avisos[-1] and not (tmp_path / "t.jpg").exists()
+
+
+def test_las_vistas_estandar_de_la_ventana_giran_la_camara_y_la_guardan(ventana):
+    """P-663: la ventana solo dejaba orbitar."""
+    _guardar_en(ventana)
+    for clave, adelante in (("vista_frente", [0, -1, 0]), ("vista_arriba", [0, 0, 1]), ("vista_derecha", [1, 0, 0])):
+        ventana.acciones[clave].trigger()
+        assert np.allclose(ventana.doc.espacios["render"]["camara"]["R"][2], adelante, atol=0.01)
+    ventana.acciones["vista_iso"].trigger()
+    assert min(np.abs(ventana.lienzo.R[2])) > 0.4
+
+
+def test_renderizar_recuerda_tamano_calidad_motor_y_carpeta(ventana, monkeypatch, tmp_path):
+    """P-662: cada vez volvía a Full HD, 2×, OpenGL y la carpeta del diseño."""
+    ajustes = QSettings(str(tmp_path / "prefs.ini"), QSettings.IniFormat)
+    ventana.prefs = type("P", (), {"q": ajustes})()
+    (tmp_path / "fotos").mkdir()
+    vistos = []
+
+    def aceptar(d):
+        vistos.append(d.valores())
+        if len(vistos) == 1:
+            d.preset.setCurrentIndex(d.preset.findText("Personalizado"))
+            d.bloquear.setChecked(False)
+            d.ancho.setValue(300)
+            d.alto.setValue(200)
+            d.calidad.setCurrentIndex(0)
+            d.motor.setCurrentIndex(1)
+            d.ruta.setText(str(tmp_path / "fotos" / "uno.png"))
+        d.accept()
+        return d.result()
+
+    monkeypatch.setattr(ur.DialogoRenderizar, "exec", aceptar)
+    monkeypatch.setattr(ventana, "renderizar", lambda **_v: None)
+    ventana.dialogo_renderizar()
+    ventana.dialogo_renderizar()
+    v = vistos[1]
+    assert (v["ancho"], v["alto"], v["supermuestreo"], v["motor"]) == (300, 200, 1, "cpu")
+    assert v["ruta"].startswith(str(tmp_path / "fotos"))
+
+
+def test_la_rueda_no_cambia_la_escena_sin_foco_un_clic_usa_el_entorno_y_esc_cierra(ventana):
+    """P-661: la rueda cambiaba un valor que nadie había tocado, el entorno pedía doble clic y Esc no cerraba."""
+    ventana.show()
+    ventana.activateWindow()
+    ventana.mostrar_escena()
+    p = ventana.panel_escena
+    antes = (p.brillo.valor(), p.preset.currentIndex())
+    for w in (p.brillo.slider, p.brillo.caja, p.preset):
+        QApplication.sendEvent(w, QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt.NoButton,
+                                              Qt.NoModifier, Qt.NoScrollPhase, False))
+    assert (p.brillo.valor(), p.preset.currentIndex()) == antes
+    it = next(p.lista_entornos.item(i) for i in range(p.lista_entornos.count())
+              if p.lista_entornos.item(i).data(Qt.UserRole) != ventana.lienzo.escena["entorno"])
+    p.lista_entornos.itemClicked.emit(it)
+    assert ventana.lienzo.escena["entorno"] == it.data(Qt.UserRole)
+    ventana.activateWindow()
+    p.brillo.caja.setFocus()
+    QApplication.processEvents()
+    QTest.keyClick(p.brillo.caja, Qt.Key_Escape)
+    assert p.isHidden()
+
+
+@pytest.mark.parametrize("forma", [16 / 9, 1.0, 3.0])
+def test_el_marco_muestra_lo_que_entra_en_la_foto(ventana, forma):
+    """P-666: no se sabía qué quedaba adentro. Las esquinas de la foto caen en las esquinas del marco."""
+    lienzo = ventana.lienzo
+    lienzo.resize(800, 500)
+    lienzo.set_marco(forma)
+    lienzo.marco.resize(lienzo.size())
+    hueco = lienzo.marco.hueco()
+    assert hueco.width() / hueco.height() == pytest.approx(forma)
+    proy, vista = rc.matrices_camara(lienzo.camara_dict(), forma)          # las de la imagen final
+    inversa = np.linalg.inv(proy @ vista)
+    for x, y, esquina in ((-1, 1, hueco.topLeft()), (1, -1, hueco.bottomRight())):
+        punto = inversa @ (x, y, 0.5, 1.0)
+        en_pantalla = lienzo.proyectar(punto[:3] / punto[3])
+        assert (en_pantalla.x(), en_pantalla.y()) == pytest.approx((esquina.x(), esquina.y()), abs=0.5)
+
+
+def test_cada_vista_tiene_su_icono(ventana):
+    """P-663: las cuatro vistas llevaban el ícono del lienzo."""
+    claves = ["vista_iso", "vista_frente", "vista_arriba", "vista_derecha", "lienzo"]
+    dibujos = {bytes(ventana.acciones[c].icon().pixmap(32, 32).toImage().constBits()) for c in claves}
+    assert len(dibujos) == len(claves)
+
+
+def test_foto_de_la_pieza_en_un_clic_y_por_la_api(ventana, monkeypatch, tmp_path):
+    """P-668: publicar una pieza pedía elegir tamaño, fondo y encuadre."""
+    monkeypatch.setattr(ventana, "_ruta_defecto", lambda *_a, **_k: tmp_path / "foto.png")
+    ventana.lienzo.vista("frente")
+    antes, escena = ventana.lienzo.camara_dict(), ventana.lienzo.escena
+    ventana.acciones["foto"].trigger()
+    assert ventana.lienzo.camara_dict() == antes and ventana.lienzo.escena == escena       # no mueve lo que se ve
+    api_ = _llamar(ventana.sesion, "render_image", photo=True, view="front", path=str(tmp_path / "api.png"))
+    for ruta in (tmp_path / "foto.png", tmp_path / "api.png"):
+        with Image.open(ruta) as im:
+            assert im.size == (1600, 1200)
+            a = np.asarray(im.convert("RGB"), int)
+        assert (a[5, 5] > 200).all()                                          # fondo claro
+        pieza = np.abs(a - a[5, 5]).sum(axis=2) > 30
+        columnas = np.flatnonzero(pieza[:600].any(axis=0))
+        assert 40 < columnas[0] < 500 and 1100 < columnas[-1] < 1560           # grande, entera y con aire
+    assert api_["width"] == 1600
+
+
+def test_sin_placa_el_panel_de_escena_muestra_una_miniatura(ventana, monkeypatch):
+    """P-667: sin placa de video la escena se ajustaba a ciegas."""
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: False)
+    ventana.mostrar_escena()
+    etiqueta = ventana.panel_escena.miniatura
+    QTest.qWait(600)
+    assert not etiqueta.isHidden() and etiqueta.pixmap().size().width() == 320
+    antes = etiqueta.pixmap().toImage()
+    ventana.panel_escena.exposicion.caja.setValue(3.0)
+    QTest.qWait(600)
+    assert etiqueta.pixmap().toImage() != antes
+
+
+def test_con_placa_no_hay_miniatura(ventana, monkeypatch):
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: True)
+    ventana.mostrar_escena()
+    QTest.qWait(500)
+    assert ventana.panel_escena.miniatura.isHidden()
+
+
+def test_hay_aspectos_de_filamento():
+    """P-670: ningún aspecto se parecía a una pieza impresa."""
+    s = api.Sesion()
+    _llamar(s, "create_box", length=10, width=10, height=10)
+    for nombre in ("Filamento - PLA mate", "Filamento - PLA seda", "Filamento - PETG translúcido"):
+        _llamar(s, "set_appearance", appearance=nombre, bodies=list(s.doc.estado_final.cuerpos))
+    assert rc.aspecto("Filamento - PETG translúcido")[1]["transparencia"] > 0
+
+
+def test_los_botones_llevan_nombre_y_los_atajos_se_pueden_elegir(ventana, monkeypatch):
+    """P-671: botones sin nombre y ningún comando con atajo."""
+    textos = {b.text() for b in ventana.cinta.findChildren(QToolButton)
+              if b.toolButtonStyle() == Qt.ToolButtonTextUnderIcon}
+    assert {"Aspecto", "Escena", "Renderizar", "Foto", "Terminar"} <= textos
+    assert ventana.acciones["aspecto"].shortcut().toString() == "A"
+    assert "render_escena" in atajos.CATALOGO and not ventana.acciones["escena"].shortcut().toString()
+    ventana.prefs = {"atajos/teclas": '{"render_escena": "E", "render_vista_frente": "1"}'}
+    ventana._aplicar_atajos()
+    ventana.show()
+    ventana.activateWindow()
+    ventana.lienzo.setFocus()
+    QApplication.processEvents()
+    QTest.keyClick(ventana.lienzo, Qt.Key_E)
+    assert not ventana.panel_escena.isHidden()
+    QTest.keyClick(ventana.lienzo, Qt.Key_1)
+    assert np.allclose(ventana.lienzo.R[2], [0, -1, 0], atol=0.01)
+
+
+def test_una_preferencia_rota_no_impide_saber_la_forma_de_la_foto(ventana, tmp_path):
+    ajustes = QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)
+    ajustes.setValue("render/tamano", "cualquier cosa")
+    ventana.prefs = type("P", (), {"q": ajustes})()
+    assert ventana._marco_recordado() == pytest.approx(16 / 9)
+
+
+def test_la_miniatura_sigue_los_cambios_del_diseno(ventana, monkeypatch):
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: False)
+    ventana.mostrar_escena()
+    QTest.qWait(600)
+    antes = ventana.panel_escena.miniatura.pixmap().toImage()
+    _llamar(ventana.sesion, "create_cylinder", diameter=8, height=30, x=25)
+    ventana.actualizar()
+    QTest.qWait(600)
+    assert ventana.panel_escena.miniatura.pixmap().toImage() != antes

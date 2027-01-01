@@ -357,8 +357,9 @@ def test_los_gratis_de_opencode_en_gris_y_el_error_una_sola_vez(abrir):
     s._lista["modelos"] = ["openai/x", "opencode/beam-free"]
     s._mostrar_modelos()
     modelo = s.modelo.model()
-    assert modelo.item(1).isEnabled() and not modelo.item(2).isEnabled()
-    assert "No disponible" in s.modelo.itemData(2, Qt.ToolTipRole)
+    gris = s.modelo.findData("opencode/beam-free")
+    assert modelo.item(1).isEnabled() and not modelo.item(gris).isEnabled() and not modelo.item(gris - 1).isEnabled()
+    assert "No disponible" in s.modelo.itemData(gris, Qt.ToolTipRole)
     dichos = []
     panel._agregar_texto = lambda texto, rol="": dichos.append(texto) or QLabel()
     panel._error_dicho = None

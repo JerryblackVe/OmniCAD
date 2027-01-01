@@ -95,7 +95,7 @@ def set_render_scene(sesion, environment: str | None = None, brightness: float |
     focal_length: distancia focal en mm, acotada a 8..300.
     exposure: exposición en EV, acotada a -6..6.
     canvas_high_quality: activa la alta calidad en el lienzo.
-    canvas_supersampling: supermuestreo del lienzo, de 1 a 3.
+    canvas_supersampling: suavizado del lienzo (supermuestreo), de 1 a 3.
     preset: preajuste de KeyShot (performance, basic, product, interior, jewelry); se aplica primero y los demás
         valores indicados lo pisan. get_render_scene dice cuál coincide con la escena, o custom.
     """
@@ -252,20 +252,24 @@ def render_image(sesion, width: int = 1280, height: int = 720,
                  quality: Literal["draft", "standard", "final"] = "standard",
                  transparent_background: bool = False, path: str | None = None, overwrite: bool = False,
                  view: Literal["iso", "front", "back", "top", "bottom", "left", "right"] | None = None,
-                 direction: list[float] | None = None, bodies: list[str] | None = None):
+                 direction: list[float] | None = None, bodies: list[str] | None = None, photo: bool = False):
     """
     width: ancho de la imagen, de 16 a 4096 píxeles.
     height: alto de la imagen, de 16 a 4096 píxeles.
     preset: tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
-    quality: draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25
-        megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
+    quality: draft (1×), standard (2×) o final (3×) de suavizado; si el tamaño no entra en el tope de 25
+        megapíxeles, se baja el suavizado lo justo (nunca menos de 1×) y se avisa.
     transparent_background: true genera un PNG RGBA con fondo transparente.
     path: ruta .png, .jpg o .jpeg opcional, en una carpeta existente. El JPG no admite fondo transparente.
     overwrite: true permite reemplazar un archivo existente.
     view: vista estándar; reemplaza la cámara guardada solo para esta imagen.
     direction: vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
     bodies: ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
+    photo: «Foto de la pieza»: 1600 × 1200, fondo claro y la pieza encuadrada con margen desde el ángulo de la cámara
+        guardada (o view/direction); reemplaza a width, height y preset.
     """
+    if photo:
+        (width, height), preset = rc.TAMANO_FOTO, None
     width, height, ss, aviso = _tamano(width, height, preset, quality)
     if aviso:
         sesion.avisar(aviso)
@@ -291,7 +295,15 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     cuerpos = _cuerpos_del_render(sesion, bodies)
     cajas = _cajas(cuerpos)
     cam = datos["camara"]
-    if not cam or view is not None or direction is not None:
+    if photo:
+        escena = {**escena, **rc.ESCENA_FOTO}
+        aspecto = ancho_muestra / alto_muestra
+        R = cam["R"] if cam and view is None and direction is None \
+            else _encuadrar(escena, cajas, aspecto, view, direction)[0]["R"]
+        fov = rc.focal_a_fov(escena["focal"])
+        distancia, centro = _distancia(np.asarray(R, float), _esquinas([c for c in cajas.values() if c]), aspecto, fov)
+        cam = rc.camara(R, centro, distancia * rc.MARGEN_FOTO, fov)
+    elif not cam or view is not None or direction is not None:
         cam, _ = _encuadrar(escena, cajas, ancho_muestra / alto_muestra, view, direction)
     elif cam.get("auto") is not None:
         elegidas = [caja for cid, caja in cajas.items() if caja and (not cam["auto"] or cid in cam["auto"])]
