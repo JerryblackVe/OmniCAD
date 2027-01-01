@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · B-2566, pared fina en curvas libres.** Si el desfase normal falla, `banda_cerrada` corta el plano con las curvas desfasadas. 144 de 144 combinaciones (antes 31). Prueba `test_b2566_pared_fina_curvas_libres.py`. Trazados ultra: hasta 24 s. Falta verlo en la ventana.
 - **2027-01-01 · P-663, parte de la API.** `render_image` elige motor (cpu o gpu) y `list_render_gallery` lista lo hecho, sin borrar. Prueba `test_render_motor_galeria.py`. Con placa real, sin probar.
 - **2027-01-01 · Ocho muestras más, aprobadas por Gerardo («si»).** P-706 a P-709, H-127, H-128, P-732 a P-734 (`item/MOD2-056`) y P-687, P-696, P-697 (`item/PLUG3-056`). Avisos con boquilla 0,4 y cama 256 fijas. Sin Windows ni mouse real.
 - **2027-01-01 · Plugins, auditoría (0.5.6).** Cortar y unir 2.1.8, Anotaciones 1.0.7 y Trazador 1.4.6: B-2559, B-2560, B-2562, B-2563, B-2565, B-2567, B-2570, B-2571, B-2573, P-686, P-688 y P-703. B-2566 cambia de causa: es la extrusión con pared fina. Sin Windows.
