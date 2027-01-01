@@ -31,7 +31,10 @@ LADOS = {"dx": ("Corrido a la derecha", "Corrido a la derecha", "Corrido a la iz
          "rx": ("Inclinada hacia adelante", "Inclinada hacia adelante", "Inclinada hacia atrás"),
          "ry": ("Inclinada a la derecha", "Inclinada a la derecha", "Inclinada a la izquierda")}
 UNIDAD = {"dx": "mm", "dy": "mm", "altura": "mm", "giro": "deg", "rx": "deg", "ry": "deg"}
-GUIA = ("1 de 2: tocá qué parte de tu pieza", "2 de 2: tocá adónde va (otra pieza o la cama)")
+GUIA = ("1 de 2: tocá tu parte", "2 de 2: tocá adónde va (esquina, borde, lado, agujero o la cama)")
+NOMBRE_DE_PARTE = {"Esta esquina": "esquina", "El medio de este borde": "medio de borde", "Este borde": "borde",
+                   "Esta cara": "lado", "El centro de esta cara": "centro de lado", "Este círculo": "círculo",
+                   "El centro de este círculo": "centro de círculo", "Este redondo": "redondo"}
 IMAN_PUNTO_PX, IMAN_LINEA_PX = 12, 8
 LADO_CHICO = 48        # una pieza que se ve más chica que esto: solo se tocan los lados de su caja
 LADO_UTIL = 24         # una cara plana que se ve más angosta que esto (o una curva) vale como el lado de su caja
@@ -43,6 +46,19 @@ AYUDA_TOQUE = "Tocá un lado, un borde o una esquina"
 def signado(grados):
     """El mismo ángulo, de −180 a 180."""
     return 180 - (180 - grados) % 360
+
+
+def _nombre_de(r):
+    """La parte, en una palabra: para el cartel de «qué con qué»."""
+    if r.get("agujero") or "agujero" in r["texto"]:
+        return "agujero"
+    return NOMBRE_DE_PARTE.get(r["texto"], "punto")
+
+
+def _con_que(a, b):
+    if b["texto"] == "La cama":
+        return f"{_nombre_de(a).capitalize()} sobre la cama"
+    return f"{_nombre_de(a).capitalize()} con {_nombre_de(b)}"
 
 
 def _puesta(r, m):
@@ -95,6 +111,8 @@ class _Dibujo(QWidget):
         aviso, blanco = QColor(temas.color("aviso")), QColor(temas.color("texto"))
         if c.parte is not None and c.juntando is None:
             self._parte(p, c.parte["r"], c.matriz_de_la_vista(), fuerte=True)
+        if c.juntando is not None and c.juntando["a"] is not None:
+            self._parte(p, c.juntando["a"], None, fuerte=False)
         if c.resalte is not None:
             self._parte(p, c.resalte, c.matriz_resalte, fuerte=False)
         if c.fantasma is not None:
@@ -113,6 +131,18 @@ class _Dibujo(QWidget):
                 p.setPen(QPen(blanco, 3))
                 p.setBrush(aviso)
                 p.drawEllipse(asa["punto"], RADIO_PUNTO, RADIO_PUNTO)
+        marcas = [] if c.juntando is None or c.juntando["a"] is None else [c.juntando["a"]["p"], c.marca]
+        donde = [None if x is None else c.visor.proyectar(x) for x in marcas]
+        if len(donde) == 2 and all(q is not None for q in donde):
+            p.setPen(QPen(aviso, 3, Qt.DashLine))
+            p.drawLine(*donde)
+        for n, q in enumerate(donde, 1):       # 1: tu parte; 2: adónde va
+            if q is None:
+                continue
+            p.setPen(QPen(blanco, 3))
+            p.setBrush(aviso)
+            p.drawEllipse(q, RADIO_PUNTO + 2, RADIO_PUNTO + 2)
+            p.drawText(QRectF(q.x() - 12, q.y() - 12, 24, 24), Qt.AlignCenter, str(n))
         for texto, donde in c.carteles:
             fm = p.fontMetrics()
             caja = QRectF(donde.x(), donde.y(), fm.horizontalAdvance(texto) + 20, fm.height() + 10)
@@ -178,7 +208,7 @@ class ControlMoverFacil(QObject):
         self.parte = None                      # lo tocado y con asa: {"tipo", "r", "p", "u", "base"} (coordenadas del modelo)
         self.eje_giro, self.girado = 2, 0.0    # el último eje del mundo con que se giró y cuánto va del giro en curso
         self._eje_en_curso = None
-        self.juntando = self.previa = None     # el paso de «Juntar» y la posición que muestra antes del segundo clic
+        self.juntando = self.previa = self.marca = None   # el paso de «Llevar a…», cómo quedaría y dónde va el «2»
         self.union = None                      # (punto, eje, clase) de lo último que se juntó
         self._ancla = None                     # del último giro: (pose que quedó, pose sin ajustar, altura, apoyos)
         self.fija = None                       # al editar un paso, su pieza
@@ -393,14 +423,16 @@ class ControlMoverFacil(QObject):
         self.escribir(pos)
 
     def _que_quedo(self, pos, hallados, freno):
-        """El cartel del imán: «Pegada a» es solo lo que de verdad toca; lo demás queda «Alineada con»."""
+        """El cartel del imán: «Pegada a» es solo lo que de verdad toca; dos lados al ras son «Parejas» y lo demás queda
+        «Alineada con»."""
         toca = {o.nombre for o in self.otras() if mf.se_tocan(self.pieza, pos, o)}
         pegada = [t for t, n in hallados if t == "la cama" or n in toca and t.startswith("cara")]
-        alineada = [t for t, n in hallados if t not in pegada]
+        parejas = [t for t, _n in hallados if t not in pegada and t.startswith("borde de ")]
+        alineada = [t for t, _n in hallados if t not in pegada and t not in parejas]
         if freno is not None and not any(freno.nombre in t for t in pegada):
             pegada.insert(0, f"cara de {freno.nombre}")
-        partes = [f"{verbo} {' y '.join(dict.fromkeys(t))}" for verbo, t in (("Pegada a:", pegada),
-                                                                             ("Alineada con:", alineada)) if t]
+        partes = [f"{verbo} {' y '.join(dict.fromkeys(t))}" for verbo, t in (
+            ("Pegada a:", pegada), ("Parejas:", parejas), ("Alineada con:", alineada)) if t]
         return " · ".join(partes)
 
     # ------------------------------------------------------------ botones
@@ -554,17 +586,20 @@ class ControlMoverFacil(QObject):
 
     # ------------------------------------------------------------ juntar
     def juntar(self, si=True):
-        """Entra (o sale) de «Juntar»: dos toques, primero en la pieza y después en el destino."""
+        """Entra (o sale) de «Llevar a…»: dos toques, primero en tu pieza y después en el destino. Con algo ya tocado,
+        esa es tu parte y falta solo el destino."""
         if not si or self.pieza is None:
             return self.salir_de_juntar()
-        self.juntando, self.previa, self.resalte = {"a": None}, None, None
-        self.cartel, self.guias = "", []
+        a = None if self.parte is None else _puesta(self.parte["r"], mf.matriz(self.pieza, self.pos))
+        self.tocar_parte(None)
+        self.juntando, self.previa, self.marca = {"a": a}, None, None
+        self.tocado, self.cartel, self.guias = True, "", []
         self.boton_juntar.setChecked(True)
         self.visor.setFocus()
         self.refrescar()
 
     def salir_de_juntar(self):
-        activo, self.juntando, self.previa, self.resalte = self.juntando, None, None, None
+        activo, self.juntando, self.previa, self.resalte, self.marca = self.juntando, None, None, None, None
         if hasattr(self, "boton_juntar"):
             self.boton_juntar.setChecked(False)
         if activo is not None:
@@ -759,12 +794,15 @@ class ControlMoverFacil(QObject):
         return (self.centro() if self.parte["tipo"] == "lado" else p), u
 
     def destino(self, pos):
-        """Lo que hay bajo el cursor para el paso en que está «Juntar»."""
+        """Lo que hay bajo el cursor para el paso en que está «Llevar a…»."""
         propia = (self.pieza.id, mf.matriz(self.pieza, self.pos))
         if self.juntando["a"] is None:
             return self.rasgo_bajo(pos, [propia]) or self._agujero_bajo(pos, propia)
         otras = [(i, None) for i in self.piezas if i != self.pieza.id or self.copiar]
-        return self.rasgo_bajo(pos, otras, cama=True)
+        r = self.rasgo_bajo(pos, otras, cama=True)
+        if r is None or r["clase"] == "plano":        # el medio de un agujero: ahí no hay cara que tocar
+            r = next((h for h in (self._agujero_bajo(pos, o) for o in otras) if h is not None), r)
+        return r
 
     def resultado_de_juntar(self, a, b):
         """(posición, unión, aviso o "") o (None, None, motivo)."""
@@ -870,17 +908,18 @@ class ControlMoverFacil(QObject):
         return None
 
     def sobre(self, pos):
-        """«Juntar» con el mouse encima: resalta lo que se va a tocar y, en el paso 2, muestra cómo queda."""
+        """«Llevar a…» con el mouse encima: resalta lo que se va a tocar y, en el paso 2, muestra cómo queda."""
         r = self.destino(pos)
-        self.resalte, self.matriz_resalte, self.previa = r, None, None
+        self.resalte, self.matriz_resalte, self.previa, self.marca = r, None, None, None
         self.cartel = "" if r is None else r["texto"]
         if r is not None and self.juntando["a"] is not None:
-            previa, _union, motivo = self.resultado_de_juntar(self.juntando["a"], r)
-            self.previa, self.cartel = previa, motivo or r["texto"]
+            previa, union, motivo = self.resultado_de_juntar(self.juntando["a"], r)
+            self.previa, self.cartel = previa, motivo or _con_que(self.juntando["a"], r)
+            self.marca = None if union is None else union[0]
         self.refrescar()
 
     def tocar(self, pos):
-        """Un clic de «Juntar»."""
+        """Un clic de «Llevar a…»."""
         r = self.destino(pos)
         if r is None:
             return
@@ -890,14 +929,15 @@ class ControlMoverFacil(QObject):
             return
         meta, union, motivo = self.resultado_de_juntar(self.juntando["a"], r)
         if meta is None:
-            self.previa, self.resalte, self.cartel = None, r, motivo
+            self.previa, self.resalte, self.cartel, self.marca = None, r, motivo, None
             self.refrescar()
             return
+        hecho = _con_que(self.juntando["a"], r)
         self.salir_de_juntar()
         antes = self._foto()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
-        self.union, self.modo, self.parte = union, "plano", None
-        self.cartel = motivo or ("¡Juntas!" if toca else "Quedaron alineadas, sin tocarse")
+        self.union, self.modo = union, "plano"
+        self.cartel = motivo or (hecho if toca else f"{hecho}: quedaron alineadas, sin tocarse")
         self.escribir(meta)
         self.anotar(antes)
         self.refrescar()
@@ -1366,7 +1406,8 @@ class ControlMoverFacil(QObject):
         if self.cartel:
             junto = dibujo                              # el cartel, pegado a la pieza
             if self.resalte is not None and self.juntando is not None:     # el nombre, al lado de lo que se va a tocar
-                junto = self._en_pantalla(self.resalte["dibujo"], mvp) or junto
+                junto = (self._en_pantalla([self.marca], mvp) if self.marca is not None
+                         else self._en_pantalla(self.resalte["dibujo"], mvp)) or junto
             r = self._colocar(fm.horizontalAdvance(self.cartel) + 20, alto, junto, [*zonas, (dibujo, 20)])
             self.carteles.append((self.cartel, QPointF(r.topLeft())))
 

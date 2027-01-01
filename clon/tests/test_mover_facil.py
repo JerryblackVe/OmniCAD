@@ -150,7 +150,7 @@ def test_iman_a_borde_y_centro_con_cartel_y_guia(abrir):
     v, _p, c = abrir()
     _arrastrar_pieza(v, c, -20, 6)                        # y de la pieza quedaría en [-4, 16]: el borde de la base es 15
     assert np.allclose(c.pos[:2], [-20, 5])
-    assert "borde de Cuerpo1" in c.cartel and c.cartel.startswith("Alineada con: ")      # no se tocan
+    assert "Parejas: borde de Cuerpo1" in c.cartel and "Pegada" not in c.cartel      # no se tocan
     assert "mover_facil_guias" in v.visor._capas
     _arrastrar_pieza(v, c, 0, -4)
     assert np.allclose(c.pos[:2], [-20, 0]) and "centro de" in c.cartel
@@ -1219,3 +1219,39 @@ def test_como_estaba_se_puede_deshacer_y_frenar_se_puede_apagar(abrir):
     c.boton_frenar.setChecked(False)
     _arrastrar_pieza(v, c, -80, 0)
     assert c.pos[0] == -80                              # se mete en la base: el freno está apagado
+
+
+# ---------------------------------------------------------------- Llevar a…
+def test_llevar_con_algo_ya_tocado_pide_solo_el_destino(abrir):
+    v, _p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    _tocar(v, (70, -10, 15))                                       # la esquina de adelante, con su asa
+    assert c.parte["tipo"] == "punto"
+    _boton(c, c.boton_juntar)
+    assert c.juntando["a"]["texto"] == "Esta esquina" and c.asas is None
+    assert [t for t, _d in c.carteles if t.startswith("2 de 2")]
+    _pasar(v, (20, -15, 10))
+    assert c.cartel == "Esquina con esquina" and c.fantasma is not None and np.allclose(c.pos, 0)
+    assert np.allclose(c.marca, (20, -15, 10), atol=1e-5)
+    _tocar(v, (20, -15, 10))
+    assert c.juntando is None and c.fantasma is None and c.cartel == "Esquina con esquina"
+    assert np.allclose(_llevar(mf.matriz(c.pieza, c.pos), np.array((70, -10, 15))), (20, -15, 10), atol=1e-5)
+    _boton(c, c.boton_deshacer)
+    assert np.allclose(c.pos, 0)
+
+
+def test_llevar_un_lado_sobre_la_cama_y_al_medio_de_un_agujero(abrir):
+    def base_con_agujero(s):
+        assert api.llamar(s, "create_cylinder", {"diameter": 12, "height": 30, "x": 0, "z": -5, "name": "broca"})["ok"]
+        assert api.llamar(s, "boolean_operation", {"target": BASE, "tools": ["broca"], "operation": "cut"})["ok"]
+
+    v, _p, c = abrir(extra=base_con_agujero)
+    _iso(v)
+    c.elegir(PIEZA)
+    c.juntar()
+    _tocar(v, (70, -10, 15))
+    _pasar(v, (1.5, 1.5, 10))                                      # adentro del agujero, lejos de su borde y centro
+    assert c.cartel == "Esquina con agujero"
+    _tocar(v, (1.5, 1.5, 10))
+    assert np.allclose(_llevar(mf.matriz(c.pieza, c.pos), np.array((70, -10, 15)))[:2], (0, 0), atol=1e-5)
