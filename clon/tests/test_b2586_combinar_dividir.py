@@ -51,6 +51,9 @@ def _sesion_danada():
     s = api.Sesion()
     paso = OpOperacionBase.desde_cuerpos(s.doc.nuevo_id(), [_Cuerpo(_cono_danado())])
     s.doc.agregar(paso)
+    paso.reparar_curvas = False          # cuerpo que ya viene dañado (si no, el paso nuevo lo repara al nacer)
+    s.doc.olvidar_memoria()
+    s.doc.recalcular()
     cid = next(iter(s.doc.estado_final.cuerpos))
     X(s, "create_box", length=30, width=50, height=20, x=15, z=-5, name="T")
     return s, cid
@@ -80,9 +83,9 @@ def test_b2586_paso_guardado_no_repara_pero_avisa():
     s, cid = _sesion_danada()
     X(s, "boolean_operation", target=cid, tools=["T"], operation="cut", keep_tools=True)
     op = s.doc.operaciones[-1]
-    op.p["version_combinar"] = 1
+    op.reparar_curvas = False                # paso de antes de la 0.5.6
     s.doc.recalcular()
-    assert "dañado" in s.doc.resultados[-1].mensaje, s.doc.resultados[-1]
+    assert any("dañado" in (r.mensaje or "") for r in s.doc.resultados), s.doc.resultados
 
 
 def test_b2586_receta_vieja_toma_version_1():

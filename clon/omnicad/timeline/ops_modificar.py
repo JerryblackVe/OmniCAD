@@ -837,7 +837,7 @@ class OpDividirCara(Operacion):
 class OpDividirCuerpo(Operacion):
     """Dividir cuerpo de Fusion [SLD-SPLIT-BODY-SOLID]: el cuerpo queda partido en varios cuerpos."""
     TIPO, ETIQUETA, ICONO = "dividir_cuerpo", "Dividir cuerpo", "⊘"
-    # version_dividir 2 (B-2586, B-2592): repara curvas dañadas y descarta láminas sin volumen
+    # version_dividir 2 (B-2592): descarta láminas sin volumen
     PARAMS = {"cuerpo": "", "herramienta": None, "extender": True, "version_dividir": 2}
     migrar_receta = _migrador("version_dividir")
 
@@ -849,12 +849,9 @@ class OpDividirCuerpo(Operacion):
             raise ErrorOperacion("Elegí el cuerpo a dividir y la herramienta.")
         c = estado.cuerpo(self.p["cuerpo"])
         nuevo = _version_de(self.p, "version_dividir") == 2
-        forma, danada = _sm().revisar_curvas(c.forma, nuevo)
-        if danada:
-            ctx.aviso(f"⚠ {c.nombre} está dañado: revisá el resultado")
-        partes = _sm().dividir_cuerpo(forma, _herramienta(self.p["herramienta"], estado),
+        partes = _sm().dividir_cuerpo(c.forma, _herramienta(self.p["herramienta"], estado),
                                       extender=self.p["extender"])
-        if geo.solidos(forma):
+        if geo.solidos(c.forma):
             utiles = [p for p in partes if not geo.sin_volumen(p)]
             if nuevo:
                 partes = utiles
