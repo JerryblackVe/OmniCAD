@@ -584,3 +584,12 @@ def test_si_no_se_puede_leer_el_diseno_dibujar_en_se_aplica_igual_y_se_recupera(
         assert lado() == pytest.approx(50)                       # sin pieza que medir: la medida fija
     _anotar(s, "pincel", "x", "#00FF00", 3, dibujar_en="xy")
     assert lado() < 40                                           # vuelve a medir la caja de 20 mm
+
+
+def test_p699_la_separacion_admite_decimales_y_unidades(cargar):
+    s = api.Sesion()
+    _caja(s)
+    for escrito, mm in (("2,5", 2.5), ("1 cm", 10.0), (-4, -4.0)):
+        assert _anotar(s, "pincel", "x", "#FF0000", 3, dibujar_en="xy", desplazamiento=escrito)["offset_mm"] == mm
+    r = api.llamar(s, "plugin_anotaciones__anotar", {"values": {"dibujar_en": "xy", "desplazamiento": "hola"}})
+    assert not r["ok"] and "Separación" in r["mensaje"], r

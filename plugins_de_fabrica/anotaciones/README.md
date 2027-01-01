@@ -33,7 +33,7 @@ arranque (P-570). Versiones nuevas: Archivo › Plugins › Actualizar….
 1. **Anotar** (UTILIDADES › COMPLEMENTOS): la tarjeta queda abierta. Elegí
    herramienta, dónde dibujar (Libre / Cara / Piso / Frente / Lado), color y
    grosor: todo vale al momento. Al volver a abrirla queda como la dejaste.
-   En «Más opciones»: la separación del plano (mm enteros) y el tamaño de letra
+   En «Más opciones»: la separación del plano (admite «2,5» o «1 cm») y el tamaño de letra
    del Texto. El campo Texto sale con la herramienta Texto.
 2. Dibujá con el mouse sobre la vista (el texto va con un clic en su lugar).
    En una cara, el primer clic tiene que tocar una cara de la pieza.
