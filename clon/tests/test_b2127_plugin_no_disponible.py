@@ -34,7 +34,7 @@ def test_aceptar_segun_lo_que_dice_el_plugin(ventana, monkeypatch, caso):  # noq
         assert panel.boton_ok.isEnabled(), panel.mensaje.text()
 
 
-def test_b2579_el_impedimento_sale_como_error_y_el_resultado_no_miente(ventana, monkeypatch):
+def test_b2579_el_impedimento_sale_como_error_y_el_resultado_no_miente(ventana, monkeypatch):  # noqa: F811
     plugin = sdk.Plugin("b2579")
     plugin.accion("medir", "Medir", [("n", "Copias", "entero", {"minimo": 1, "maximo": 150}),
                                      ("r", "Resultado", "calculado", {"calcular": lambda v, _e: f"⚠ No entra {v['n']}."
