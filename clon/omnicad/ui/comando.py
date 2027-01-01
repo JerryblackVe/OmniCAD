@@ -1871,13 +1871,13 @@ class PanelComando(QFrame):
         alto que dejó la vez anterior)."""
         natural = self.desplazador.widget().sizeHint().height() + 2 * self.desplazador.frameWidth()
         frase = self.banner_simple
-        if frase is not None and temas.letra_pct() > 100:      # F6: sin lugar, el dibujo con la frase se pliega (queda «?»)
+        if frase is not None:      # F4, F6: sin lugar, el dibujo con la frase se pliega (queda «?»)
             puesta = 0 if frase.isHidden() else frase.height() + self.layout().spacing()
             alto_frase = frase.heightForWidth(frase.width()) + self.layout().spacing()
             cabe = natural + self.height() - self.desplazador.height() - puesta + alto_frase <= disponible
             if cabe == frase.isHidden():
                 # la tarjeta no cambia de ancho: lo que ocupaba la frase lo usan los campos (no salen cortados)
-                self.desplazador.setFixedWidth(self.ancho_panel if cabe else max(self.ancho_panel, self.width()))
+                self.desplazador.setFixedWidth(self.ancho_panel if cabe else max(self.ancho_panel, self.contentsRect().width()))
                 frase.setVisible(cabe)
                 self.adjustSize()
         otros = self.height() - self.desplazador.height()

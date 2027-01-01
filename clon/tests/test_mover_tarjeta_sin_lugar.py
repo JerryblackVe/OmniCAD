@@ -57,3 +57,16 @@ def test_letra_al_150_en_ventana_chica_se_ve_lo_principal(abrir):
 def test_con_lugar_la_tarjeta_queda_como_siempre(abrir):
     p = abrir(100, 1920, 1032)
     assert p.banner_simple.isVisible()
+
+
+def test_al_arrastrar_el_resumen_de_mas_opciones_sale_entero(abrir):
+    p = abrir(100, 1366, 640)
+    p.set_valor("dx", "19")
+    QTest.qWait(500)
+    assert p.seccion.resumen.isVisible() and _entero(p, p.seccion.resumen)
+    assert p.banner_simple.isHidden()
+    v = p.ctx.ventana
+    ancho = p.width()
+    v.resize(1366, 900)                          # vuelve el lugar: vuelven la frase y el ancho de siempre
+    QTest.qWait(500)
+    assert p.banner_simple.isVisible() and abs(p.width() - ancho) <= 2
