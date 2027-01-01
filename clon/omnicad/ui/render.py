@@ -27,6 +27,7 @@ import json
 import logging
 import math
 import errno
+import io
 import os
 import time
 import weakref
@@ -34,16 +35,18 @@ from pathlib import Path
 
 import numpy as np
 from OpenGL import GL
+from PIL import Image
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap,
                            QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
-                               QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit,
+                               QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, api, deshabilitado
+from ..api.herramientas_render import TOPE_PIXELES     # un solo tope de imagen para la ventana y la API (B-2527)
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
 from ..nucleo.geometria import ErrorGeometria
@@ -1029,6 +1032,7 @@ class LienzoRender(Visor3D):
         """Imagen RGBA uint8 (alto, ancho, 4) de la vista actual a la resolución pedida. motor "gl" usa el camino
         GLSL en un framebuffer propio (si no hay OpenGL cae al de CPU); "cpu" usa `render_cpu.renderizar`."""
         ancho, alto, ss = int(ancho), int(alto), max(1, int(supermuestreo))
+        self.ultimo_ss = ss
         if ancho < 1 or alto < 1:
             raise ErrorGeometria("La imagen debe medir al menos 1 × 1 píxel.")
         if motor == "gl" and self.gl_disponible():
@@ -1052,6 +1056,7 @@ class LienzoRender(Visor3D):
                 ss -= 1
             if max(ancho, alto) > maximo:
                 raise ErrorGeometria(f"La imagen supera el máximo GL ({maximo} px).")
+            self.ultimo_ss = ss
             final = self._fbo("final", ancho, alto)
             res = 4096 if ss >= 3 else 2048
             self._pintar(final.id, ancho, alto, lienzo=False, ss=ss, transparente=transparente, res_sombras=res)
@@ -1546,6 +1551,25 @@ MPX_LENTO = 16          # megapíxeles desde los que el diálogo avisa que el re
 FILTRO_PNG = "Imagen PNG (*.png)"
 
 
+def _texto_enorme(ancho, alto):
+    return (f"{ancho * alto / 1e6:.0f} megapíxeles: el máximo es {TOPE_PIXELES // 10**6} (por ejemplo 5000 × 5000). "
+            "Achicá el tamaño.")
+
+
+class _Render(dict):
+    """Un render de la galería. La imagen se guarda como PNG en memoria (B-2527: entera eran 4 bytes por píxel) y se
+    vuelve a abrir al pedir r["imagen"]."""
+
+    def __init__(self, datos):
+        buf = io.BytesIO()
+        Image.fromarray(datos["imagen"]).save(buf, "PNG", compress_level=1)
+        super().__init__(datos, imagen=buf.getvalue())
+
+    def __getitem__(self, clave):
+        valor = super().__getitem__(clave)
+        return np.asarray(Image.open(io.BytesIO(valor))) if clave == "imagen" else valor
+
+
 def _motivo_guardado(e):
     """Por qué no se pudo escribir la imagen, en castellano (el texto del sistema viene en inglés)."""
     if not isinstance(e, OSError):
@@ -1613,7 +1637,8 @@ class DialogoRenderizar(QDialog):
         zona, self.icono_mensaje, self.mensaje = fila_mensaje(ANCHOS["ancho"])
         f.addRow(zona)
         botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        botones.button(QDialogButtonBox.Ok).setText("Capturar" if captura else "Renderizar")
+        self.aceptar = botones.button(QDialogButtonBox.Ok)
+        self.aceptar.setText("Capturar" if captura else "Renderizar")
         botones.accepted.connect(self.accept)
         botones.rejected.connect(self.reject)
         f.addRow(botones)
@@ -1641,7 +1666,12 @@ class DialogoRenderizar(QDialog):
         """Avisos que no impiden renderizar: la carpeta de destino no existe (la imagen se haría y no se podría guardar) o
         la imagen es tan grande que tarda y gasta memoria."""
         mpx = self.ancho.value() * self.alto.value() / 1e6
-        if self._carpeta_ausente is not None:
+        nivel = "aviso"
+        enorme = self.ancho.value() * self.alto.value() > TOPE_PIXELES
+        self.aceptar.setEnabled(not enorme)
+        if enorme:
+            texto, nivel = _texto_enorme(self.ancho.value(), self.alto.value()), "error"
+        elif self._carpeta_ausente is not None:
             carpeta = str(self._carpeta_ausente)
             if len(carpeta) > 40:                  # una ruta larga no tiene dónde cortar la línea: ensancharía el diálogo (letra grande)
                 carpeta = carpeta[:18] + "…" + carpeta[-21:]
@@ -1650,7 +1680,7 @@ class DialogoRenderizar(QDialog):
             texto = f"{mpx:.0f} megapíxeles: tarda y usa mucha memoria."
         else:
             texto = ""
-        poner_mensaje(self.icono_mensaje, self.mensaje, texto, "aviso")
+        poner_mensaje(self.icono_mensaje, self.mensaje, texto, nivel)
 
     def _preset(self):
         w, h = self.preset.currentData()
@@ -2225,6 +2255,12 @@ class VentanaRender(QMainWindow):
                    a_galeria=True, camara=None, escena=None):
         """Genera la imagen final; la guarda en PNG si hay `ruta` y la suma a la Galería. Devuelve el dict del
         render ({"nombre", "imagen", "ancho", "alto", "motor", "segundos", "escena", "camara", "ruta"})."""
+        if int(ancho) * int(alto) > TOPE_PIXELES:
+            self._avisar(_texto_enorme(int(ancho), int(alto)), "Renderizar")
+            return None
+        # El suavizado multiplica los píxeles que se calculan: se baja lo justo para entrar en el mismo tope.
+        ss = next(s for s in range(max(1, int(supermuestreo)), 0, -1) if int(ancho) * int(alto) * s * s <= TOPE_PIXELES
+                  or s == 1)
         cam_previa, esc_previa = self.lienzo.camara_dict(), self.lienzo.escena
         if camara:
             self.lienzo.aplicar_camara(camara)
@@ -2244,14 +2280,12 @@ class VentanaRender(QMainWindow):
                 return not dlg.wasCanceled()
         t0 = time.perf_counter()
         try:
-            img = self.lienzo.renderizar_imagen(ancho, alto, supermuestreo, motor, fondo_transparente, progreso)
+            img = self.lienzo.renderizar_imagen(ancho, alto, ss, motor, fondo_transparente, progreso)
         except rc.RenderCancelado:
             self.indicar("Render cancelado.")
             return None
         except (ErrorGeometria, MemoryError) as e:
-            self.indicar(f"No se pudo renderizar: {e}")
-            if self.isVisible():
-                QMessageBox.warning(self, "Renderizar", str(e))
+            self._avisar(str(e) or "no alcanzó la memoria", "Renderizar", "No se pudo renderizar: ")
             return None
         finally:
             if dlg is not None:
@@ -2265,7 +2299,7 @@ class VentanaRender(QMainWindow):
         sin_nombre = ruta is not None and not str(ruta).strip()   # el diálogo aceptó con la ruta vacía
         ruta = os.path.expanduser(ruta) if ruta and not sin_nombre else None      # «~/x.png» es la carpeta personal, no una carpeta «~»
         render = {"nombre": f"Render {len(self.renders) + 1}" if a_galeria else "Captura", "imagen": img,
-                  "ancho": int(ancho), "alto": int(alto), "motor": f"Local ({usado}, {supermuestreo}×)",
+                  "ancho": int(ancho), "alto": int(alto), "motor": f"Local ({usado}, {self.lienzo.ultimo_ss}×)",
                   "segundos": segundos, "escena": dict(escena or esc_previa), "camara": camara or cam_previa,
                   "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta}
         motivo = "no escribiste dónde guardarla" if sin_nombre else None
@@ -2280,20 +2314,24 @@ class VentanaRender(QMainWindow):
         if perdida:
             render["nombre"] = f"Captura {len(self.renders) + 1}"
         if a_galeria or perdida:
+            render = _Render(render)
             self.renders.append(render)
             self.galeria.actualizar(self.renders)
         texto = f"{render['nombre']}: {ancho} × {alto} en {segundos:.1f} s ({usado})"
+        if self.lienzo.ultimo_ss < supermuestreo:
+            texto += f", suavizado bajado a {self.lienzo.ultimo_ss}× para no quedarse sin memoria"
         if motivo:
             self.galeria.setVisible(True)
-            self._avisar_sin_guardar(f"No se pudo guardar la imagen: {motivo}. Quedó en la Galería: guardala desde ahí.")
+            self._avisar(f"No se pudo guardar la imagen: {motivo}. Quedó en la Galería: guardala desde ahí.")
         else:
             self.indicar(texto + (f" — guardado en {render['ruta']}" if render["ruta"] else ""))
         return render
 
-    def _avisar_sin_guardar(self, texto):
-        self.indicar(texto)
+    def _avisar(self, texto, titulo="Guardar imagen", prefijo=""):
+        """En la barra de estado y, si la ventana está a la vista, en un cartel."""
+        self.indicar(prefijo + texto)
         if self.isVisible():
-            QMessageBox.warning(self, "Guardar imagen", texto)
+            QMessageBox.warning(self, titulo, texto)
 
     def abrir_render(self, i):
         VisorImagen(self, self.renders[i]).exec()
@@ -2307,7 +2345,7 @@ class VentanaRender(QMainWindow):
             try:
                 rc.guardar_png(r["imagen"], ruta)
             except (ErrorGeometria, OSError) as e:
-                self._avisar_sin_guardar(f"No se pudo guardar la imagen: {_motivo_guardado(e)}. Sigue en la Galería.")
+                self._avisar(f"No se pudo guardar la imagen: {_motivo_guardado(e)}. Sigue en la Galería.")
                 return
             r["ruta"] = ruta
             self.indicar(f"Guardado: {ruta}")
