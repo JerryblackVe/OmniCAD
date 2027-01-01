@@ -644,6 +644,12 @@ class ControlMoverFacil(QObject):
         self.escribir(meta)
         return True
 
+    def girar_90(self):
+        """El botón: sin nada tocado ni unión, sobre la cama (no sobre el último eje usado)."""
+        if self.parte is None and self.union is None:
+            self.eje_giro = 2
+        return self.girar(90)
+
     def empezar_giro(self, u):
         """La medida pasa a contar lo girado alrededor de `u`; después de otra cosa (arrastrar, subir, otro eje) la
         cuenta empieza de cero."""
@@ -1179,7 +1185,7 @@ class ControlMoverFacil(QObject):
         botones = []
         for texto, ayuda, hacer, marcable in (
                 ("Girar 90°", "Girar un cuarto de vuelta (lo tocado o, sin nada tocado, sobre la cama)",
-                 lambda _=False: self.gesto(self.girar, 90), False),
+                 lambda _=False: self.gesto(self.girar_90), False),
                 ("Llevar a…", "Llevar a…: tocá una parte de tu pieza y después adónde va", self.juntar, True),
                 ("Copiar", "Copiar: deja la original y mueve una igual", lambda si: self.gesto(self.poner_copia, si), True),
                 ("↶", "Deshacer el último movimiento (Ctrl+Z)", lambda _=False: self.deshacer(), False),

@@ -444,3 +444,15 @@ def test_supr_con_el_calculo_aparte_acepta_y_despues_abre_suprimir(abrir, copia,
     assert elegidas == ([list(v.doc.estado_final.cuerpos)[-1]] if copia else [PIEZA])
     v.panel.cancelar()
     aislado.cerrar_trabajador()
+
+
+def test_girar_90_sin_nada_tocado_gira_sobre_la_cama(abrir):
+    """A5: después de inclinar desde un lado y tocar afuera, el botón volcaba sobre el último eje usado."""
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    assert c.girar(45, punto=c.centro(), u=(1, 0, 0))
+    antes = mf.matriz(c.pieza, c.pos)[:3, :3]
+    c.parte = None
+    c.boton_girar.click()
+    vertical = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+    assert np.allclose(mf.matriz(c.pieza, c.pos)[:3, :3], vertical @ antes, atol=1e-6), c.pos
