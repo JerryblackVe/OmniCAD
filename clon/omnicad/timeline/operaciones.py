@@ -280,7 +280,7 @@ class _DictLeido(dict):
 
 
 DICTS_ESTADO = ("cuerpos", "bocetos", "planos", "ejes", "puntos", "medidas", "componentes", "uniones", "lienzos", "herramientas",
-                "retoques", "roscas")
+                "retoques", "roscas", "planos_de_pieza")
 
 
 class EstadoModelo:
@@ -295,6 +295,8 @@ class EstadoModelo:
         # cómo se dibuja un plano o eje de construcción: id → {"redimensionar", "limites"}, en (u0, v0, u1, v1) o (t0, t1);
         # sin `limites`, el tamaño que da la vista
         self.medidas = {}
+        # B-2612: id de plano → ids de los cuerpos de donde sale: se mueve con ellos (`ops_ensamblar._mover_componentes`)
+        self.planos_de_pieza = {}
         self.componentes = {}      # id → {"nombre", "padre", "matriz" 4x4, "fijo"} (ENSAMBLAR)
         self.uniones = {}          # id → datos de la unión (ENSAMBLAR › Unión)
         self.grupos_rigidos = []   # [[ids de componentes]] que se mueven juntos (ENSAMBLAR › Grupo rígido)
@@ -325,6 +327,7 @@ class EstadoModelo:
         e.ejes = dict(self.ejes)
         e.puntos = dict(self.puntos)
         e.medidas = dict(self.medidas)
+        e.planos_de_pieza = dict(self.planos_de_pieza)
         e.componentes = {k: dict(v) for k, v in self.componentes.items()}
         e.uniones = dict(self.uniones)
         e.grupos_rigidos = [list(g) for g in self.grupos_rigidos]
@@ -854,6 +857,9 @@ class Operacion:
         # B-2497: None en los pasos de antes y sin uniones; {} paso nuevo que no sigue a nadie; {"componente", "pose"}
         # el componente movido por una unión al que sigue la herramienta (en un boceto, su hoja); {"aviso"} no se puede seguir
         self.seguir = None
+        # B-2612: un plano de construcción creado desde hoy se mueve con los cuerpos de donde sale, también con una unión
+        # puesta después; uno de un archivo de antes, no (`Documento._fijar_ocultos`)
+        self.con_pieza = False
         # B-2517: repara las curvas de cara dañadas. False en los pasos guardados antes de la 0.5.6 (se calculan igual y
         # solo avisan) y en los bocetos, que no hacen booleanas (`Documento._fijar_ocultos`)
         self.reparar_curvas = self.TIPO != "boceto"
@@ -1100,7 +1106,8 @@ class Operacion:
                 **({"activo": self.activo} if self.activo else {}),
                 **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {}),
                 **({"seguir": copy.deepcopy(self.seguir)} if self.seguir is not None else {}),
-                **({"reparar_curvas": True} if self.reparar_curvas else {})}
+                **({"reparar_curvas": True} if self.reparar_curvas else {}),
+                **({"con_pieza": True} if self.con_pieza else {})}
 
 
 def _a_la_pose_de_antes(estado, comp, delta):
@@ -1109,19 +1116,23 @@ def _a_la_pose_de_antes(estado, comp, delta):
     devuelve. Lo que da para `_volver_a_su_pose`."""
     from .ops_ensamblar import _mover_componentes, familia
     suyos = familia(estado, comp)
-    guardado = (dict(estado.componentes), dict(estado.uniones), set(estado.cuerpos),
+    planos = dict(estado.planos) if estado.planos_de_pieza else {}
+    guardado = (dict(estado.componentes), dict(estado.uniones), set(estado.cuerpos), planos,
                 {k: (c, c.forma, getattr(c, "pose", None)) for k, c in estado.cuerpos.items() if c.componente in suyos})
     for k in suyos & estado.componentes.keys():
         estado.componentes[k] = dict(estado.componentes[k])     # `_mover_componentes` les escribe la matriz
     _mover_componentes(estado, suyos, np.linalg.inv(delta))
-    return suyos, delta, guardado, {k: estado.cuerpos[k].forma for k in guardado[3]}
+    return suyos, delta, guardado, {k: estado.cuerpos[k].forma for k in guardado[4]}
 
 
 def _volver_a_su_pose(estado, op_id, volver):
     """Devuelve la pieza de `_a_la_pose_de_antes` a donde está, con lo que el paso le hizo. Lo que no tocó recupera su
     forma de antes (la misma: ni se vuelve a mallar ni parece cambiado); las herramientas anotadas van con ella."""
     from .ops_ensamblar import _mover_cuerpo
-    suyos, delta, (componentes, uniones, ids, cuerpos), movidas = volver
+    suyos, delta, (componentes, uniones, ids, planos, cuerpos), movidas = volver
+    for k, p in planos.items():
+        if k in estado.planos:
+            estado.planos[k] = p
     for k, c in list(estado.cuerpos.items()):
         if k in cuerpos and c.forma is movidas[k]:
             _, c.forma, pose = cuerpos[k]
@@ -1238,6 +1249,36 @@ class OpPlano(Operacion):
             deps |= ent.dependencias({"tipo": "plano", "id": self.p["base"]})      # B-263: «op2_xy» depende de «op2»
         return deps - {self.id}       # B-260: una referencia a sí mismo no lo traba; ejecutar la rechaza
 
+    def refs_de_forma(self):
+        """Las referencias que dicen dónde queda el plano (las demás solo cambian cómo se ve)."""
+        p = self.p
+        salida = list(p.get("refs") or [])
+        if p.get("tipo") == "tangente":
+            salida = salida[:1]     # el segundo solo marca de dónde se mide el ángulo
+        # el diálogo guarda campos de otros tipos: solo cuentan los que este tipo usa
+        if (p.get("tipo", "desfase"), p.get("extension")) == ("desfase", "objeto") or (
+                p.get("tipo"), p.get("tipo_distancia")) == ("ruta", "objeto"):
+            salida.append(p.get("objeto"))
+        if p.get("tipo") == "perpendicular" and p.get("lugar") and len(salida) < 2:
+            salida.append(p["lugar"])
+        return salida
+
+    def _cuerpos_de(self, estado):
+        """B-2612: los ids de los cuerpos de donde sale el plano; None si algo no viene de un cuerpo (no va con ninguno)."""
+        salida = set()
+        for ref in self.refs_de_forma():
+            while isinstance(ref, dict) and ref.get("tipo") == "forzado":
+                ref = ref.get("base")
+            if not isinstance(ref, dict):
+                return None
+            if isinstance(cid := ref.get("cuerpo"), str) and cid in estado.cuerpos:
+                salida.add(cid)
+            elif ref.get("tipo") == "plano" and ref.get("id") in estado.planos_de_pieza:   # plano de un plano
+                salida.update(estado.planos_de_pieza[ref["id"]])
+            else:
+                return None
+        return tuple(sorted(salida)) or None
+
     def ejecutar(self, estado, ctx):
         exigir_sin_ciclo(self, self.p["objeto"], self.p["lugar"], self.p["objeto_extension"], self.p.get("refs"))
         if self.p.get("refs"):
@@ -1252,6 +1293,8 @@ class OpPlano(Operacion):
             plano, _ = self._en_su_pieza(estado, calcular)    # B-2609
             plano.nombre = self.nombre
             estado.planos[self.id] = plano
+            if self.con_pieza and (cuerpos := self._cuerpos_de(estado)):
+                estado.planos_de_pieza[self.id] = cuerpos
             return
         base = resolver_plano(self.p["base"], self.p["marco"], estado)
         estado.planos[self.id] = base.desplazado(ctx.evaluar(self.p["distancia"]), self.nombre)
@@ -2753,6 +2796,7 @@ def operacion_desde_dict(d):
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
     op.activo = d["activo"] if isinstance(d.get("activo"), str) else ""
     op.reparar_curvas = d.get("reparar_curvas") is True
+    op.con_pieza = d.get("con_pieza") is True
     op.pose_activo = _pose_de_archivo(d.get("pose_activo"))
     if isinstance(seguir := d.get("seguir"), dict):
         comp, pose = seguir.get("componente"), _pose_de_archivo(seguir.get("pose"))

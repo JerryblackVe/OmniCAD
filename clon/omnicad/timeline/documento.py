@@ -809,15 +809,16 @@ class Documento:
         op.reparar_curvas = not isinstance(op, OpBoceto) and (vieja is None or vieja.reparar_curvas or op.p != vieja.p)
         if vieja is not None:
             op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
-            op.seguir = copy.deepcopy(vieja.seguir)
+            op.seguir, op.con_pieza = copy.deepcopy(vieja.seguir), vieja.con_pieza
             if _redefinido(op, vieja):       # B-2607 y B-2609: su marco es de ahora
-                op.seguir = None
+                op.seguir, op.con_pieza = None, isinstance(op, OpPlano)
                 if isinstance(op, OpBoceto) and op.activo:
                     self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
             return
         op.activo = self.componente_activo()
         self._fijar_activo(op)
         op.seguir = None
+        op.con_pieza = isinstance(op, OpPlano)
         if any(k in op.p for k in ("operacion", "forma_patron", "transformaciones")):
             ocultos = self.propiedad("__navegador__", "ocultos", [])
             op.ocultos = sorted(i for i in ocultos if isinstance(i, str)) if isinstance(ocultos, list) else []
@@ -916,24 +917,20 @@ class Documento:
 
         pasos = {o.id: o for o in self.operaciones}
 
-        def suelto(pid):        # un plano de una pieza que se mueve pero que no la sigue (p. ej. puesto antes de la unión)
+        def va_con_pieza(pid):      # B-2612: el plano se mueve con sus cuerpos, y todos se mueven igual
+            cuerpos = antes.planos_de_pieza.get(pid, ())
+            return bool(cuerpos) and len({k in antes.cuerpos and lleva(antes.cuerpos[k].componente) for k in cuerpos}) == 1
+
+        def suelto(pid):        # un plano de una pieza que se mueve pero que no la sigue (p. ej. de un archivo de antes)
             plano = pasos.get(str(pid).split("_")[0])
-            if not isinstance(plano, OpPlano) or (plano.seguir or {}).get("componente"):
+            if not isinstance(plano, OpPlano) or (plano.seguir or {}).get("componente") or va_con_pieza(plano.id):
                 return False
             refs_plano = plano.p.get("refs") or []
             return any(de_cuerpo(r) for r in refs_plano) or any(
                 suelto(k) for k in dependencias_de(refs_plano) if k != plano.id)
 
         if isinstance(op, OpPlano):     # B-2609: un plano sacado de una pieza que se mueve va con ella, como la hoja
-            p = op.p
-            refs_plano = list(p.get("refs") or [])
-            if p.get("tipo") == "tangente":
-                refs_plano = refs_plano[:1]     # el segundo solo marca de dónde se mide el ángulo
-            if p.get("extension") == "objeto" or p.get("tipo_distancia") == "objeto":
-                refs_plano.append(p.get("objeto"))
-            if p.get("tipo") == "perpendicular" and p.get("lugar"):
-                refs_plano.append(p["lugar"])
-            llevan = {de_cuerpo(r) for r in refs_plano}
+            llevan = {de_cuerpo(r) for r in op.refs_de_forma()}
             if len(llevan) == 1 and (comp := next(iter(llevan))):
                 return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
             if any(llevan):
@@ -981,7 +978,9 @@ class Documento:
                 o = pasos.get(str(faltan.pop()).split("_")[0])
                 if isinstance(o, (OpBoceto, OpPlano)) and o.id not in vistos:
                     vistos.add(o.id)
-                    hoja = bool((o.seguir or {}).get("componente"))
+                    hoja = bool((o.seguir or {}).get("componente")) or any(
+                        k in antes.cuerpos and lleva(antes.cuerpos[k].componente)
+                        for k in antes.planos_de_pieza.get(o.id, ()))
                     faltan += o.dependencias()
             return aviso if tocados and (mueven or limite or hoja) else {}
         if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
