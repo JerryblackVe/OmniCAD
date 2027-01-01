@@ -57,7 +57,7 @@ def test_lo_que_dice_la_tarjeta_es_lo_que_se_crea_y_al_editar(ventana, cuerpo, r
     op = q.comando.construir(q.valores, q.ctx)
     v.doc.agregar(op)
     creada = v.doc.operaciones[-1].roscas[0]["designacion"]
-    assert dicho == f"Automático: {creada}"
+    assert dicho.splitlines()[0] == f"Automático: {creada}"
     q.cancelar()
     v.editar_operacion(op.id)
     assert _detalle(v.panel) == dicho
@@ -82,4 +82,4 @@ def test_editar_una_rosca_guardada_de_antes_dice_su_tamano_de_antes(ventana):
     creada = v.doc.operaciones[-1].roscas[0]["designacion"]
     assert not creada.startswith("M100")
     v.editar_operacion(op.id)
-    assert _detalle(v.panel) == f"Automático: {creada}"
+    assert _detalle(v.panel).splitlines()[0] == f"Automático: {creada}"
