@@ -2,6 +2,7 @@
 """«Mover fácil»: arrastrar la pieza entera con imanes y freno, subir, girar, medir, Apoyar, Copiar, Unir y un solo
 deshacer, con mouse y teclado simulados sobre el visor (nunca el cursor real)."""
 import sys
+import time
 
 import numpy as np
 import pytest
@@ -16,6 +17,7 @@ from omnicad.nucleo import consultas
 from omnicad.nucleo import geometria as geo
 from omnicad.nucleo import mover_facil as mf
 from omnicad.nucleo import mover_facil_juntar as mj
+from omnicad.registro_uso.detector import UMBRALES
 from omnicad.ui.comandos import CATALOGO, POR_TIPO
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
@@ -1255,3 +1257,82 @@ def test_llevar_un_lado_sobre_la_cama_y_al_medio_de_un_agujero(abrir):
     assert c.cartel == "Esquina con agujero"
     _tocar(v, (1.5, 1.5, 10))
     assert np.allclose(_llevar(mf.matriz(c.pieza, c.pos), np.array((70, -10, 15)))[:2], (0, 0), atol=1e-5)
+
+
+# ---------------------------------------------------------------- redondas, chicas y con cientos de bordes
+def _forma(tipo, **args):
+    """Suma otra forma detrás de la pieza (queda como el último cuerpo)."""
+    def hacer(s):
+        r = api.llamar(s, tipo, {"x": 40, "y": 40} | args)
+        assert r["ok"], r
+    return hacer
+
+
+def _ultimo(v):
+    return list(v.doc.estado_final.cuerpos)[-1]
+
+
+@pytest.mark.parametrize("tipo,args,toque", [("create_cylinder", {"diameter": 20, "height": 15}, (40, 37, 15)),
+                                             ("create_cylinder", {"diameter": 20, "height": 15}, (46, 32, 7)),
+                                             ("create_sphere", {"diameter": 20}, (44, 34, 0))])
+def test_una_pieza_redonda_siempre_tiene_que_tocar(abrir, tipo, args, toque):
+    v, _p, c = abrir(extra=_forma(tipo, **args))
+    _iso(v)
+    ident = _ultimo(v)
+    c.elegir(ident)
+    mn, mx = mf.caja(c.pieza, c.pos)
+    if tipo == "create_sphere":                          # un punto de la esfera que mira a la cámara, lejos de su costura
+        centro = (mn + mx) / 2
+        toque = centro + 10 * np.array([0.35, -0.75, 0.55]) / np.linalg.norm([0.35, -0.75, 0.55])
+    _tocar(v, toque)
+    assert c.parte is not None and c.parte["tipo"] == "lado" and c.asas["flecha"] and c.asas["arco"], c.parte
+    _asa(v, c, "arco", px=(3, 12))
+    assert not np.allclose(c.pos, 0)
+
+
+def test_el_borde_redondo_gira_sobre_el_eje_del_circulo(abrir):
+    v, _p, c = abrir(extra=_forma("create_cylinder", diameter=20, height=15))
+    _iso(v)
+    c.elegir(_ultimo(v))
+    _tocar(v, (40 + 10 * np.cos(-1.9), 40 + 10 * np.sin(-1.9), 15))
+    assert c.parte["tipo"] == "circulo"
+    punto, u = c.eje_de_la_parte()
+    assert np.allclose(punto, (40, 40, 15)) and np.allclose(np.abs(u), (0, 0, 1))
+
+
+def test_una_pieza_de_pocos_pixeles_ofrece_los_lados_de_su_caja(abrir):
+    v, _p, c = abrir(length=4, width=4, height=3)
+    _iso(v)
+    c.elegir(PIEZA)
+    _tocar(v, (82, -2, 3))                               # una esquina: tan chica que vale como un lado
+    assert c.parte["tipo"] == "lado"
+    c.tocar_parte(None)
+    _arrastrar(v, v.visor.proyectar((80.5, 0, 3)), v.visor.proyectar((80.5, 30, 3)))
+    assert c.pos[1] == pytest.approx(30, abs=1) and c.parte is None
+
+
+def test_con_cientos_de_bordes_se_puede_tocar_sin_demoras(abrir):
+    def placa(s):
+        assert api.llamar(s, "create_box", {"length": 70, "width": 70, "height": 3, "x": 40, "y": 70})["ok"]
+        pieza = list(s.doc.estado_final.cuerpos)[-1]
+        agujas = []
+        for i in range(10):
+            for j in range(10):
+                r = api.llamar(s, "create_cylinder", {"diameter": 4, "height": 9, "x": 9 + 7 * i, "y": 39 + 7 * j,
+                                                      "z": -3, "name": f"a{i}_{j}"})
+                assert r["ok"]
+                agujas.append(f"a{i}_{j}")
+        assert api.llamar(s, "boolean_operation", {"target": pieza, "tools": agujas, "operation": "cut"})["ok"]
+
+    v, _p, c = abrir(extra=placa)
+    _iso(v)
+    ident = _ultimo(v)
+    c.elegir(ident)
+    _pasar(v, (12.5, 42.5, 3))                          # la primera vez arma las partes
+    empieza = time.perf_counter()
+    for k in range(30):
+        _pasar(v, (12.5 + k, 42.5, 3))
+    assert (time.perf_counter() - empieza) / 30 < UMBRALES["bloqueo_ui_ms"] / 1000
+    assert len(c.rasgos_de(ident)[1]) > 300
+    _tocar(v, (75, 35, 3))
+    assert c.parte["tipo"] == "punto" and c.asas["arco"]

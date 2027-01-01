@@ -72,6 +72,14 @@ def _puesta(r, m):
     return r | {"cara": mover(r["cara"])} if "cara" in r else r
 
 
+def _cerca_de(partes, puntos):
+    """Para cada parte, si su punto coincide con alguno de `puntos` (de una vez: con cientos de bordes no se nota)."""
+    if not partes or not len(puntos):
+        return [False] * len(partes)
+    p, q = np.array([r["p"] for r in partes]), np.array(puntos)
+    return (np.linalg.norm(p[:, None] - q[None], axis=2) < 1e-3).any(1)
+
+
 def _base_de(u):
     """Dos ejes a 90° entre sí y con `u`, en el sentido en que se giran alrededor de él."""
     e1 = np.cross(u, EJES[int(np.argmin(np.abs(u)))])
@@ -110,11 +118,11 @@ class _Dibujo(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         aviso, blanco = QColor(temas.color("aviso")), QColor(temas.color("texto"))
         if c.parte is not None and c.juntando is None:
-            self._parte(p, c.parte["r"], c.matriz_de_la_vista(), fuerte=True)
+            self._parte(p, c.parte["r"], c.matriz_de_la_vista())
         if c.juntando is not None and c.juntando["a"] is not None:
-            self._parte(p, c.juntando["a"], None, fuerte=False)
+            self._parte(p, c.juntando["a"], None)
         if c.resalte is not None:
-            self._parte(p, c.resalte, c.matriz_resalte, fuerte=False)
+            self._parte(p, c.resalte, c.matriz_resalte)
         if c.fantasma is not None:
             q = [c.visor.proyectar(x) for x in c.fantasma]
             p.setPen(QPen(blanco, 1.5, Qt.DashLine))
@@ -152,32 +160,16 @@ class _Dibujo(QWidget):
             p.setPen(blanco)
             p.drawText(caja, Qt.AlignCenter, texto)
 
-    def _parte(self, p, rasgo, m, fuerte):
-        """La parte tocada (o la que se va a tocar) en naranja: la cara llena, el borde grueso, la esquina con un punto."""
-        puntos = rasgo["dibujo"]
-        if m is not None:
-            puntos = puntos @ m[:3, :3].T + m[:3, 3]
-        q = [self.control.visor.proyectar(x) for x in puntos]
-        if not all(q):
+    def _parte(self, p, rasgo, m):
+        """El punto naranja de una esquina o de un centro (lados y bordes los pinta la vista, como capas)."""
+        if len(rasgo["dibujo"]) != 1:
             return
-        aviso = QColor(temas.color("aviso"))
-        relleno = QColor(aviso)
-        relleno.setAlpha(110 if fuerte else 70)
-        p.setBrush(relleno)
-        if len(q) == 1:
+        x = rasgo["dibujo"][0]
+        q = self.control.visor.proyectar(x if m is None else m[:3, :3] @ x + m[:3, 3])
+        if q is not None:
             p.setPen(QPen(QColor(temas.color("texto")), 2))
-            p.setBrush(aviso)
-            p.drawEllipse(q[0], RADIO_PUNTO, RADIO_PUNTO)
-        elif rasgo["clase"] == "linea" and not rasgo["redondo"] or rasgo["texto"] == "Este círculo":
-            p.setPen(QPen(aviso, 6 if fuerte else 4, Qt.SolidLine, Qt.RoundCap))
-            p.drawPolyline(QPolygonF(q))
-        else:
-            p.setPen(Qt.NoPen)
-            for i in range(0, len(q) - 2, 3):
-                p.drawPolygon(QPolygonF(q[i:i + 3]))
-            p.setPen(QPen(aviso, 3 if fuerte else 2, Qt.SolidLine, Qt.RoundCap))
-            for a, b in _contorno(puntos):
-                p.drawLine(q[a], q[b])
+            p.setBrush(QColor(temas.color("aviso")))
+            p.drawEllipse(q, RADIO_PUNTO, RADIO_PUNTO)
 
     def _trazo(self, p, puntos, punta_inicial=False, ancho=5):
         """Una línea naranja con borde blanco y punta de flecha (en las dos puntas: va y viene)."""
@@ -629,13 +621,12 @@ class ControlMoverFacil(QObject):
                 # el vértice donde un círculo cierra sobre sí mismo no es una esquina
                 cierres = [r["dibujo"][0] for r in lineas
                            if r["redondo"] and np.linalg.norm(r["dibujo"][0] - r["dibujo"][-1]) < 1e-3]
-                for r in puntos:
-                    if r["texto"] == "Esta esquina" and any(np.linalg.norm(r["p"] - p) < 1e-3 for p in cierres):
+                for r, si in zip(puntos, _cerca_de(puntos, cierres), strict=True):
+                    if si and r["texto"] == "Esta esquina":
                         r["costura"] = True
-                huecos = mj.centros_de_agujeros(caras)
-                for r in [*puntos, *lineas]:
-                    if ((r["texto"] == "El centro de este círculo" or r["texto"] == "Este círculo")
-                            and any(np.linalg.norm(r["p"] - h) < 1e-3 for h in huecos)):
+                partes = [*puntos, *lineas]
+                for r, si in zip(partes, _cerca_de(partes, mj.centros_de_agujeros(caras)), strict=True):
+                    if si and r["texto"] in ("El centro de este círculo", "Este círculo"):
                         r["agujero"] = True
                         if r["clase"] == "punto":
                             r["texto"] = "El centro del agujero"
@@ -1173,6 +1164,7 @@ class ControlMoverFacil(QObject):
         m = mf.matriz(self.pieza, visto)
         self._resaltar(m)
         self._poner_fantasma(None if fantasma is None or np.allclose(fantasma, visto) else mf.matriz(self.pieza, fantasma))
+        self._pintar_partes()
         v.update()
         mvp = v.matriz_mvp()
         mn, mx = mf.caja(self.pieza, visto)
@@ -1682,11 +1674,31 @@ class ControlMoverFacil(QObject):
         antes = self.resalte
         self.resalte, self.matriz_resalte = parte, None
         if parte is not None or antes is not None:
+            self._pintar_partes()
             self.dibujo.update()
         if tipo is not None:
             self.visor.setCursor(Qt.OpenHandCursor)
         else:
             self.visor.unsetCursor()
+
+    def _pintar_partes(self):
+        """Lo tocado, tu parte de «Llevar a…» y lo que se va a tocar, en naranja sobre el modelo."""
+        aviso = temas.rgb_f(temas.color("aviso"))
+        parte = self.parte if self.juntando is None else None
+        for capa, r, m, alfa, ancho in (
+                ("parte", parte and parte["r"], parte and self.matriz_de_la_vista(), 0.45, 5),
+                ("origen", self.juntando and self.juntando["a"], None, 0.3, 3),
+                ("resalte", self.resalte, self.matriz_resalte, 0.3, 3)):
+            prims = None
+            if r is not None and len(r["dibujo"]) > 1:
+                x = r["dibujo"] if m is None else r["dibujo"] @ m[:3, :3].T + m[:3, 3]
+                if r["clase"] == "linea" and not r["redondo"] or r["texto"] == "Este círculo":
+                    prims = [("lineas", np.repeat(x, 2, axis=0)[1:-1], aviso, ancho + 1)]
+                else:
+                    if "contorno" not in r:
+                        r["contorno"] = _contorno(x)
+                    prims = [("tris", x, aviso, alfa), ("lineas", x[r["contorno"]].reshape(-1, 3), aviso, ancho - 1)]
+            self.visor.set_capa(f"mover_facil_{capa}_parte", prims)
 
     def cerrar(self):
         v, self.visor = self.visor, None
@@ -1695,7 +1707,7 @@ class ControlMoverFacil(QObject):
         v.camara_cambiada.disconnect(self._reacomodar)
         if self.pieza is not None:
             v.transformaciones.pop(self.pieza.id, None)
-        for capa in ("original", "elegida", "tinte", "guias", "fantasma"):
+        for capa in ("original", "elegida", "tinte", "guias", "fantasma", "parte_parte", "origen_parte", "resalte_parte"):
             v.set_capa(f"mover_facil_{capa}", None)
         v.unsetCursor()
         for w in (self.dibujo, self.barra, self.caja_medida):
