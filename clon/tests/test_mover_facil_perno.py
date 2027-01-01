@@ -166,3 +166,59 @@ def test_mover_el_cubo_sobre_el_perno_tambien_entra(abrir):
     c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "cubo"))
     _arrastrar_pieza(v, c, 40, 0)
     assert c.pos[0] == pytest.approx(40), c.cartel
+
+
+def _llevar(v, c, desde, hasta):
+    _iso(v)
+    c.juntar()
+    _tocar(v, desde)
+    _tocar(v, hasta)
+
+
+# desde: la cara redonda del perno (cerca de su centro) o su círculo; hasta: el borde del agujero, su pared o su interior
+CARA, CIRCULO = (63, 2, 12), (63, 0, 10 + R)
+BORDE, INTERIOR = (10, R * 0.707, 10 + R * 0.707), (10, 1.0, 9.0)
+
+
+@pytest.mark.parametrize("desde", [CARA, CIRCULO], ids=["cara", "circulo"])
+@pytest.mark.parametrize("hasta", [BORDE, INTERIOR], ids=["borde", "interior"])
+def test_la_punta_va_adentro_al_ras_de_la_boca(abrir, desde, hasta):
+    v, _p, c = _perno(abrir)
+    _llevar(v, c, desde, hasta)
+    mn, mx = mf.caja(c.pieza, c.pos)
+    assert c.juntando is None, c.cartel
+    assert mx[0] == pytest.approx(10, abs=0.01) and mn[0] == pytest.approx(-36, abs=0.01), (c.pos, c.cartel)
+    assert np.allclose(_centro(c)[1:], (0, 10), atol=0.01)
+
+
+def test_desde_la_otra_punta_se_da_vuelta_y_entra(abrir):
+    v, _p, c = _perno(abrir)
+    c.escribir(np.array([-80.0, 0, 0, 0, 0, 0]))          # del otro lado: se ve la punta +x, que mira al cubo
+    _llevar(v, c, (-17, 2, 12), BORDE)
+    mn, mx = mf.caja(c.pieza, c.pos)
+    assert mx[0] == pytest.approx(10, abs=0.01) and mn[0] == pytest.approx(-36, abs=0.01), (c.pos, c.cartel)
+
+
+def test_llevar_un_perno_ancho_no_lo_mueve_y_dice_por_que(abrir):
+    v, _p, c = _perno(abrir, r_perno=R + 0.3)
+    _llevar(v, c, (63, 2, 12), BORDE)
+    assert np.allclose(c.pos, 0) and "más ancho que el agujero" in c.cartel
+
+
+def test_en_un_agujero_ciego_queda_apoyada_en_el_fondo(abrir):
+    v, _p, c = _perno(abrir, fondo=12)
+    _llevar(v, c, CARA, BORDE)
+    assert mf.caja(c.pieza, c.pos)[0][0] == pytest.approx(-2, abs=0.02), (c.pos, c.cartel)
+    assert "apoyada en el fondo" in c.cartel
+
+
+def test_por_un_agujero_vertical_la_cama_la_sostiene(abrir):
+    def escena(s):
+        _ok(s, "create_cylinder", diameter=2 * R, height=20, name="broca")
+        _ok(s, "boolean_operation", target=BASE, tools=["broca"], operation="cut")
+        _ok(s, "create_cylinder", diameter=2 * R, height=46, x=40, y=40, name="perno")
+    v, _p, c = abrir(extra=escena)
+    c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "perno"))
+    _llevar(v, c, (42, 40, 46), (R * 0.707, -R * 0.707, 10))
+    assert np.allclose(_centro(c)[:2], 0, atol=0.01) and mf.caja(c.pieza, c.pos)[0][2] == pytest.approx(0, abs=0.01)
+    assert "apoyada en la cama" in c.cartel, c.cartel

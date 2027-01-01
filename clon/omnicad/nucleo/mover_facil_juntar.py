@@ -88,6 +88,46 @@ def cilindros(forma):
     return r
 
 
+def punta_redonda(rasgo_, cilindros, m):
+    """(cilindro, hacia dónde sale) si lo tocado es la punta de un redondo macizo de la pieza puesta con `m`: su cara, su
+    círculo o su centro. None si no."""
+    for c in cilindros:
+        p, u = m[:3, :3] @ c["p"] + m[:3, 3], m[:3, :3] @ c["u"]
+        w = rasgo_["p"] - p
+        t = float(w @ u)
+        if (c["hueco"] or np.linalg.norm(w - t * u) > 1e-3
+                or rasgo_["d"] is not None and abs(rasgo_["d"] @ u) < 1 - 5e-7):
+            continue
+        for punta, n in zip(c["t"], (-u, u), strict=True):
+            if abs(t - punta) < 1e-3:
+                return c, n
+
+
+def agujero_tocado(rasgo_, cilindros):
+    """El hueco redondo al que pertenece lo tocado (su borde, su pared o su centro), o None."""
+    de_borde = rasgo_.get("agujero") or rasgo_["texto"] == "El centro del agujero"
+    if not (de_borde or rasgo_["clase"] == "linea" and rasgo_["redondo"]):
+        return None
+    hallados = []
+    for c in cilindros:
+        w = rasgo_["p"] - c["p"]
+        t = float(w @ c["u"])
+        if not c["hueco"] or np.linalg.norm(w - t * c["u"]) > 1e-3 or not c["t"][0] - 1e-3 <= t <= c["t"][1] + 1e-3:
+            continue
+        if len(rasgo_["dibujo"]) > 1:             # un borde o una pared: del mismo radio que el hueco
+            lado = rasgo_["dibujo"] - c["p"]
+            radios = np.linalg.norm(lado - (lado @ c["u"])[:, None] * c["u"], axis=1)
+            if abs(float(radios.max()) - c["r"]) > 0.01:
+                continue
+        hallados.append((min(abs(t - x) for x in c["t"]), len(hallados), c))
+    return min(hallados)[2] if hallados else None
+
+
+def al_ras(punta, salida, boca, afuera):
+    """La matriz que lleva la punta (centro `punta`, que sale hacia `salida`) al centro de la boca, mirando `afuera`."""
+    return _corrimiento(boca - punta) @ _entre(salida, afuera, punta)
+
+
 def de_cara(cara, triangulos):
     """La cara como se la junta: plana, redonda (su eje) o, si es curva, su centro."""
     f = refs.firma_cara(cara)

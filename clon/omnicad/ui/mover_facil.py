@@ -247,6 +247,7 @@ class ControlMoverFacil(QObject):
         self._ancla = None                     # del último giro: (pose que quedó, de la que se partió, clavo, eje, total)
         self.girada_en = None                  # la pose que dejó el último giro: mientras siga ahí, vale su aviso
         self._cama = (None, "")                # el aviso ya calculado, por pieza y pose
+        self._recorrido = (None, None)         # hasta dónde entra en el agujero lo que se está mirando con «Llevar a…»
         self.aviso_cama = ""                   # «Pasa la cama» o «Quedó en el aire», con «Apoyar» al lado
         self.fija = None                       # al editar un paso, su pieza
         self.resalte, self.matriz_resalte = None, None    # la parte que se va a tocar y dónde está
@@ -801,6 +802,7 @@ class ControlMoverFacil(QObject):
         self.refrescar()
 
     def salir_de_juntar(self):
+        self._recorrido = (None, None)
         activo, self.juntando, self.previa, self.resalte, self.marca = self.juntando, None, None, None, None
         if hasattr(self, "boton_juntar"):
             self.boton_juntar.setChecked(False)
@@ -1028,6 +1030,9 @@ class ControlMoverFacil(QObject):
 
     def resultado_de_juntar(self, a, b):
         """(posición, unión, aviso o "") o (None, None, motivo)."""
+        adentro = self._en_agujero(a, b)
+        if adentro is not None:
+            return adentro
         b = mj.como_destino(b)
         try:
             matrices, eje = mj.juntar(a, b)
@@ -1074,6 +1079,46 @@ class ControlMoverFacil(QObject):
             return *hallado, "La corrí lo justo para que no se metan"
         return None, None, (f"No entra ahí: chocaría con {choque.nombre}" if choque is not None
                             else "Ahí quedaría debajo de la cama")
+
+    def _en_agujero(self, a, b):
+        """La punta de un redondo tuyo contra un agujero: va adentro, centrada, con esa punta al ras de la boca; si no
+        llega, apoyada en lo primero que frene. None si lo tocado no es eso."""
+        base = mf.matriz(self.pieza, self.pos)
+        punta = mj.punta_redonda(a, self.pieza.cilindros, base)
+        otras = self.otras()
+        dueno, hueco = next(((o, h) for o in otras for h in [mj.agujero_tocado(b, o.cilindros)] if h), (None, None))
+        if punta is None or hueco is None:
+            return None
+        redondo, salida = punta
+        if redondo["r"] > hueco["r"] + mf.JUEGO:
+            return None, None, "No entra: es más ancho que el agujero"
+        bocas = [(hueco["p"] + hueco["u"] * t, hueco["u"] * s) for t, s in zip(hueco["t"], (-1, 1), strict=True)]
+        # la que se tocó; tocando la pared, la que mira a la cámara. Nunca el fondo de un agujero ciego
+        boca, n = min(bocas, key=lambda x: (mf._adentro(x[0] + x[1] * 0.05, dueno.tris),
+                                            np.linalg.norm(x[0] - b["p"]) > 1e-3, -float(x[1] @ self.visor.R[2])))
+        pos = mf.posicion(self.pieza, mj.al_ras(a["p"], salida, boca, n) @ base)
+        falta, donde = self.piso() - self.altura(pos), None
+        if falta > 1e-3:
+            if n[2] < 0.999:
+                return None, None, "Ahí quedaría debajo de la cama"
+            pos[2] += falta
+            donde = "la cama"
+        hondo = self._vertices(pos) @ n
+        largo = float(hondo.max() - hondo.min()) + 0.1
+        lejos = pos.copy()
+        lejos[:3] += n * largo                         # toda afuera, para entrar derecho como con la mano
+        clave = (self.pieza.id, self.copiar, pos.tobytes(), lejos.tobytes())
+        if self._recorrido[0] != clave:                # con el mouse encima se pregunta en cada movimiento
+            self._recorrido = clave, mf.avance(self.pieza, lejos, pos, otras)
+        t, frena = self._recorrido[1]
+        if (1 - t) * largo > 0.01:
+            if t * largo < 0.15:
+                return None, None, f"No entra ahí: chocaría con {frena.nombre}"
+            pos = lejos + (pos - lejos) * t
+            donde = "el fondo" if frena is dueno else frena.nombre
+        m = mf.matriz(self.pieza, pos) @ np.linalg.inv(base)
+        union = (m[:3, :3] @ a["p"] + m[:3, 3], n, "linea")
+        return pos, union, f"No llega al ras: quedó apoyada en {donde}" if donde else ""
 
     def _apartar(self, buenas, otras):
         """Una esquina o un borde sin lado libre (la pieza quedaría metida): se corre derecho lo menos posible hasta
