@@ -3895,7 +3895,7 @@ Crea una bobina o espiral con las opciones del comando Bobina.
   - `operation` ("new_body" | "join" | "cut" | "intersect"; opcional, por defecto `"new_body"`): new_body, join, cut o intersect.
   - `target` (texto o lista de texto o null; opcional, por defecto `null`): cuerpos afectados por la booleana, por nombre o id; vacío = automático.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan selectores del plano o del centro.
-  - `center_point` (lista de número o null; opcional, por defecto `null`): [x, y, z] del centro en mm, cuando no es un punto del modelo (el clic sobre el plano); gana sobre el origen del plano.
+  - `center_point` (lista de número o expresión o null; opcional, por defecto `null`): [x, y, z] del centro en mm (números o expresiones), cuando no es un punto del modelo (el clic sobre el plano); gana sobre el origen del plano.
 - CLI: `omnicad call create_coil --doc pieza.omnicad`
 
 ### `create_pipe`
@@ -4544,7 +4544,7 @@ Crea una superficie con forma de bobina o espiral (Fusion: Surface › Coil).
   - `position` ("on" | "inside" | "outside"; opcional, por defecto `"on"`): sección on (sobre el diámetro), inside (dentro) u outside (fuera).
   - `clockwise` (true/false; opcional, por defecto `false`): true invierte el sentido de giro.
   - `plane` (texto o objeto; opcional, por defecto `"XY"`): plano XY/XZ/YZ, plano de construcción o cara plana.
-  - `center_point` (lista de número o null; opcional, por defecto `null`): [x, y, z] del centro en mm; vacío = el origen del plano.
+  - `center_point` (lista de número o expresión o null; opcional, por defecto `null`): [x, y, z] del centro en mm (números o expresiones); vacío = el origen del plano.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores.
 - CLI: `omnicad call create_surface_coil --doc pieza.omnicad`
 
