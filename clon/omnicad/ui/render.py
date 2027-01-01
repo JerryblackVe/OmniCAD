@@ -1742,7 +1742,7 @@ def _motivo_guardado(e):
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
-    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False, ajustes=None):
+    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False, ajustes=None, elegidos=0):
         super().__init__(parent)
         self.ajustes = ajustes              # QSettings donde se recuerda lo último (P-662); None: no se recuerda
         self.setWindowTitle("Capturar imagen" if captura else "Configuración de render")
@@ -1787,6 +1787,10 @@ class DialogoRenderizar(QDialog):
         f.addRow("Renderizador", self.motor)
         f.addRow("Calidad", self.calidad)
         f.addRow("", self.transparente)
+        self.solo = QCheckBox("Solo el cuerpo elegido" if elegidos == 1 else f"Solo los {elegidos} cuerpos elegidos")
+        self.solo.setToolTip("En la imagen sale solo lo que elegiste en la vista.")
+        if elegidos:                    # sin nada elegido no hay de qué hablar: el diálogo queda como siempre
+            f.addRow("", self.solo)
         self.ruta = QLineEdit(str(ruta_defecto))
         examinar = QToolButton(text="…")
         examinar.clicked.connect(self._examinar)
@@ -2560,9 +2564,11 @@ class VentanaRender(QMainWindow):
         ajustes = getattr(self.prefs, "q", None)
         carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
         d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(carpeta=carpeta),
-                              sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes)
+                              sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes, elegidos=len(self.seleccion))
         if d.exec() == QDialog.Accepted:
             v = d.valores()
+            if d.solo.isChecked():
+                v["solo"] = list(self.seleccion)
             ventana_entera = d.preset.currentData()[0] == 0
             self.lienzo.set_marco(None if ventana_entera else v["ancho"] / v["alto"])
             self.renderizar(**v)
