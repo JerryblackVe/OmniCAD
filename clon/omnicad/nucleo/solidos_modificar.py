@@ -1184,7 +1184,7 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
         except Exception:  # noqa: BLE001 — vía rápida (B-644): ante otra falla, el de siempre, aparte y con tope (B-1007)
             return _de_siempre_aparte(forma, grupos, cadena_tangente, desde)
     mf = BRepFilletAPI_MakeFillet(forma)
-    vecinas, cajas, empalmadas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE), {}, []
+    vecinas, cajas, empalmadas, agregadas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE), {}, [], []
     for grupo in grupos:
         tipo = grupo.get("tipo", "constante")
         aristas = _ampliar_tangentes(forma, grupo.get("aristas") or [], cadena_tangente)
@@ -1212,13 +1212,9 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                 if not sin_justas:
                     _rechazar_cara_justa(forma, e, r, vecinas, cajas)
             if tipo == "constante" and esquinas:
-                puntos = _radios_con_setback(e, r, float(grupo["setback"]), esquinas)
-                arr = Array1_gp_Pnt2d(1, len(puntos))
-                for i, (u, rr) in enumerate(puntos, 1):
-                    arr.SetValue(i, gp_Pnt2d(u, rr))
-                mf.Add(arr, e)
+                ley = _radios_con_setback(e, r, float(grupo["setback"]), esquinas)
             elif tipo == "constante":
-                mf.Add(r, e)
+                ley = r
             elif tipo == "cuerda":
                 c = float(grupo.get("cuerda", 0))
                 phi = _angulo_entre_caras(forma, e, vecinas)
@@ -1227,7 +1223,7 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                 r = c / (2 * math.sin(phi / 2))
                 geo.rechazar_radio_de_arco(e, r)
                 _rechazar_cara_justa(forma, e, r, vecinas, cajas)
-                mf.Add(r, e)
+                ley = r
             elif tipo == "variable":
                 puntos = sorted((float(u), float(r)) for u, r in grupo.get("radios", []))
                 for u, r in puntos:
@@ -1236,16 +1232,17 @@ def _empalme(forma, grupos, *, cadena_tangente=True, peso_tangencia=1.0, avisos=
                     raise geo.ErrorGeometria("Radio variable: hacen falta 2 puntos.")
                 if puntos[0][0] < 0 or puntos[-1][0] > 1:
                     raise geo.ErrorGeometria("⚠ Radio variable: cada punto va entre 0 y 1")
-                arr = Array1_gp_Pnt2d(1, len(puntos))
-                for i, (u, r) in enumerate(puntos, 1):
+                for _, r in puntos:
                     geo.rechazar_radio_de_arco(e, r)
                     _rechazar_cara_justa(forma, e, r, vecinas, cajas)
-                    arr.SetValue(i, gp_Pnt2d(u, r))
-                mf.Add(arr, e)
+                ley = puntos
             else:
                 raise geo.ErrorGeometria(f"Tipo de radio desconocido: {tipo}")
+            _agregar_a_empalme(mf, e, ley)
+            agregadas.append((e, ley))
     if mf.NbContours() == 0:
         raise _sin_contorno(forma, empalmadas, "redondear")
+    _rechazar_caida(forma, empalmadas, agregadas)
     try:
         mf.Build()
     except Exception:  # noqa: BLE001 — StdFail_NotDone
@@ -1343,44 +1340,52 @@ def _recortar_esquina(forma, herramienta, convexa, operacion):
     return _validar(costura.SewedShape(), operacion)
 
 
-def _probar_empalme_aparte(forma, indices, radio):
+def _agregar_a_empalme(mf, arista, ley):
+    """`ley`: el radio, o los puntos (posición 0..1, radio) de un radio variable."""
+    if isinstance(ley, (int, float)):
+        mf.Add(ley, arista)
+        return
+    arr = Array1_gp_Pnt2d(1, len(ley))
+    for i, (u, r) in enumerate(ley, 1):
+        arr.SetValue(i, gp_Pnt2d(u, r))
+    mf.Add(arr, arista)
+
+
+def _probar_empalme_aparte(forma, leyes):
     """Lo que corre el proceso aparte de `_rechazar_caida`: solo el kernel, para ver si sobrevive."""
     mf, todas = BRepFilletAPI_MakeFillet(forma), _aristas(forma)
-    for i in indices:
+    for i, ley in leyes:
         if not mf.Contour(todas[i]):
-            mf.Add(radio, todas[i])
+            _agregar_a_empalme(mf, todas[i], ley)
     try:
         mf.Build()
     except Exception:  # noqa: BLE001 — StdFail_NotDone: el camino normal da el error
         pass
 
 
-def _rechazar_caida(forma, aristas, radio):
-    """B-2596: con varias aristas curvas libres juntas `BRepFilletAPI_MakeFillet.Build` puede hacer caer el proceso (violación
-    de memoria, sin excepción que atrapar). Se prueba antes en un proceso aparte y ahí la caída es un error normal. Rectas y
-    círculos no pagan la prueba. Si el proceso aparte no puede arrancar o tarda, sigue el camino normal.
-    shortcut: solo el empalme por regla; las mismas aristas elegidas a mano siguen sin esta prueba."""
-    if len(aristas) < 2 or all(BRepAdaptor_Curve(e).GetType() in (GeomAbs_Line, GeomAbs_Circle) for e in aristas):
-        return
-    if _puntas(forma, aristas):      # va por otro camino (B-644), y la prueba tardaría minutos
-        return
-    # las caídas ya conocidas, con su mensaje y su camino de siempre (la cara justa se hace por perfil, B-400)
-    _rechazar_arista_compartida(forma, [{"aristas": aristas}], False, "Empalme")
-    for e in aristas:
-        geo.rechazar_radio_de_arco(e, radio)
-    mapa, cajas = _ancestros(forma, TopAbs_EDGE, TopAbs_FACE), {}
-    aristas = [e for e in aristas if not _come_cara_justa(forma, e, radio, mapa, cajas)]
-    if not aristas:
-        return
+class _CaidaEnPrueba(geo.ErrorGeometria):
+    """B-2596: el kernel se cayó en el proceso aparte; ningún plan B lo vuelve a intentar."""
+
+
+def _rechazar_caida(forma, empalmadas, agregadas):
+    """B-2596 / B-2510: con varias aristas curvas libres juntas `BRepFilletAPI_MakeFillet.Build` puede hacer caer el proceso
+    (violación de memoria, sin excepción que atrapar). Se prueba antes en un proceso aparte, con lo mismo que se le agregó
+    al kernel (`agregadas`: pares (arista, ley)), y ahí la caída es un error normal. Rectas y círculos no pagan la prueba.
+    Si el proceso aparte no puede arrancar o tarda, sigue el camino normal. Adentro de un proceso aparte no hace falta."""
     from . import aislado
+    if aislado.EN_HIJO or len(empalmadas) < 2 or all(
+            BRepAdaptor_Curve(e).GetType() in (GeomAbs_Line, GeomAbs_Circle) for e in empalmadas):
+        return
+    if _puntas(forma, empalmadas):      # va por otro camino (B-644), y la prueba tardaría minutos
+        return
     todas = _aristas(forma)
-    indices = [next(i for i, t in enumerate(todas) if t.IsSame(e)) for e in aristas]
+    leyes = [(next(i for i, t in enumerate(todas) if t.IsSame(e)), ley) for e, ley in agregadas]
     try:
-        aislado.correr("probar_empalme", forma, TOPE_PROBAR_EMPALME, indices=indices, radio=float(radio))
+        aislado.correr("probar_empalme", forma, TOPE_PROBAR_EMPALME, leyes=leyes)
     except aislado.SinMemoria as e:
         raise geo.ErrorRecursos(f"Empalme: {e.motivo}.") from e
     except aislado.CaidaNativa as e:
-        raise geo.ErrorGeometria("El radio no entra: achicalo.") from e
+        raise _CaidaEnPrueba("El radio no entra: achicalo.") from e
     except aislado.Cancelado:
         raise
     except aislado.TareaAislada:
@@ -1420,14 +1425,12 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
     if not elegidas:
         raise geo.ErrorGeometria("La regla no encontró aristas para empalmar.")
     grupo = {"aristas": elegidas, "tipo": "constante", "radio": radio, "por_centro": por_centro}
-    if radio > 0:
-        _rechazar_caida(forma, elegidas, radio)
     try:
         return empalme(forma, [grupo], cadena_tangente=False, avisos=avisos)
     except geo.ErrorGeometria as error:
         # B-2481: se saltean las aristas que solas no entran y se dice cuáles; sin `avisos` nadie se enteraría.
         # shortcut: con más de 64 aristas no se prueba una por una (un empalme por arista); si hace falta, por mitades.
-        cortes = geo.ErrorRecursos, _NoEntraEnLaPunta      # tiempo o memoria: ningún plan B se los traga (B-2056)
+        cortes = geo.ErrorRecursos, _NoEntraEnLaPunta, _CaidaEnPrueba    # ningún plan B se los traga (B-2056)
         if isinstance(error, cortes) or avisos is None or not 1 < len(elegidas) <= 64:
             raise
         entran, fuera = [], []
@@ -1442,7 +1445,6 @@ def empalme_reglas(forma, caras_a, caras_b=None, *, radio, tipo="todas", redonde
         if not entran or not fuera:
             raise
         propios = []
-        _rechazar_caida(forma, entran, radio)
         try:
             resultado = empalme(forma, [dict(grupo, aristas=entran)], cadena_tangente=False, avisos=propios)
         except geo.ErrorGeometria:

@@ -182,9 +182,9 @@ def _empalme_de_siempre(forma, grupos, indices, cadena_tangente, salida):
     return solidos_modificar._empalme_aparte(forma, grupos, indices, cadena_tangente, salida)
 
 
-def _probar_empalme(forma, indices, radio):
+def _probar_empalme(forma, leyes):
     from . import solidos_modificar
-    return solidos_modificar._probar_empalme_aparte(forma, indices, radio)
+    return solidos_modificar._probar_empalme_aparte(forma, leyes)
 
 
 def _desfase_de_cuerpo(forma, distancia, redondeada, salida):
