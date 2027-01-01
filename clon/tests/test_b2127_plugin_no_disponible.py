@@ -46,6 +46,7 @@ def test_b2579_el_impedimento_sale_como_error_y_el_resultado_no_miente(ventana, 
     _poner(panel, "n", 9)
     assert not panel.boton_ok.isEnabled()
     assert panel.icono_mensaje.text() == "✖", panel.icono_mensaje.text()      # no es una instrucción en verde
+    _poner(panel, "n", 3)
     entero = panel.widgets["n"]
     entero.selectAll()
     QTest.keyClicks(entero.lineEdit(), "9999")

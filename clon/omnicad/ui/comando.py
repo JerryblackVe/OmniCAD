@@ -2071,7 +2071,7 @@ class PanelComando(QFrame):
                       and not (str(self.valores.get(c.clave) or "") if c.clave in self._pendientes else self.widgets[c.clave].text()).strip()}
             self.boton_ok.setEnabled(self.comando.VIVA or not self.invalidos - vacios)     # «Cerrar» siempre anda
             for c in self.campos if self.invalidos - vacios else ():      # B-2579: sin la cuenta del valor anterior
-                if getattr(c, "derivado", False) and (w := dict.get(self.widgets, c.clave)) is not None and "⚠" not in w.text():
+                if getattr(c, "derivado", False) and (w := dict.get(self.widgets, c.clave)) is not None and "No disponible" not in w.text():
                     w.setText("—")
         return primera
 
