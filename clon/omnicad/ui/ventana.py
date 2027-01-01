@@ -4085,6 +4085,8 @@ class VentanaPrincipal(QMainWindow):
         antes_de_otra = getattr(self.panel.comando, "antes_de_cambiar", None) if self.panel is not None else None
         if antes_de_otra is not None and not antes_de_otra(self.panel):
             return None
+        if op is not None:      # lo recién aceptado pudo reemplazar ese mismo paso: se edita el que quedó
+            op = next((o for o in self.doc.operaciones if o.id == op.id), op)
         if not self._salir_de_boceto():
             return None
         ctx = ContextoComando(self.doc, self, op)

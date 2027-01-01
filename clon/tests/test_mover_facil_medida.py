@@ -353,3 +353,26 @@ def test_11_una_division_escrita_sobre_el_numero_se_entiende(abrir):
     _tirar(v, (83, 3, 15), (25, 0, 0))
     _teclear("10/4")
     assert np.allclose(c.pos[:3], (2.5, 0, 0)), c.cartel
+
+
+@pytest.mark.parametrize("como", ["↶", "Como estaba"])
+def test_7_volver_atras_descarta_lo_a_medio_escribir(abrir, como):
+    v, _p, c = _soltada_y_escrita(abrir, "hola" if como == "Como estaba" else "40")
+    _apretar_boton(c.boton_deshacer) if como == "↶" else c.boton_inicio.trigger()
+    QApplication.processEvents()
+    assert np.allclose(c.pos, 0) and not any(k.isModified() for k in c.cajas), (c.pos, c.cartel)
+    _toque(v, QPointF(30, v.visor.height() - 30))                 # el número descartado no vuelve en el gesto que sigue
+    assert np.allclose(c.pos, 0)
+
+
+def test_9_volver_a_editar_el_mismo_paso_no_pisa_lo_recien_aceptado(abrir):
+    v, p, _c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    _apretar_boton(p.boton_ok)
+    v.editar_operacion(v.doc.operaciones[-1].id)
+    QApplication.processEvents()
+    viejo = v.doc.operaciones[-1]
+    _tirar(v, (108, 3, 15), (10, 0, 0))
+    v.ejecutar_comando(type(v.panel.comando)(), op=viejo)
+    QApplication.processEvents()
+    assert v.panel.comando.control.pos[0] == pytest.approx(35), v.panel.comando.control.pos

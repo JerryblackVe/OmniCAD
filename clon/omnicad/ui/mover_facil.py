@@ -466,6 +466,8 @@ class ControlMoverFacil(QObject):
 
     def abrir_que(self):
         """El menú «Mover: …»: qué se mueve y las dos puertas a otras herramientas."""
+        if not self.aplicar_lo_escrito():
+            return
         self.armar_menu_que()
         self.menu_que.popup(self.boton_que.mapToGlobal(QPoint(0, -self.menu_que.sizeHint().height())))
 
@@ -1463,8 +1465,14 @@ class ControlMoverFacil(QObject):
             return True
         return self._enter_en_la_medida()
 
+    def _descartar_lo_escrito(self):
+        """Volver atrás se lleva también el número a medio escribir: no reaparece en el gesto que sigue."""
+        for c in self.cajas:
+            c.setModified(False)
+            c.setStyleSheet("")
+
     def gesto(self, hacer, *a):
-        if hacer != self.escribir_medida and not self.aplicar_lo_escrito():
+        if hacer not in (self.escribir_medida, self.como_estaba) and not self.aplicar_lo_escrito():
             self.boton_copiar.setChecked(self.copiar)
             return False
         antes = self._foto()
@@ -1479,6 +1487,7 @@ class ControlMoverFacil(QObject):
         if not self.historia or self._drag is not None:
             return False
         foto = self.historia.pop()
+        self._descartar_lo_escrito()
         self.salir_de_juntar()
         self.copiar, self.union, self._corrido_copia = foto["copiar"], foto["union"], foto["corrido"]
         self.boton_copiar.setChecked(self.copiar)
@@ -1491,6 +1500,7 @@ class ControlMoverFacil(QObject):
         return True
 
     def como_estaba(self):
+        self._descartar_lo_escrito()
         self.tocar_parte(None)
         self.copiar, self._corrido_copia, self.union, self.guias = self.inicio["copiar"], None, None, []
         self.boton_copiar.setChecked(self.copiar)
@@ -2469,7 +2479,7 @@ class ControlMoverFacil(QObject):
                     e.accept()
                     return True
         # se va a escribir en la tarjeta: lo de acá vale (la tarjeta se lee entera y lo pisaba)
-        if (t == QEvent.FocusOut and isinstance(destino := QApplication.focusWidget(), QLineEdit)
+        if (t == QEvent.FocusOut and self.visor is not None and isinstance(destino := QApplication.focusWidget(), QLineEdit)
                 and self.panel.isAncestorOf(destino)):
             self.aplicar_lo_escrito()
         if t in (QEvent.FocusIn, QEvent.MouseButtonRelease):
