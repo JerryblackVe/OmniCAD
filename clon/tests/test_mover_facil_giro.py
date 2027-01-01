@@ -308,3 +308,16 @@ def test_deshacer_devuelve_tambien_la_cuenta_del_giro(abrir):
     assert np.allclose(c.pos, a_90, atol=1e-6) and c.caja_medida.text() == "90°", c.caja_medida.text()
     _teclear(v, c, "0")
     assert np.allclose(c.pos, quieta, atol=1e-6), c.pos
+
+
+def test_apoyar_no_queda_debajo_de_una_barra(abrir):
+    v, _p, c = abrir()
+    _vista(v, "iso")
+    c.elegir(PIEZA)
+    c.boton_frenar.setChecked(False)
+    _tocar(v, ARRIBA)
+    _teclear(v, c, "45")
+    assert c.aviso_cama
+    for r in c._cubierto():
+        assert not r.intersects(c.boton_apoyar_aviso.geometry()), (r, c.boton_apoyar_aviso.geometry())
+    assert v.visor.rect().contains(c.boton_apoyar_aviso.geometry())

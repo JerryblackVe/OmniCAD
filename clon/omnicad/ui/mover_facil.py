@@ -1613,9 +1613,10 @@ class ControlMoverFacil(QObject):
         x, y = r[int(np.argmin(tapa + 4 * lejos))]
         return QRect(int(x), int(y), ancho, alto)
 
-    def _tapa_la_pieza(self, caja):
-        """¿`caja` tapa de verdad la pieza? Más que un roce con su silueta (la de las esquinas de su caja)."""
-        mn, mx = mf.caja(self.pieza, self.pos_vista())
+    def _tapa_la_pieza(self, caja, pos=None):
+        """¿`caja` tapa de verdad la pieza (como se ve, o puesta en `pos`)? Más que un roce con su silueta (la de las
+        esquinas de su caja)."""
+        mn, mx = mf.caja(self.pieza, self.pos_vista() if pos is None else pos)
         mvp = self.visor.matriz_mvp()
         q = [self.visor.proyectar((x, y, z), mvp) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
         if not all(q):
@@ -1759,6 +1760,8 @@ class ControlMoverFacil(QObject):
                 r = QRect(clavo + QPoint(0, caja.height() + 6), total)
                 r.moveLeft(max(4, min(r.left(), v.width() - total.width() - 4)))
                 r.moveTop(max(4, min(r.top(), v.height() - total.height() - 4)))
+                if any(r.intersects(q) for q in self._cubierto()):       # «Apoyar» no queda debajo de una barra
+                    r = self._colocar(total.width(), total.height(), caja.geometry(), zonas)
             else:
                 r = self._colocar(total.width(), total.height(), dibujo, [*zonas, (dibujo, 20)])
             self.carteles.append((self.aviso_cama, QPointF(r.topLeft())))
@@ -1801,17 +1804,25 @@ class ControlMoverFacil(QObject):
         tapas = len(self._cubierto())           # las primeras zonas: lo que flota sobre el dibujo
         if self.parte["lugar"] is not None and sirve(r := QRect(clavo + self.parte["lugar"], tam)):
             return r.topLeft()
-        punto = self.eje_de_la_parte()[0]
+        punto, u = self.eje_de_la_parte()
         m = mf.matriz(self.pieza, self.pos)
         lejos = float(np.linalg.norm(self.pieza.v @ m[:3, :3].T + m[:3, 3] - punto, axis=1).max())
         radio = int(max(self.asas["radio"] + 14, min(lejos * v.px_por_mm() + 8, 0.3 * min(v.width(), v.height()))))
-        a, w, h = int(0.75 * radio), tam.width(), tam.height()      # en diagonal, pegado al disco y fuera del anillo
-        cerca = (QRect(QPoint(x, y), tam) for x, y in (
-            (clavo.x() + a, clavo.y() - a - h), (clavo.x() - a - w, clavo.y() - a - h), (clavo.x() + a, clavo.y() + a),
-            (clavo.x() - a - w, clavo.y() + a), (clavo.x() + radio + 10, clavo.y() - h // 2),
-            (clavo.x() - radio - 10 - w, clavo.y() - h // 2)))
+        w, h = tam.width(), tam.height()
+
+        def alrededor(d):      # en diagonal, fuera del anillo, y a los costados
+            a = int(0.75 * d)
+            return (QRect(QPoint(x, y), tam) for x, y in (
+                (clavo.x() + a, clavo.y() - a - h), (clavo.x() - a - w, clavo.y() - a - h), (clavo.x() + a, clavo.y() + a),
+                (clavo.x() - a - w, clavo.y() + a), (clavo.x() + d + 10, clavo.y() - h // 2),
+                (clavo.x() - d - 10 - w, clavo.y() - h // 2)))
+
         junto = QRect(clavo.x() - radio, clavo.y() - radio, 2 * radio, 2 * radio)
-        r = next((r for r in cerca if sirve(r)), None) or self._colocar(w, h, junto, [*zonas, (dibujo, 20)])
+        vuelta = [mf.girar_sobre(self.pieza, self.pos, punto, u, g) for g in range(30, 360, 30)]
+        cerca = [r for r in alrededor(radio) if sirve(r)]
+        # el primero que la pieza no vaya a tapar en toda la vuelta: así no hay que correrlo mientras gira
+        r = (next((r for r in cerca if not any(self._tapa_la_pieza(r, p) for p in vuelta)), None)
+             or (cerca[0] if cerca else self._colocar(w, h, junto, [*zonas, (dibujo, 20)])))
         self.parte["lugar"] = r.topLeft() - clavo
         return r.topLeft()
 
