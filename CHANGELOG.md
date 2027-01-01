@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Mover fácil:** mové una pieza arrastrándola, o tocá un lado, un borde o una esquina para correrla o girarla desde ahí. «Llevar a…» la pega a otra, Ctrl+Z vuelve un paso y las piezas de un conjunto se mueven juntas (otro toque, solo una).
+- **Mover fácil:** mové una pieza arrastrándola, o tocá un lado, un borde o una esquina para correrla o girarla desde ahí. «Llevar a…» la pega a otra, Ctrl+Z vuelve un paso y las piezas de un conjunto se mueven juntas (otro toque, solo una). Esc dentro de la medida no cancela nada, y esquina con esquina solo traslada.
 - **Rosca:** la tarjeta dice para qué tornillo o tuerca es y avisa si en ese agujero el tornillo de la misma medida no agarra, con el agujero que hace falta.
 - **Agentes de IA:** `omnicad setup` también conecta Codex.
 - **Agentes de IA, avance:** al exportar una animación o hacer un estudio de movimiento, el agente ve cuánto falta, también con la ventana abierta.
