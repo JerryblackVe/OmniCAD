@@ -176,8 +176,9 @@ class MoverFacil(Comando):
             panel.aceptar()
             if panel.ctx.ventana.panel is panel:      # un valor que no sirve (ya lo dice) o se sigue calculando
                 return None
-            if copia:
-                ids = [i for i in doc.estado_final.cuerpos if i not in antes]
+            if copia:      # al editar, `antes` es de antes del paso: los de pasos posteriores no son la copia
+                op = panel.ctx.op
+                ids = [i for i in doc.estado_final.cuerpos if i not in antes and (op is None or i.startswith(f"{op.id}."))]
         return ids
 
     def al_cerrar(self, ctx):

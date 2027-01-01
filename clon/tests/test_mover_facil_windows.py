@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication
 from omnicad import api
 from omnicad.nucleo import mover_facil as mf
 from omnicad.ui import temas
+from omnicad.ui.comandos import CATALOGO
 from test_mover_facil import (BASE, PIEZA, _arrastrar, _arrastrar_pieza, _asa, _boton, _ctrl_z, _encima_de, _escribir_en_tarjeta, _iso,  # noqa: F401
                               _pasar, _rect_pieza, _tocar, _toque, abrir)
 
@@ -317,6 +318,21 @@ def test_un_valor_malo_se_lee_entero_y_marca_su_campo(abrir, campo, malo):
     _escribir_en_tarjeta(p, campo, "3")
     QTest.qWait(300)
     assert p.boton_ok.isEnabled() and not p.widgets[campo].styleSheet()
+
+
+def test_supr_al_editar_una_copia_trae_solo_la_copia_de_ese_paso(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    c.poner_copia(True)
+    p.aceptar()
+    copia = list(v.doc.estado_final.cuerpos)[-1]
+    paso = v.doc.operaciones[-1]
+    assert api.llamar(api.Sesion(v.doc), "create_box", {"length": 5, "width": 5, "height": 5, "x": -60})["ok"]
+    v.ejecutar_comando(CATALOGO["mover_facil"](), op=paso)
+    QApplication.processEvents()
+    v.acciones["suprimir"].trigger()
+    QApplication.processEvents()
+    assert [h["ref"]["cuerpo"] for h in v.panel.valores["objetos"]] == [copia]
 
 
 def test_f10_esquina_con_esquina_no_gira(abrir):
