@@ -24,7 +24,7 @@ def _pieza(s, nombre, x, z, **extra):
 
 
 @pytest.mark.parametrize("con_tercera", [False, True])
-@pytest.mark.parametrize("orden", itertools.permutations(["grupo", "fija", "vinculo"]))
+@pytest.mark.parametrize("orden", list(itertools.permutations(["grupo", "fija", "vinculo"])))
 def test_grupo_union_rigida_y_vinculo_en_cualquier_orden(orden, con_tercera):
     s = api.Sesion()
     _pieza(s, "Base", 0, 0, grounded=True)
