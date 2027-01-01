@@ -17,7 +17,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from . import motor
 from .base import ErrorAPI
 from .icono_b64 import PNG as _ICONO
-from .salida import desplazar_entidades
+from .salida import ajustar_entidades_al_ancho, caja_de_entidades, desplazar_entidades
 
 plugin = sdk.Plugin(sdk.VERSION_API, sdk_minimo="1.68",
                     descripcion="Convertí imágenes en bocetos editables y archivos SVG de alta calidad.")
@@ -375,8 +375,9 @@ def _trazar(sesion, valores):
             raise motor.ErrorTrazado("No se generó ninguna entidad.")
         plane_arg, body_arg = _plano_para_spec(valores.get("plano"), sesion)
         hueco = _hueco_del_dibujo(valores.get("plano"), sesion.doc.estado_final)
+        entidades = ajustar_entidades_al_ancho(entidades, modelo["ancho_dibujo_mm"])      # B-2565
         if hueco:
-            dx, dy, aviso_cara = _centrar(hueco, motor.caja_del_dibujo(modelo))
+            dx, dy, aviso_cara = _centrar(hueco, caja_de_entidades(entidades))
             entidades = desplazar_entidades(entidades, dx, dy)
         resultado["plano"] = plane_arg
         args_spec = {"plane": plane_arg, "entities": entidades, "name": "Trace PRO"}

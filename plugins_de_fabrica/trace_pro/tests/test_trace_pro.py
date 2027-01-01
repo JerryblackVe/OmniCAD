@@ -2495,3 +2495,26 @@ def test_svg_vacio_o_con_contenido_con_el_plugin_aislado(tmp_path):
     assert p.returncode == 0 and "3 de 3 casos bien" in p.stdout, p.stdout[-600:] + p.stderr[-300:]
     assert "<svg" in vacio.read_text(encoding="utf-8") and "<svg" in pisado.read_text(encoding="utf-8")
     assert ocupado.read_text(encoding="utf-8") == "lo de antes"
+
+
+@pytest.mark.parametrize("detalle", [0, 50])
+def test_b2565_el_boceto_mide_el_ancho_pedido_con_curvas(m, detalle):
+    """B-2565: la curva del boceto pasa por los puntos y se sale de la poligonal: un corazón de 60 daba 60,06."""
+    from omnicad import api
+    from OCP.Bnd import Bnd_Box
+    from OCP.BRepBndLib import BRepBndLib
+
+    from omnicad_plugin_trace_pro.salida import ajustar_entidades_al_ancho
+    n = 600
+    y, x = np.mgrid[0:n, 0:n]
+    u, v = (x - n / 2) / (n * 0.4), (n / 2 - y) / (n * 0.4)
+    imagen = np.full((n, n, 4), 255, np.uint8)
+    imagen[(u * u + v * v - 1) ** 3 - u * u * v ** 3 <= 0, :3] = 0
+    modelo = m._vectorizar_validado(imagen, n, n, "60 mm", "automatico", "alta", detalle, None)
+    s = api.Sesion()
+    entidades = ajustar_entidades_al_ancho(m.entidades_boceto(modelo), 60.0)
+    boceto = api.llamar(s, "sketch_from_spec", {"plane": "XY", "entities": entidades})["result"]["sketch"]
+    assert api.llamar(s, "extrude", {"sketch": boceto["id"], "profile": "largest", "distance": 2})["ok"]
+    caja = Bnd_Box()
+    BRepBndLib.AddOptimal_s(next(iter(s.doc.estado_final.cuerpos.values())).forma, caja, False, False)
+    assert caja.CornerMax().X() - caja.CornerMin().X() == pytest.approx(60.0, abs=0.01)
