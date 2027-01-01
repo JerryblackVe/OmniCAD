@@ -6151,6 +6151,48 @@ def dividir_cara(forma, caras, herramienta, *, extender=True, tipo="superficie",
     return _validar(resultado, "Dividir cara")
 
 
+def revisar_curvas(forma, reparar=True, limite=1.0):
+    """(forma, dañada) antes de una booleana. B-2586: una arista cuya curva sobre una cara (pcurve) cae lejos de la
+    arista 3D queda con una tolerancia de milímetros; el kernel toma como un solo punto todo lo que entra en ella y
+    cortar, unir o intersecar pierden material sin avisar. Con `reparar` rehace esa curva sobre una copia; si no
+    queda sana, devuelve la forma original y dañada=True. Sano = tolerancia de aristas hasta `limite` mm."""
+    peor = ShapeAnalysis_ShapeTolerance()
+    if not isinstance(forma, TopoDS_Shape) or peor.Tolerance(forma, 1, TopAbs_EDGE) <= limite:     # una malla no tiene curvas
+        return forma, False
+    if not reparar:
+        return forma, True
+    from OCP.ShapeFix import ShapeFix_Edge
+    try:
+        copia = BRepBuilderAPI_Copy(forma).Shape()
+        for cara in geo.caras(copia):
+            for e in _unicos(cara, TopAbs_EDGE):
+                e = TopoDS.Edge(e)
+                if BRep_Tool.Degenerated_s(e) or BRep_Tool.IsClosed_s(e, cara) or _desvio_pcurva(e, cara) <= limite:
+                    continue
+                BRep_Builder().UpdateEdge(e, None, cara, 1e-7)
+                ShapeFix_ShapeTolerance().SetTolerance(e, 1e-7)
+                ShapeFix_Edge().FixAddPCurve(e, cara, False, 1e-4)
+        if not geo.es_valida(copia):
+            arreglo = ShapeFix_Shape(copia)
+            arreglo.Perform()
+            copia = arreglo.Shape()
+        if peor.Tolerance(copia, 1, TopAbs_EDGE) <= limite and geo.es_valida(copia):
+            return copia, False
+    except Exception:  # noqa: BLE001 - OpenCascade lanza Standard_Failure: se sigue con la forma original
+        pass
+    return forma, True
+
+
+def _desvio_pcurva(arista, cara):
+    """Distancia máxima (mm) entre la arista 3D y su curva sobre la cara."""
+    c3, c2, sup = BRepAdaptor_Curve(arista), BRepAdaptor_Curve2d(arista, cara), BRepAdaptor_Surface(cara)
+    peor = 0.0
+    for t in np.linspace(c3.FirstParameter(), c3.LastParameter(), 5):
+        uv = c2.Value(float(t))
+        peor = max(peor, sup.Value(uv.X(), uv.Y()).Distance(c3.Value(float(t))))
+    return peor
+
+
 def dividir_cuerpo(forma, herramienta, *, extender=True):
     """Split Body: parte el cuerpo con un plano, una cara (extendida si se pide) o un cuerpo.
     Devuelve los sólidos —o, si el cuerpo es de superficie, sus caras o cascarones (SUP-2)— ordenados por centro."""
@@ -6175,7 +6217,30 @@ def dividir_cuerpo(forma, herramienta, *, extender=True):
         c = geo.centro_masa(s, True) if superficie else geo.centro_directo(s)
         medida = geo.area(s) if superficie else geo.volumen(s)
         return (round(c[0], 6), round(c[1], 6), round(c[2], 6), round(medida, 6))
-    return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
+    try:
+        return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
+    except geo.ErrorGeometria:
+        # B-2592: en paredes desfasadas (engranaje vaciado) el divisor deja caras inválidas y la booleana común no
+        if not (isinstance(herramienta, geo.Plano) and geo.solidos(forma)):
+            raise
+        piezas = _mitades_por_comun(forma, herr, herramienta.normal)
+        if piezas is None:
+            raise
+        return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
+
+
+def _mitades_por_comun(forma, cara, normal):
+    """Los sólidos de cada lado de `cara` (plana, más grande que el cuerpo) como lo común con un bloque; None si no
+    suman el volumen del cuerpo."""
+    largo = 2 * _diagonal(forma)
+    piezas = []
+    for sentido in (1, -1):
+        bloque = BRepPrimAPI_MakePrism(cara, gp_Vec(*(float(x) * sentido * largo for x in normal))).Shape()
+        piezas += geo.solidos(geo.booleano(forma, bloque, "intersecar"))
+    total = abs(geo.volumen(forma))
+    if len(piezas) < 2 or abs(sum(geo.volumen(p) for p in piezas) - total) > 1e-3 * total:
+        return None
+    return piezas
 
 
 def _herramientas_silueta(cara, d, diag):

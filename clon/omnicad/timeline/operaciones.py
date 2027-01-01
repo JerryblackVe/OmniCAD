@@ -795,7 +795,7 @@ def _migrador(*claves):
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
 VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil",
-                             "version_calcomania", "version_desfase", "version_engrosar")
+                             "version_calcomania", "version_desfase", "version_engrosar", "version_combinar", "version_dividir")
 
 
 def _version_de(p, clave, ultima=2):
@@ -2196,9 +2196,11 @@ class OpCombinar(Operacion):
     """Equivalente a CombineFeature: cuerpo objetivo + herramientas + operación + mantener herramientas."""
     TIPO, ETIQUETA, ICONO = "combinar", "Combinar", "⊕"
     PARAMS = {"objetivo": "", "herramientas": [], "operacion": "unir", "mantener": False, "holgura": "0 mm",
-              "otra_pieza": "metalica", "version_holgura": 2}
+              "otra_pieza": "metalica", "version_holgura": 2, "version_combinar": 2}
     # B-2439: una receta guardada antes conserva el desfase de siempre; la rosca por fórmula entra solo si aquel falla
-    migrar_receta = _migrador("version_holgura")
+    # version_combinar 2 (B-2586, B-2591): repara curvas dañadas, no consume la herramienta que no cortó y rechaza
+    # la intersección sin volumen; lo guardado se calcula igual y solo avisa
+    migrar_receta = _migrador("version_holgura", "version_combinar")
     EXPRESIONES = ("holgura",)          # P-156: Cortar con «Dejar holgura» agranda la herramienta antes de cortar
     # «otra_pieza» solo le dice al panel de qué valor general salió `holgura` (P-156: «Impresa» se lleva la mitad)
     OPCIONES = {"operacion": OPERACIONES_COMBINAR}
@@ -2206,7 +2208,7 @@ class OpCombinar(Operacion):
     def dependencias(self):
         return _deps_objetivo(self.p.get("objetivo")) | _deps_objetivo(self.p.get("herramientas"))
 
-    def _cortar_junto(self, ctx, objetivo, herramientas, formas):
+    def _cortar_junto(self, ctx, objetivo, herramientas, formas, forma_objetivo):
         """Cortar con varias herramientas en una sola pasada (T-20). None si no corresponde o el kernel no puede: se
         corta de a una, con sus reintentos y su mensaje por herramienta. Con menos de 5 no conviene: la comprobación
         ya corta con cada una, y en un cuerpo grande esa pasada de más pesa más que lo que se ahorra."""
@@ -2214,7 +2216,7 @@ class OpCombinar(Operacion):
             return None
         avisos = []
         try:
-            resultado = geo.cortar_varias(objetivo.forma, [formas[h.id] for h in herramientas], avisos)
+            resultado = geo.cortar_varias(forma_objetivo, [formas[h.id] for h in herramientas], avisos)
         except geo.ErrorGeometria:
             return None
         for h in herramientas:
@@ -2237,11 +2239,18 @@ class OpCombinar(Operacion):
         sin_volumen = next((h for h in herramientas if not geo.solidos(h.forma) and not geo.esta_vacia(h.forma)), None)
         if sin_volumen is not None and geo.solidos(objetivo.forma):
             raise ErrorOperacion(f"⚠ {sin_volumen.nombre} es superficie: usá Dividir cuerpo.")
-        forma_objetivo = objetivo.forma
-        formas = {h.id: h.forma for h in herramientas}
+        from ..nucleo import solidos_modificar as sm
+        nuevo = _version_de(self.p, "version_combinar") == 2
+
+        def revisada(c):
+            forma, danada = sm.revisar_curvas(c.forma, nuevo)
+            if danada:
+                ctx.aviso(f"⚠ {c.nombre} está dañado: revisá el resultado")
+            return forma
+        forma_objetivo = revisada(objetivo)
+        formas = {h.id: revisada(h) for h in herramientas}
         holgura = ctx.evaluar(self.p.get("holgura") or "0 mm") if self.p["operacion"] == "cortar" else 0.0
         if holgura > 0:     # P-156: la herramienta que se conserva no cambia; se corta con su copia agrandada
-            from ..nucleo import solidos_modificar as sm
             try:
                 primero = _version_de(self.p, "version_holgura") == 2
                 formas = {k: sm.agrandar_con_holgura(f, holgura, primero) for k, f in formas.items()}
@@ -2251,7 +2260,18 @@ class OpCombinar(Operacion):
                 # B-609: el número de la casilla (con «Impresa» el paso guarda la mitad), con coma y en 1 renglón
                 casilla = holgura * (2 if self.p.get("otra_pieza") == "impresa" else 1)
                 raise ErrorOperacion(f"⚠ No pude dejar {casilla:g} mm de holgura en esta pieza".replace(".", ",")) from e
-        junto = self._cortar_junto(ctx, objetivo, herramientas, formas)
+        junto = self._cortar_junto(ctx, objetivo, herramientas, formas, forma_objetivo)
+        # B-2591: herramientas que no cortaron nada (solo sólidos: una superficie no tiene volumen que comparar)
+        sin_corte = set()
+        cortando = nuevo and self.p["operacion"] == "cortar" and bool(geo.solidos(forma_objetivo))
+        if cortando and junto is not None and _mismo_volumen(forma_objetivo, junto, 1e-9):
+            # shortcut: con 5 o más y alguna que sí corta, la que solo toca se consume sin aviso
+            sin_corte, junto = {h.id for h in herramientas}, forma_objetivo
+            for h in herramientas:
+                if geo.se_tocan(forma_objetivo, formas[h.id]):
+                    ctx.aviso(f"{h.nombre} solo toca: no cortó nada.")
+        elif cortando and junto is not None:
+            sin_corte = {h.id for h in herramientas if not geo.se_tocan(forma_objetivo, formas[h.id])}
         resultado = forma_objetivo if junto is None else junto
         v_previa = None
         for h in herramientas if junto is None else ():
@@ -2262,6 +2282,12 @@ class OpCombinar(Operacion):
             if (self.p["operacion"] == "cortar" and _mismo_volumen(parcial, resultado)
                     and not geo.se_tocan(parcial, formas[h.id])):
                 ctx.aviso(f"{h.nombre} no toca a {objetivo.nombre}: no le cortó nada.")
+                if cortando:
+                    sin_corte.add(h.id)
+            elif cortando and _mismo_volumen(parcial, resultado, 1e-9):
+                ctx.aviso(f"{h.nombre} solo toca: no cortó nada.")
+                sin_corte.add(h.id)
+                resultado = parcial
             if self.p["operacion"] == "unir":
                 # Una unión no puede pesar menos que lo que ya había (B-52: la unión de la espiral
                 # del motor descartaba un sólido entero del compuesto en silencio).
@@ -2291,14 +2317,20 @@ class OpCombinar(Operacion):
             for texto in avisos:
                 ctx.aviso(f"{objetivo.nombre}: {texto}")
         if geo.esta_vacia(resultado):
-            raise ErrorOperacion("El resultado quedó vacío: no se intersecan.")
+            raise ErrorOperacion("La herramienta se lleva toda la pieza." if self.p["operacion"] == "cortar"
+                                 else "El resultado quedó vacío: no se intersecan.")
+        if self.p["operacion"] == "intersecar" and geo.solidos(forma_objetivo) and geo.sin_volumen(resultado):
+            if nuevo:
+                raise ErrorOperacion("La intersección no tiene volumen.")
+            ctx.aviso("La intersección no tiene volumen.")
         if self.p["operacion"] == "unir":
             objetivo.forma = resultado
-        else:
+        elif len(sin_corte) < len(herramientas):         # si ninguna cortó, el objetivo queda como estaba
             poner_resultado(estado, ctx, self.id, objetivo, resultado)
         if not self.p["mantener"]:
-            consumidos = {h.componente for h in herramientas} - {objetivo.componente, ""}
-            for h in herramientas:
+            gastadas = [h for h in herramientas if h.id not in sin_corte]
+            consumidos = {h.componente for h in gastadas} - {objetivo.componente, ""}
+            for h in gastadas:
                 del estado.cuerpos[h.id]
             avisar_componentes_vacios(estado, ctx, consumidos)
 

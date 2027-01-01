@@ -880,6 +880,8 @@ def boolean_operation(sesion, target: str, tools: list[str], operation: Literal[
     if operation == "cut" and not isinstance(print_clearance, str) and not print_clearance >= 0:
         raise error("INVALID_ARGUMENTS", "print_clearance: la holgura no puede ser negativa.")      # B-1405
     holgura, otra = _holgura_impresion(print_clearance if operation == "cut" else 0, other_part)
+    if operation != "cut" and print_clearance != 0:
+        sesion.avisar("La holgura solo vale al cortar.")        # B-2591
     objetivo = sesion.cuerpo(target).id
     herramientas = list(dict.fromkeys(_ids_cuerpos(sesion, tools)))       # B-127: una herramienta repetida cuenta una vez
     doc = sesion.doc
