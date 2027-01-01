@@ -87,6 +87,15 @@ class MoverFacil(Comando):
                            for z in (caja[0][2], caja[1][2])]
         return puntos
 
+    def puntos_a_respetar(self, ctx, v):
+        """Las otras piezas a la vista: de dos lugares que no tapan la tuya, la tarjeta elige el que no las tapa."""
+        c = self.control
+        if c is None or c.pieza is None:
+            return []
+        cajas = [(o.mn, o.mx) for o in c.otras()]
+        return [p for mn, mx in cajas for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])
+                if c.visor.proyectar(p := (x, y, z)) is not None]
+
     def _leer(self, v):
         c = self.control
         if c is None or c.pieza is None:

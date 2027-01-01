@@ -4,7 +4,7 @@
 abierto el número y en diagonal hay una flecha para subir y bajar. Con mouse y teclado simulados."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSizeF, Qt
 from PySide6.QtGui import QColor, QPolygonF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -286,3 +286,16 @@ def test_7_el_numero_marcado_se_ve_marcado(abrir):
     foto = c.caja_medida.grab().toImage()
     marca = QColor(temas.color("boton_primario")).rgb()
     assert sum(foto.pixel(x, y) == marca for x in range(foto.width()) for y in range(foto.height())) > 40
+
+
+@pytest.mark.parametrize("corrida", [25, 50])
+def test_8_en_ventana_chica_la_tarjeta_que_se_corre_no_tapa_la_otra_pieza(abrir, corrida):
+    v, p, c = _elegida(abrir)
+    v.visor.objetivo = np.array([20.0, 0.0, 0.0])
+    v.visor.update()
+    c.refrescar()
+    QApplication.processEvents()
+    _tirar(v, (83, 3, 15), (corrida, 0, 0))                     # queda debajo de donde estaba la tarjeta
+    base = _rect(v.visor.proyectar((x, y, z)) for x in (-20, 20) for y in (-15, 15) for z in (0, 10))
+    tarjeta = QRectF(v.visor.mapFromGlobal(p.mapToGlobal(QPoint(0, 0))).toPointF(), QSizeF(p.size()))
+    assert not tarjeta.intersects(base), (tarjeta, base)
