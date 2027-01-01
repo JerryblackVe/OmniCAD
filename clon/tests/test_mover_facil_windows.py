@@ -248,11 +248,14 @@ def test_nada_queda_suelto_al_soltar_ni_al_tocar_afuera(abrir):
 
 
 def test_la_copia_nace_a_la_vista(abrir):
-    v, p, c = abrir()
-    _iso(v)
-    v.visor.objetivo, v.visor.distancia = np.array([60.0, 20.0, 0.0]), 150.0
-    v.visor.camara_cambiada.emit()
+    v, _p, c = abrir()
     c.elegir(PIEZA)
+    barra = max((x for x in c._cubierto() if x.center().y() > v.visor.height() / 2), key=lambda x: x.width())
+    ppm = v.visor.px_por_mm()                  # la vista, para que al costado (x = 105) quede la barra «Vista»
+    v.visor.objetivo = np.array([105.0 - (barra.center().x() - v.visor.width() / 2) / ppm,
+                                 (barra.center().y() - v.visor.height() / 2) / ppm, 0.0])
+    v.visor.camara_cambiada.emit()
+    QApplication.processEvents()
     _boton(c, c.boton_copiar)
     r = _rect_pieza(v, c)
     assert v.visor.rect().contains(r) and not [x for x in c._cubierto() if x.intersects(r)], (r, c._cubierto())
