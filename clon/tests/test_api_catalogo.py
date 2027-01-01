@@ -68,7 +68,7 @@ def temporales():
 def test_herramientas_registradas_por_grupo():
     for grupo, nombres in ESPERADAS.items():
         assert {h["nombre"] for h in api.catalogo(grupo)} == nombres
-    assert len(api.catalogo(["documento", "parametros"])) == 81
+    assert len(api.catalogo(["documento", "parametros"])) == 82
 
 
 def test_esquemas_validos_y_documentados():
