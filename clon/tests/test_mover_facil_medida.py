@@ -4,7 +4,7 @@
 abierto el número y en diagonal hay una flecha para subir y bajar. Con mouse y teclado simulados."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSizeF, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt
 from PySide6.QtGui import QColor, QPolygonF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -324,6 +324,28 @@ def test_9_con_un_numero_malo_avisa_y_no_cambia_de_herramienta(abrir):
     v.acciones["mover_copiar"].trigger()
     QApplication.processEvents()
     assert v.panel is p and "Escribí un número" in p.mensaje.text() and len(v.doc.operaciones) == 2
+
+
+def test_10_con_la_letra_al_150_la_barra_entra_entera(abrir, monkeypatch):
+    v, _p, c = _elegida(abrir)
+    v.resize(1366, 768)
+    QApplication.processEvents()
+    # como en 1366×768 al 150 %: Navegador, la tarjeta corrida a su lado, «Explorar» y los botones de vista
+    flotantes = [QRect(8, 8, 372, 286), QRect(390, 140, 320, 306), QRect(861, 16, 364, 110),
+                 QRect(740, v.visor.height() - 110, 624, 110)]
+    monkeypatch.setattr(c, "_cubierto", lambda: flotantes)
+    c.lugar_barra = None
+    c.barra.setStyleSheet("QToolButton { min-width: 100px; }")        # el ancho que toma con la letra al 150 %
+    c.refrescar()
+    barra = c.barra.geometry()
+    assert v.visor.rect().contains(barra), (barra, v.visor.rect())
+    assert not any(barra.intersects(r) for r in flotantes), barra
+    assert c.boton_mas.y() > c.boton_que.y()                          # en dos renglones
+    monkeypatch.undo()
+    c.barra.setStyleSheet("")
+    c.lugar_barra = None
+    c.refrescar()
+    assert c.boton_mas.y() == c.boton_que.y()                         # con lugar, en uno
 
 
 def test_11_una_division_escrita_sobre_el_numero_se_entiende(abrir):

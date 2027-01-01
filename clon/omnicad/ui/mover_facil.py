@@ -13,7 +13,7 @@ from collections.abc import Sequence
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from ..nucleo import consultas
@@ -1371,7 +1371,7 @@ class ControlMoverFacil(QObject):
     def _armar_barra(self):
         """La barra de botones y, suelto junto al asa, el número que se puede escribir."""
         self.barra = QFrame(self.visor, objectName="barra_facil")
-        fila = QHBoxLayout(self.barra)
+        fila = self.fila_barra = QGridLayout(self.barra)       # un renglón; dos si no entra (letra grande, ventana chica)
         fila.setContentsMargins(6, 5, 5, 5)
         fila.setSpacing(4)
         self.cajas, self._puesto = [], ["", "", ""]       # una por dirección en que se movió (y la del giro)
@@ -1387,7 +1387,7 @@ class ControlMoverFacil(QObject):
         self.boton_que = QToolButton(objectName="boton_que", focusPolicy=Qt.NoFocus,
                                      toolTip="Qué se mueve: la pieza, el conjunto, un lado o el dibujo")
         self.boton_que.clicked.connect(lambda _=False: self.abrir_que())
-        fila.addWidget(self.boton_que)
+        fila.addWidget(self.boton_que, 0, 0)
         self.menu_que = QMenu(self.barra)
         self.menu_que.setToolTipsVisible(True)
         botones = []
@@ -1401,7 +1401,7 @@ class ControlMoverFacil(QObject):
             b = QToolButton(text=texto, toolTip=ayuda, checkable=marcable, focusPolicy=Qt.NoFocus)
             b.setAccessibleName(ayuda if texto == "↶" else texto)
             b.clicked.connect(hacer)
-            fila.addWidget(b)
+            fila.addWidget(b, 0, fila.count())
             botones.append(b)
         (self.boton_girar, self.boton_juntar, self.boton_copiar, self.boton_deshacer, self.boton_mas) = botones
         self.boton_juntar.setObjectName("boton_juntar")      # prendido va en el color del acento
@@ -1428,6 +1428,17 @@ class ControlMoverFacil(QObject):
         (self.boton_apoyar, self.boton_vuelta, self.boton_unir, self.boton_centro, self.boton_frenar,
          self.boton_inicio) = acciones
         self.barra.hide()
+
+    def _barra_en(self, filas):
+        botones = (self.boton_que, self.boton_girar, self.boton_juntar, self.boton_copiar, self.boton_deshacer,
+                   self.boton_mas)
+        for i, b in enumerate(botones):
+            self.fila_barra.addWidget(b, *divmod(i, len(botones) // filas))
+        self.barra.adjustSize()
+
+    def _entra(self, r):
+        """¿La barra puesta en `r` queda entera en la vista y sin nada flotante encima?"""
+        return self.visor.rect().contains(r) and not any(r.intersects(q) for q in self._cubierto())
 
     def abrir_mas(self):
         self.mas.popup(self.boton_mas.mapToGlobal(QPoint(0, -self.mas.sizeHint().height())))
@@ -1918,7 +1929,7 @@ class ControlMoverFacil(QObject):
             c = r.intersected(con_asas)
             return 0 if c.isEmpty() else c.width() * c.height()
 
-        nuevo = min(sitios, key=tapa)                   # a igual tapado, el primero: abajo
+        nuevo = min(sitios, key=lambda r: (not self._entra(r), tapa(r)))        # a igual tapado, el primero: abajo
         if self.lugar_barra is None:
             return nuevo
         actual = QRect(self.lugar_barra.x(), self.lugar_barra.y(), ancho, alto)
@@ -1951,9 +1962,14 @@ class ControlMoverFacil(QObject):
             otra, motivo = self.para_unir()
             self.boton_unir.setEnabled(otra is not None)
             self.boton_unir.setToolTip("Unir con la pieza que toca" if otra is not None else f"No disponible: {motivo}")
-        self.barra.adjustSize()
         if self.lugar_barra is None or self._drag is None:             # mientras se arrastra no se mueve
-            self.lugar_barra = self._lugar_de_la_barra(self.barra.width(), self.barra.height(), dibujo)
+            antes = self.lugar_barra
+            for filas in (1, 2):
+                self._barra_en(filas)
+                self.lugar_barra = antes
+                self.lugar_barra = self._lugar_de_la_barra(self.barra.width(), self.barra.height(), dibujo)
+                if self._entra(QRect(self.lugar_barra.topLeft(), self.barra.size())):
+                    break
         self.barra.setGeometry(QRect(self.lugar_barra.topLeft(), self.barra.size()))
         self.barra.show()
         self.barra.raise_()
