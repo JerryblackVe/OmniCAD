@@ -70,3 +70,42 @@ def test_nada_de_sys_se_puede_pedir_de_lectura():
 
     with pytest.raises(ValueError, match="Rutas de lectura"):
         sdk_aislamiento_linux._rutas_lectura("/sys/kernel")
+
+
+def _restos(trabajo, tmp_path):
+    """Lo que dejó el lanzador viejo cuando dos arranques se cruzaban: carpetas y puntos de montaje, todo vacío (B-2610)."""
+    raiz = trabajo / ".aislamiento"
+    for carpeta in ("proc", "dev", f"home{tmp_path}"):
+        (raiz / carpeta.lstrip("/")).mkdir(parents=True, exist_ok=True)
+    (raiz / "dev" / "null").touch()
+    (raiz / "home" / "p.whl").touch()
+    return raiz
+
+
+def test_los_restos_vacios_de_un_lanzador_viejo_se_limpian_y_arranca_aislado(plugin, tmp_path):
+    trabajo, confinar = plugin
+    raiz = _restos(trabajo, tmp_path)
+    orden, carpeta = sdk_proceso._arranque_linux([sys.executable, "-c", "open('anduvo', 'w')"], confinar)
+    assert not raiz.exists() and "--lectura" in orden                     # sigue saliendo por el lanzador aislado
+    r = subprocess.run(orden, cwd=carpeta, capture_output=True, timeout=60)
+    assert r.returncode == 0 and (trabajo / "anduvo").exists(), r.stderr
+
+
+@pytest.mark.parametrize("trampa", ["archivo con datos", "enlace a un archivo", "enlace a una carpeta", "es un enlace"])
+def test_lo_que_no_es_un_resto_se_sigue_rechazando_y_no_se_toca_nada_de_afuera(plugin, tmp_path, trampa):
+    trabajo, confinar = plugin
+    ajena = tmp_path / "ajena"
+    (ajena / "vacia").mkdir(parents=True)
+    (ajena / "cero").touch()
+    if trampa == "es un enlace":
+        trabajo.mkdir(parents=True)
+        (trabajo / ".aislamiento").symlink_to(ajena)
+    else:
+        raiz = _restos(trabajo, tmp_path)
+        if trampa == "archivo con datos":
+            (raiz / "dev" / "x").write_text("ocupada")
+        else:
+            (raiz / "dev" / "x").symlink_to(ajena / "cero" if trampa == "enlace a un archivo" else ajena)
+    with pytest.raises(OSError, match="hay algo en «.aislamiento»"):
+        sdk_proceso._arranque_linux([sys.executable, "-c", "pass"], confinar)
+    assert (ajena / "vacia").is_dir() and (ajena / "cero").is_file()

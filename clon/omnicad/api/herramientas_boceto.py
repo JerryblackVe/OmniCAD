@@ -240,6 +240,25 @@ def _letras(br, op, cual):
     return letras
 
 
+_NOMBRE_ABIERTA = {"linea": "línea", "arco": "arco", "arco_elipse": "arco de elipse", "spline": "spline", "conica": "cónica"}
+
+
+def _casi_se_tocan(b):
+    """B-2608: pares de extremos sueltos a menos de 1 mm, para decir dónde está el hueco. Solo avisa: no suelda nada."""
+    from scipy.spatial import cKDTree     # solo al fallar: no suma al arranque
+
+    extremos = [(f"{_NOMBRE_ABIERTA.get(c.tipo, c.tipo)} {c.id} ({lado})", b.coords(p))
+                for c in b.curvas.values() if not c.construccion and c.extremos()
+                for lado, p in zip(("inicio", "fin"), c.extremos(), strict=True)]
+    if not extremos:
+        return []
+    unidos = {i for par in cKDTree([q for _, q in extremos]).query_pairs(1e-7) for i in par}   # lo que ya une OpenCascade
+    sueltos = [e for i, e in enumerate(extremos) if i not in unidos]
+    cerca = cKDTree([q for _, q in sueltos]).query_pairs(1.0) if sueltos else ()
+    pares = sorted((math.dist(sueltos[i][1], sueltos[j][1]), sueltos[i][0], sueltos[j][0], sueltos[i][1]) for i, j in cerca)
+    return [f"{n} y {m} a {d:.2g} mm, cerca de ({_r(q[0])}; {_r(q[1])})" for d, n, m, q in pares[:4]]
+
+
 def seleccionar_perfiles(br, op, profile):
     """Índice, lista de índices, 'all', 'largest', 'text' (las letras de todos los textos, sin los huecos de la «o»),
     'text:<id>' (las de un texto) o 'sketch' (todo el boceto sin esos huecos, como elegirlo en el navegador) → lista de
@@ -247,8 +266,9 @@ def seleccionar_perfiles(br, op, profile):
     perfiles = br.perfiles
     if not perfiles:
         if any(not c.construccion for c in br.boceto.curvas.values()):
+            huecos = _casi_se_tocan(br.boceto)
             raise error("PROFILE_NOT_CLOSED", f"El boceto «{op.nombre}» ({op.id}) tiene curvas pero ninguna región "
-                        "cerrada.")
+                        "cerrada." + (f" Estos extremos casi se tocan: {'; '.join(huecos)}." if huecos else ""))
         raise error("PROFILE_NOT_FOUND", f"El boceto «{op.nombre}» ({op.id}) no tiene perfiles: está vacío o solo "
                     "tiene geometría de construcción.")
     if isinstance(profile, str):
