@@ -595,8 +595,9 @@ class ControlMoverFacil(QObject):
             return meta, None
         return mf.frenar(self.pieza, self.pos, meta, [o for o in self.otras() if o.id not in ignorar])
 
-    def mover_a(self, meta, ejes, iman=True, ignorar=()):
-        """Lleva la pieza hacia `meta`, con imanes en `ejes` y freno al tocar."""
+    def mover_a(self, meta, ejes, iman=True, ignorar=(), bajar=False):
+        """Lleva la pieza hacia `meta`, con imanes en `ejes` y freno al tocar. `bajar`: la cama la sostiene como un imán y,
+        tirando más, pasa."""
         meta, hallados, self.union = np.array(meta, float), [], None
         if iman:
             umbral = IMAN_PX / self.visor.px_por_mm()
@@ -609,8 +610,14 @@ class ControlMoverFacil(QObject):
                 corr[list(ejes)] = agujero[0][list(ejes)]
                 hallados += [(e, None, f"centro de {agujero[1]}", agujero[1]) for e in ejes_de_el]
             meta[:3] += corr
-        meta[2] += max(0.0, self.suelo() - self.altura(meta))
+        falta = self.piso() - self.altura(meta)
+        if not bajar:
+            meta[2] += max(0.0, self.suelo() - self.altura(meta))
+        elif iman and abs(falta) <= 2 * IMAN_PX / self.visor.px_por_mm():
+            meta[2] += falta
         pos, freno = self._frenar(meta, ignorar)
+        if bajar and self.altura(pos) < self.piso() - 1e-3:
+            self.girada_en = pos.copy()                    # «Pasa la cama» y «Apoyar», como al girar
         self.cartel = self._que_quedo(pos, [(t, n) for eje, _c, t, n in hallados if abs(pos[eje] - meta[eje]) < 1e-3], freno)
         self.guias = [(eje, c, n) for eje, c, _t, n in hallados if c is not None and abs(pos[eje] - meta[eje]) < 1e-3]
         self.escribir(pos)
@@ -1590,7 +1597,7 @@ class ControlMoverFacil(QObject):
                 return None
             d = b - clavo
             largo = math.hypot(d.x(), d.y())
-            direccion = d / largo if largo > 2.5 * ppm else arriba          # de frente: la flecha va hacia arriba
+            direccion = d / largo if largo > 2.5 * ppm else arriba
             base = clavo + direccion * SALE_LA_FLECHA           # las dos puntas, fuera del punto
             if min(dibujo.width(), dibujo.height()) < LADO_CHICO:     # la pieza chica no se tapa: arranca afuera
                 afuera = dibujo.adjusted(-30, -30, 30, 30)
@@ -1598,12 +1605,14 @@ class ControlMoverFacil(QObject):
                     (clavo.x(), direccion.x(), afuera.left(), afuera.right()),
                     (clavo.y(), direccion.y(), afuera.top(), afuera.bottom())) if d_]
                 base = clavo + direccion * max(SALE_LA_FLECHA, min(salidas))
+            hacia_la_camara = abs(float(v.rayo(clavo)[1] @ u)) >= DE_FRENTE   # dibujada «para arriba», iría adelante
             fin = base + direccion * ALTO_FLECHA
             corre = QPointF(*(max(0.0, 20 - min(p, q)) - max(0.0, max(p, q) - (tope - 20))
                               for p, q, tope in ((base.x(), fin.x(), v.width()), (base.y(), fin.y(), v.height()))))
-            asas["flecha"] = (base + corre, fin + corre)
-            asas["ppm"] = max(largo / 10 if largo > 2.5 * ppm else ppm, 0.35 * ppm)
-            asas["direccion"] = direccion
+            if not hacia_la_camara:
+                asas["flecha"] = (base + corre, fin + corre)
+                asas["ppm"] = max(largo / 10 if largo > 2.5 * ppm else ppm, 0.35 * ppm)
+                asas["direccion"] = direccion
             lado = np.ptp(r["dibujo"] @ m[:3, :3].T, axis=0)
             radio = float(np.clip(np.sort(lado)[-2] / 2 * ppm, 45, 80))
         asas["radio"] = radio
@@ -1990,6 +1999,7 @@ class ControlMoverFacil(QObject):
             d["z"] = float(golpe[2][2])
             d["rasante"] = abs(float(rayo[2])) < RASANTE
             d["punto"] = None if d["rasante"] else self._en_plano(pos, d["z"])
+            d["de_pie"] = self._de_pie(golpe[2])
         elif tipo == "arco":
             punto, u = self.eje_de_la_parte()
             self.empezar_giro(u)
@@ -2027,6 +2037,25 @@ class ControlMoverFacil(QObject):
         atras = atras / np.linalg.norm(atras) if np.linalg.norm(atras) > 1e-6 else v.R[1][:2]
         return np.clip((derecha * dx - atras * dy) / px, -tope, tope)
 
+    def _de_pie(self, punto):
+        """(normal, punto) del plano parado por donde se agarró, si la cámara mira acostada (de frente o de costado)."""
+        mirada = self.visor.R[2]
+        if abs(float(mirada[2])) >= RASANTE:
+            return None
+        n = np.array([mirada[0], mirada[1], 0.0])
+        return n / np.linalg.norm(n), np.asarray(punto, float)
+
+    def _en_la_pantalla(self, pos):
+        """(x, y, z) que se corrió el cursor sobre ese plano parado, con el mismo tope que sobre la cama."""
+        v, (n, punto) = self.visor, self._drag["de_pie"]
+
+        def en_el_plano(q):
+            o, r = v.rayo(q)
+            return o + r * float((punto - o) @ n / (r @ n))
+
+        tope = 1.5 * max(v.width(), v.height()) / v.px_por_mm()
+        return np.clip(en_el_plano(pos) - en_el_plano(self._drag["pos"]), -tope, tope)
+
     def _angulo(self, pos, centro, u):
         """Ángulo del cursor alrededor del eje (`centro`, `u`)."""
         o, rayo = self.visor.rayo(pos)
@@ -2048,8 +2077,18 @@ class ControlMoverFacil(QObject):
             if self.parte is not None:             # arrastrar la pieza mueve todo: el asa se va
                 self.parte = None
             self.modo = "plano"
-            meta[:2] = np.round((d["inicio"][:2] + self._corrimiento(pos)) / paso) * paso
-            self.mover_a(meta, (0, 1), iman=paso == 1.0, ignorar=d["ignorar"])     # con Alt, a mano: sin imán
+            if d["de_pie"] is None:
+                meta[:2] = np.round((d["inicio"][:2] + self._corrimiento(pos)) / paso) * paso
+                self.mover_a(meta, (0, 1), iman=paso == 1.0, ignorar=d["ignorar"])     # con Alt, a mano: sin imán
+            else:                  # mirando de frente o de costado: la pieza sigue al mouse, para arriba y para abajo
+                corr = self._en_la_pantalla(pos)
+                altura = self.altura(d["inicio"])
+                meta[:2] = np.round((d["inicio"][:2] + corr[:2]) / paso) * paso
+                meta[2] = d["inicio"][2] + round((altura + corr[2]) / paso) * paso - altura
+                ejes = (*(i for i in (0, 1) if abs(self.visor.R[0][i]) > 0.05), 2)     # el imán no la mueve en hondo
+                if abs(corr[2]) > np.linalg.norm(corr[:2]):
+                    self.modo = "altura"
+                self.mover_a(meta, ejes, iman=paso == 1.0, ignorar=d["ignorar"], bajar=True)
             if np.linalg.norm(self.pos[:2]) > 1e-6:
                 self.direccion = self.pos[:2] / np.linalg.norm(self.pos[:2])
                 self.refrescar()

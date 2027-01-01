@@ -180,7 +180,8 @@ def test_la_pieza_limpia_no_muestra_nada_hasta_tocarla(abrir):
     _encima_de(v, v.visor.proyectar((85, 3, 15)))
     assert c.resalte["texto"] == "Esta cara" and c.parte is None        # se resalta lo que se va a tocar
     _toque(v, v.visor.proyectar((85, 3, 15)))
-    assert c.parte["tipo"] == "lado" and c.asas["flecha"] and c.asas["arco"] and np.allclose(c.pos, 0)
+    assert c.parte["tipo"] == "lado" and c.asas["arco"] and np.allclose(c.pos, 0)
+    assert c.asas["flecha"] is None          # desde arriba, el lado de arriba apunta a la cámara: no hay flecha
     assert c.caja_medida.isVisible() and c.caja_medida.text() == "0 mm"
     assert "Tocá un lado, un borde o una esquina" not in [t for t, _d in c.carteles]
     _toque(v, QPointF(30, v.visor.height() - 30))                       # afuera: se va el asa
@@ -1527,10 +1528,9 @@ def test_en_las_vistas_rectas_el_asa_esta_a_la_vista(abrir, vista, punto):
     v.visor.camara_cambiada.emit()
     QTest.qWait(400)                                                 # la vista llega animada
     _tocar(v, punto)
-    assert c.parte["tipo"] == "lado"
-    for asa in ("flecha", "arco"):
-        pts = c.asas[asa]
-        assert max(np.hypot(q.x() - pts[0].x(), q.y() - pts[0].y()) for q in pts) > 40, asa
+    assert c.parte["tipo"] == "lado" and c.asas["flecha"] is None       # apunta a la cámara: no se ofrece
+    pts = c.asas["arco"]
+    assert max(np.hypot(q.x() - pts[0].x(), q.y() - pts[0].y()) for q in pts) > 40
 
 
 def test_editar_no_pierde_la_pieza_del_paso_que_quedo_oculta(abrir):
