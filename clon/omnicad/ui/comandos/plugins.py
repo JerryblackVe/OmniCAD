@@ -418,6 +418,7 @@ def _referencias(refs, tipo, seleccion, ctx):
 class _ComandoPluginConAsas(_ComandoPlugin):
     """Tarjeta cuyos campos declaran asas (`sdk.Flecha`…): las pone en la vista, sobre lo elegido."""
     ASAS_SDK = ()
+    SIGUE_ASAS = True                      # P-697 y P-700: la vista se aleja si un cambio saca un asa de la pantalla
     _armadas = (None, ())                  # (de qué elección salieron, manipuladores)
     _sobre = (None, {})                    # (elección, {campo: de dónde sale la flecha que va sobre el resultado})
 
