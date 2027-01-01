@@ -152,3 +152,17 @@ def test_p686_si_el_riel_no_entra_por_el_lado_corto_va_por_el_largo(tipo):
     assert r.centros and m.es_valida(r.A) and m.es_valida(r.B)
     with pytest.raises(m.ErrorMotor):
         m.dividir(_cilindro_acostado(), (0, 0, 20), (0, 0, 1), tipo, 8, 5, 0.1, version=1)
+
+
+def test_p686_el_segundo_sentido_no_convierte_una_ranura_omitida_en_error(monkeypatch):
+    """Si por el lado de siempre la ranura se sale (se omite) y por el otro no entra, la cara se sigue omitiendo."""
+    vistos = []
+
+    def riel_en(*a):
+        vistos.append(1)
+        if len(vistos) % 2:
+            return None
+        raise m.ErrorMotor("No entra: hay 3 mm y piden 20.")
+    monkeypatch.setattr(m, "_riel_en", riel_en)
+    with pytest.raises(m.ErrorMotor, match="Sección muy chica"):
+        m.dividir(_cilindro_acostado(), (0, 0, 0), (1, 0, 0), "riel", 8, 5, 0.1)

@@ -842,7 +842,8 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             try:
                 riel_ = _riel_en(cara, segs, fr, fr_c, tipo, ancho, prof, holgura, A0, B0)
             except ErrorMotor as exc:
-                motivo = motivo or exc
+                if fr_c is sentidos[0]:      # solo el de siempre corta todo; el otro es un intento de más
+                    motivo = exc
                 continue
             if riel_ is not None:
                 break
