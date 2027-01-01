@@ -103,3 +103,29 @@ def test_b2589_la_herramienta_se_lleva_todo():
     s = _dos_cajas()
     r = api.llamar(s, "boolean_operation", {"target": "A", "tools": ["B"], "operation": "cut"})
     assert not r["ok"] and "se lleva toda la pieza" in r["mensaje"]
+
+
+@pytest.mark.parametrize("x, texto", [(20, "solo toca"), (60, "no le cortó nada")])
+def test_b2591_si_no_corta_no_consume(x, texto):
+    s = _dos_cajas(x=x)
+    r = X(s, "boolean_operation", target="A", tools=["B"], operation="cut")
+    assert any(texto in a for a in r["avisos"]), r
+    cuerpos = {c.nombre: c.forma for c in s.doc.estado_final.cuerpos.values()}
+    assert set(cuerpos) == {"A", "B"} and len(geo.caras(cuerpos["A"])) == 6
+    op = s.doc.operaciones[-1]
+    op.p["version_combinar"] = 1                     # guardado: consume como antes
+    s.doc.recalcular()
+    assert [c.nombre for c in s.doc.estado_final.cuerpos.values()] == ["A"]
+
+
+def test_b2591_interseccion_sin_volumen():
+    s = _dos_cajas(x=20 - 1e-6)
+    r = api.llamar(s, "boolean_operation", {"target": "A", "tools": ["B"], "operation": "intersect"})
+    assert not r["ok"] and "no tiene volumen" in r["mensaje"], r
+    assert len(s.doc.estado_final.cuerpos) == 2
+
+
+def test_b2591_holgura_al_unir_avisa():
+    s = _dos_cajas(x=10)
+    r = X(s, "boolean_operation", target="A", tools=["B"], operation="join", print_clearance=0.2)
+    assert any("solo vale al cortar" in a for a in r["avisos"])

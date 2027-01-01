@@ -2198,7 +2198,8 @@ class OpCombinar(Operacion):
     PARAMS = {"objetivo": "", "herramientas": [], "operacion": "unir", "mantener": False, "holgura": "0 mm",
               "otra_pieza": "metalica", "version_holgura": 2, "version_combinar": 2}
     # B-2439: una receta guardada antes conserva el desfase de siempre; la rosca por fórmula entra solo si aquel falla
-    # version_combinar 2 (B-2586): repara curvas dañadas; lo guardado se calcula igual y solo avisa
+    # version_combinar 2 (B-2586, B-2591): repara curvas dañadas, no consume la herramienta que no cortó y rechaza
+    # la intersección sin volumen; lo guardado se calcula igual y solo avisa
     migrar_receta = _migrador("version_holgura", "version_combinar")
     EXPRESIONES = ("holgura",)          # P-156: Cortar con «Dejar holgura» agranda la herramienta antes de cortar
     # «otra_pieza» solo le dice al panel de qué valor general salió `holgura` (P-156: «Impresa» se lleva la mitad)
@@ -2260,6 +2261,17 @@ class OpCombinar(Operacion):
                 casilla = holgura * (2 if self.p.get("otra_pieza") == "impresa" else 1)
                 raise ErrorOperacion(f"⚠ No pude dejar {casilla:g} mm de holgura en esta pieza".replace(".", ",")) from e
         junto = self._cortar_junto(ctx, objetivo, herramientas, formas, forma_objetivo)
+        # B-2591: herramientas que no cortaron nada (solo sólidos: una superficie no tiene volumen que comparar)
+        sin_corte = set()
+        cortando = nuevo and self.p["operacion"] == "cortar" and bool(geo.solidos(forma_objetivo))
+        if cortando and junto is not None and _mismo_volumen(forma_objetivo, junto, 1e-9):
+            # shortcut: con 5 o más y alguna que sí corta, la que solo toca se consume sin aviso
+            sin_corte, junto = {h.id for h in herramientas}, forma_objetivo
+            for h in herramientas:
+                if geo.se_tocan(forma_objetivo, formas[h.id]):
+                    ctx.aviso(f"{h.nombre} solo toca: no cortó nada.")
+        elif cortando and junto is not None:
+            sin_corte = {h.id for h in herramientas if not geo.se_tocan(forma_objetivo, formas[h.id])}
         resultado = forma_objetivo if junto is None else junto
         v_previa = None
         for h in herramientas if junto is None else ():
@@ -2270,6 +2282,12 @@ class OpCombinar(Operacion):
             if (self.p["operacion"] == "cortar" and _mismo_volumen(parcial, resultado)
                     and not geo.se_tocan(parcial, formas[h.id])):
                 ctx.aviso(f"{h.nombre} no toca a {objetivo.nombre}: no le cortó nada.")
+                if cortando:
+                    sin_corte.add(h.id)
+            elif cortando and _mismo_volumen(parcial, resultado, 1e-9):
+                ctx.aviso(f"{h.nombre} solo toca: no cortó nada.")
+                sin_corte.add(h.id)
+                resultado = parcial
             if self.p["operacion"] == "unir":
                 # Una unión no puede pesar menos que lo que ya había (B-52: la unión de la espiral
                 # del motor descartaba un sólido entero del compuesto en silencio).
@@ -2301,13 +2319,18 @@ class OpCombinar(Operacion):
         if geo.esta_vacia(resultado):
             raise ErrorOperacion("La herramienta se lleva toda la pieza." if self.p["operacion"] == "cortar"
                                  else "El resultado quedó vacío: no se intersecan.")
+        if self.p["operacion"] == "intersecar" and geo.solidos(forma_objetivo) and geo.sin_volumen(resultado):
+            if nuevo:
+                raise ErrorOperacion("La intersección no tiene volumen.")
+            ctx.aviso("La intersección no tiene volumen.")
         if self.p["operacion"] == "unir":
             objetivo.forma = resultado
-        else:
+        elif len(sin_corte) < len(herramientas):         # si ninguna cortó, el objetivo queda como estaba
             poner_resultado(estado, ctx, self.id, objetivo, resultado)
         if not self.p["mantener"]:
-            consumidos = {h.componente for h in herramientas} - {objetivo.componente, ""}
-            for h in herramientas:
+            gastadas = [h for h in herramientas if h.id not in sin_corte]
+            consumidos = {h.componente for h in gastadas} - {objetivo.componente, ""}
+            for h in gastadas:
                 del estado.cuerpos[h.id]
             avisar_componentes_vacios(estado, ctx, consumidos)
 
