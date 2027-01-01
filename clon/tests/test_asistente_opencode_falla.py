@@ -99,7 +99,35 @@ def test_rechaza_verbose_con_un_mensaje_largo_y_entra_el_respaldo_sin_reintentar
     llamadas = plan(verbose=[SIN_VERBOSE], models=[LISTA])
     r = modelos.modelos_disponibles("opencode", ruta)
     assert r["motivo"] == "" and r["modelos"] == ["openai/gpt-6-luna", "mia/modelo"]
-    assert llamadas() == ["verbose", "models"]
+    assert llamadas() == ["verbose", "models", "api"]      # sin «api» en el plan: quedan los nombres solos
+
+
+API = {"sale": json.dumps({"location": {}, "data": [
+    {"providerID": "openai", "id": "gpt-6-luna", "variants": [{"id": "low"}, {"id": "high"}, {"id": "a b&c"}],
+     "cost": [{"input": 1, "output": 2}], "headers": {"Authorization": "Bearer secretisimo"}},
+    {"providerID": "opencode", "id": "nuevo", "variants": [], "cost": [{"input": 0, "output": 0}]}]}) + "\n"}
+
+
+def test_b2546_opencode_2_trae_esfuerzos_y_gratis_de_su_servidor(falso, caplog):
+    ruta, plan = falso
+    llamadas = plan(verbose=[SIN_VERBOSE], models=[{"sale": "openai/gpt-6-luna\nopencode/nuevo\n"}], api=[API])
+    r = modelos.modelos_disponibles("opencode", ruta)
+    assert r["variantes"] == {"openai/gpt-6-luna": ["low", "high"], "opencode/nuevo": []}
+    assert r["no_van"] == ["opencode/nuevo"] and "secretisimo" not in caplog.text
+    assert llamadas() == ["verbose", "models", "api"]
+
+
+@pytest.mark.parametrize("ayuda, modelo, variante", [
+    (AYUDA, "mia/modelo#high", None),                                                       # OpenCode 2
+    ({"sale": "--format --model --variant --title --session --file\n"}, "mia/modelo", "high"),   # OpenCode 1
+])
+def test_b2546_el_esfuerzo_llega_en_las_dos_versiones(falso, ayuda, modelo, variante):
+    ruta, plan = falso
+    plan(ayuda=[ayuda])
+    agente = agente_local.AgenteLocal("opencode", ruta=ruta, modelo="mia/modelo", variante="high")
+    argv, _ = agente.argumentos("hacer", os.path.dirname(ruta), __file__)
+    assert argv[argv.index("-m") + 1] == modelo
+    assert (argv[argv.index("--variant") + 1] if "--variant" in argv else None) == variante
 
 
 @pytest.mark.parametrize("paso, motivo", [

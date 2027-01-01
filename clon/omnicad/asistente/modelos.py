@@ -1,7 +1,7 @@
 """Modelos disponibles de cada proveedor del Asistente (IA-10), para el combo «Modelo» de Preferencias. Sin Qt.
 
 - OpenCode: `opencode models --verbose` (un `proveedor/modelo` por línea seguido de su JSON, con las variantes); si
-  no lo entiende, `opencode models` (solo los nombres).
+  no lo entiende (OpenCode 2), `opencode models` y las variantes y precios de `opencode api GET /api/model`.
 - Codex: `codex debug models` (catálogo JSON; solo los de visibilidad «list», con sus niveles de esfuerzo); si el
   comando falla, la caché `~/.codex/models_cache.json`. El de fábrica es el `model` de `~/.codex/config.toml`.
 - Claude Code no tiene comando para listar: sus alias y los nombres completos actuales; el de fábrica es el `model`
@@ -82,15 +82,36 @@ def _correr(tipo, ruta, *args):
     raise RuntimeError(motivo)
 
 
+def _datos_de_opencode2(ruta):
+    """{modelo: ([esfuerzos], gratis)} de OpenCode 2, que no tiene `models --verbose`: se le pregunta a su servidor
+    (`opencode api`, sin gastar). {} si no contesta o no se entiende: quedan los nombres solos. La respuesta puede
+    traer claves del proveedor: se leen solo nombres, variantes y precio, y no va al registro."""
+    try:
+        r = correr_corto([ejecutable("opencode", ruta), "api", "GET", "/api/model"], ESPERA)
+        texto = r.stdout.decode("utf-8", "replace")
+        datos = json.JSONDecoder().raw_decode(texto, max(texto.find("{"), 0))[0]["data"] if r.returncode == 0 else []
+        salida = {}
+        for m in datos:
+            esfuerzos = [v["id"] for v in m.get("variants") or [] if SEGURO.match(v.get("id") or " ")]
+            precios = m.get("cost") or []
+            gratis = bool(precios) and not any(p.get("input") or p.get("output") for p in precios)
+            salida[f"{m['providerID']}/{m['id']}"] = (esfuerzos, gratis)
+        return salida
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
 def _opencode(ruta):
-    """({modelo: [variantes]}, los gratis de OpenCode Zen) en el orden de `opencode models --verbose`; los avisos sueltos del CLI se saltean."""
+    """({modelo: [variantes]}, los gratis de OpenCode Zen) en el orden de `opencode models --verbose` (OpenCode 2:
+    el de `opencode models`, con lo que diga su servidor); los avisos sueltos del CLI se saltean."""
     def es_modelo(linea):
         return "/" in linea and SEGURO.match(linea)
 
+    segundo = False
     try:
         texto = ANSI.sub("", _correr("opencode", ruta, "models", "--verbose"))
     except Rechazado:           # OpenCode 2 no tiene --verbose
-        texto = ""
+        texto, segundo = "", True
     salida, gratis, i = {}, set(), 0
     decodificar = json.JSONDecoder().raw_decode
     while (llave := texto.find("{", i)) >= 0:
@@ -109,6 +130,12 @@ def _opencode(ruta):
     if not salida:              # versión sin --verbose o con otro formato: al menos los nombres
         lineas = ANSI.sub("", _correr("opencode", ruta, "models")).splitlines()
         salida = {x.strip(): [] for x in lineas if es_modelo(x.strip())}
+        datos = _datos_de_opencode2(ruta) if segundo and salida else {}
+        for modelo in salida:
+            esfuerzos, sin_costo = datos.get(modelo, ([], False))
+            salida[modelo] = esfuerzos
+            if sin_costo and modelo.startswith("opencode/"):
+                gratis.add(modelo)
     return salida, gratis | {m for m in salida if GRATIS_DE_OPENCODE.match(m)}
 
 
