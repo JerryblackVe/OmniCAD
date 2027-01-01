@@ -845,9 +845,10 @@ class AreaVisor(QWidget):
             return x
         if not pts:
             return x
-        try:        # B-2584: después de lo que se mueve, no tapar contra qué arrimarlo
-            otras = [self.visor.proyectar(p) for p in self.panel.comando.puntos_a_respetar(self.panel.ctx, self.panel.valores)]
-        except Exception:  # noqa: BLE001 — un comando sin eso, o un cuerpo sin caja
+        respetar = getattr(self.panel.comando, "puntos_a_respetar", None)      # B-2584: contra qué arrimar lo que se mueve
+        try:
+            otras = [self.visor.proyectar(p) for p in respetar(self.panel.ctx, self.panel.valores)] if respetar else []
+        except (KeyError, RuntimeError):      # un componente o cuerpo que ya no está, o un widget borrado
             otras = []
         izq = self._lado_sin_tapar(self.panel, x, y, pts, g, otras=otras)
         self.panel._lado_libre = (g.size(), izq)
