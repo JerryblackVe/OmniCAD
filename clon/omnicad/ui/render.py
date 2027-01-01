@@ -1597,7 +1597,7 @@ CALIDADES = [("Borrador (1×)", 1), ("Estándar (2×)", 2), ("Final (3×)", 3)]
 MPX_LENTO = 16          # megapíxeles desde los que el diálogo avisa que el render tarda
 
 
-FILTRO_PNG = "Imagen PNG (*.png)"
+FILTRO_IMAGEN = "Imagen PNG (*.png);;Imagen JPG (*.jpg *.jpeg)"
 
 
 def _texto_enorme(ancho, alto):
@@ -1622,6 +1622,8 @@ class _Render(dict):
 def _motivo_guardado(e):
     """Por qué no se pudo escribir la imagen, en castellano (el texto del sistema viene en inglés)."""
     if not isinstance(e, OSError):
+        if e.__cause__ is None:
+            return str(e)               # ya viene en castellano (un JPG no guarda transparencia)
         e = e.__cause__                 # `guardar_png` envuelve el OSError
     return {errno.EACCES: "no hay permiso para escribir ahí", errno.EPERM: "no hay permiso para escribir ahí",
             errno.EROFS: "ese lugar es de solo lectura", errno.ENOSPC: "no queda espacio en el disco",
@@ -1700,6 +1702,7 @@ class DialogoRenderizar(QDialog):
         self.preset.currentIndexChanged.connect(self._preset)
         self.ancho.valueChanged.connect(lambda v: self._mantener("ancho", v))
         self.alto.valueChanged.connect(lambda v: self._mantener("alto", v))
+        self.transparente.toggled.connect(self._revisar)
         self.ancho.valueChanged.connect(self._revisar)
         self.alto.valueChanged.connect(self._revisar)
         self._t_ruta = QTimer(self, singleShot=True, interval=300)       # la carpeta se mira al dejar de teclear, no en cada tecla
@@ -1721,9 +1724,12 @@ class DialogoRenderizar(QDialog):
         mpx = self.ancho.value() * self.alto.value() / 1e6
         nivel = "aviso"
         enorme = self.ancho.value() * self.alto.value() > TOPE_PIXELES
-        self.aceptar.setEnabled(not enorme)
+        sin_alfa = self.transparente.isChecked() and self.ruta.text().strip().lower().endswith(rc.EXTENSIONES_JPG)
+        self.aceptar.setEnabled(not (enorme or sin_alfa))
         if enorme:
             texto, nivel = _texto_enorme(self.ancho.value(), self.alto.value()), "error"
+        elif sin_alfa:
+            texto, nivel = "El JPG no guarda el fondo transparente: usá PNG.", "error"
         elif self._carpeta_ausente is not None:
             carpeta = str(self._carpeta_ausente)
             if len(carpeta) > 40:                  # una ruta larga no tiene dónde cortar la línea: ensancharía el diálogo (letra grande)
@@ -1764,7 +1770,7 @@ class DialogoRenderizar(QDialog):
             self._relacion = self.ancho.value() / max(self.alto.value(), 1)
 
     def _examinar(self):
-        ruta, _f = pedir_ruta(self, "Guardar imagen", self.ruta.text(), FILTRO_PNG)
+        ruta, _f = pedir_ruta(self, "Guardar imagen", self.ruta.text(), FILTRO_IMAGEN)
         if ruta:
             self._confirmada = ruta
             self.ruta.setText(ruta)
@@ -1773,7 +1779,7 @@ class DialogoRenderizar(QDialog):
         """La ruta tecleada se completa con «.png» y no pisa un archivo sin preguntar (B-947)."""
         ruta = self.ruta.text().strip()
         if ruta:
-            ruta = con_extension(ruta, FILTRO_PNG)
+            ruta = con_extension(ruta, FILTRO_IMAGEN)
             if ruta != self._confirmada and Path(ruta).is_file() and not confirmar_reemplazo(self, [Path(ruta)]):
                 return
             self.ruta.setText(ruta)
@@ -2445,9 +2451,9 @@ class VentanaRender(QMainWindow):
     def guardar_render(self, i, ruta=None):
         r = self.renders[i]
         if ruta is None:
-            ruta, _f = pedir_ruta(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png", FILTRO_PNG)
+            ruta, _f = pedir_ruta(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png", FILTRO_IMAGEN)
         if ruta:
-            ruta = con_extension(ruta, FILTRO_PNG)
+            ruta = con_extension(ruta, FILTRO_IMAGEN)
             try:
                 rc.guardar_png(r["imagen"], ruta)
             except (ErrorGeometria, OSError) as e:

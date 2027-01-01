@@ -232,3 +232,22 @@ def test_render_image_guarda_jpg_por_la_extension(ventana, tmp_path):
         assert _bytes(r)[:4] == b"\x89PNG"                      # la imagen que ve el agente sigue siendo PNG
     r = api.llamar(s, "render_image", {"path": str(tmp_path / "c.jpg"), "transparent_background": True})
     assert r["error_kind"] == "INVALID_ARGUMENTS" and not (tmp_path / "c.jpg").exists()
+
+
+def test_la_ventana_guarda_jpg(ventana, tmp_path, monkeypatch):
+    """P-665 en la ventana: el filtro ofrece JPG y con fondo transparente se avisa antes."""
+    ventana.renderizar(64, 48, "cpu", 1, ruta=str(tmp_path / "a.jpg"))
+    ventana.guardar_render(0, str(tmp_path / "b.jpeg"))
+    for nombre in ("a.jpg", "b.jpeg"):
+        with Image.open(tmp_path / nombre) as im:
+            assert im.format == "JPEG"
+    d = ur.DialogoRenderizar(None, (640, 480), tmp_path / "c.jpg")
+    assert d.aceptar.isEnabled()
+    d.transparente.setChecked(True)
+    assert "JPG" in d.mensaje.text() and not d.aceptar.isEnabled()
+    d.ruta.setText(str(tmp_path / "c.png"))
+    d._mirar_carpeta()
+    assert d.aceptar.isEnabled()
+    monkeypatch.setattr(ventana, "isVisible", lambda: True)
+    ventana.renderizar(64, 48, "cpu", 1, True, str(tmp_path / "t.jpg"), a_galeria=False)
+    assert "transparencia" in ventana.avisos[-1] and not (tmp_path / "t.jpg").exists()
