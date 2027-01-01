@@ -6574,6 +6574,7 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
   - `view` ("iso" | "front" | "back" | "top" | "bottom" | "left" | "right" o null; opcional, por defecto `null`): vista estándar; reemplaza la cámara guardada solo para esta imagen.
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
+  - `photo` (true/false; opcional, por defecto `false`): «Foto de la pieza»: 1600 × 1200, fondo claro y la pieza encuadrada con margen desde el ángulo de la cámara guardada (o view/direction); reemplaza a width, height y preset.
 - CLI: `omnicad call render_image --doc pieza.omnicad`
 
 ## Grupo avanzado

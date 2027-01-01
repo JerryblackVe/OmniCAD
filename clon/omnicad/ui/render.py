@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QColor
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, api, deshabilitado
+from ..api.herramientas_inspeccion import _distancia, _esquinas
 from ..api.herramientas_render import TOPE_PIXELES     # un solo tope de imagen para la ventana y la API (B-2527)
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
@@ -1321,7 +1322,15 @@ def _d_vista(p, cara):
     _caja(p, 14, 14, 14, 16, 16, 1.0, [QColor(c) for c in colores], QColor("#1d5a94" if cara == "iso" else "#4a5563"))
 
 
-_DIBUJOS = {**{f"vista_{c}": lambda p, c=c: _d_vista(p, c) for c in ("iso", "frente", "arriba", "derecha")},
+def _d_foto(p):
+    """Foto de la pieza: un marco de foto con la pieza adentro."""
+    p.setPen(QPen(QColor("#4a5563"), 1.25))
+    p.setBrush(QColor("#ffffff"))
+    p.drawRoundedRect(QRectF(2, 5, 28, 22), 2.5, 2.5)
+    _caja(p, 10, 10, 8, 16, 15)
+
+
+_DIBUJOS = {"foto": _d_foto, **{f"vista_{c}": lambda p, c=c: _d_vista(p, c) for c in ("iso", "frente", "arriba", "derecha")},
             "pausa": _d_pausa, "escena": _d_escena, "lienzo": _d_lienzo, "galeria": _d_galeria, "camara": _d_camara,
             "explosion": _d_explosion, "explosion_todos": lambda p: _d_explosion(p, True), "anotacion": _d_anotacion,
             "guion": _d_guion, "video": _d_video, "invertir": _d_invertir}
@@ -2038,7 +2047,7 @@ GRUPOS_RENDER = [
     ("CONFIGURAR", ["aspecto", "escena"], ["aspecto", "escena", SEP, "vista_iso", "vista_frente", "vista_arriba",
                                            "vista_derecha", SEP, ("Calcomanía",), ("Mapeo de texturas",)]),
     ("RENDERIZAR EN EL LIENZO", ["lienzo", "capturar"], ["lienzo", "config_lienzo", "capturar"]),
-    ("RENDERIZAR", ["renderizar"], ["renderizar", "galeria"]),
+    ("RENDERIZAR", ["renderizar", "foto"], ["renderizar", "foto", "galeria"]),
     ("TERMINAR RENDERIZAR", ["terminar"], ["terminar"]),
 ]
 
@@ -2155,6 +2164,7 @@ class VentanaRender(QMainWindow):
             ("config_lienzo", "Configuración del render en el lienzo…", "configurar", self.configurar_lienzo, False),
             ("capturar", "Capturar imagen…", "captura", self.dialogo_capturar, False),
             ("renderizar", "Renderizar…", "render", self.dialogo_renderizar, False),
+            ("foto", "Foto de la pieza", "foto", self.foto_pieza, False),
             ("galeria", "Galería de renders", "galeria", lambda: self.galeria.setVisible(not self.galeria.isVisible()),
              False),
             ("terminar", "Terminar renderizar", "terminar", self.close, False),
@@ -2502,6 +2512,21 @@ class VentanaRender(QMainWindow):
             ventana_entera = d.preset.currentData()[0] == 0
             self.lienzo.set_marco(None if ventana_entera else v["ancho"] / v["alto"])
             self.renderizar(**v)
+
+    def foto_pieza(self):
+        """«Foto de la pieza» en un clic (P-668): 1600 × 1200, fondo claro y encuadre con margen desde donde se mira."""
+        cajas = [m["caja"] for m in self.lienzo._mallas]
+        if not cajas:
+            self.indicar("No hay cuerpos para la foto.")
+            return None
+        ancho, alto = rc.TAMANO_FOTO
+        fov = self.lienzo.fov
+        distancia, centro = _distancia(self.lienzo.R, _esquinas(cajas), ancho / alto, fov)
+        camara = rc.camara(self.lienzo.R, centro, distancia * rc.MARGEN_FOTO, fov, self.lienzo.ortografica)
+        ajustes = getattr(self.prefs, "q", None)
+        carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
+        return self.renderizar(ancho, alto, ruta=str(self._ruta_defecto("foto", carpeta)), camara=camara,
+                               escena={**self.lienzo.escena, **rc.ESCENA_FOTO})
 
     def dialogo_capturar(self):
         marco = self.lienzo.marco.aspecto

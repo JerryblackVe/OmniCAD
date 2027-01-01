@@ -338,3 +338,22 @@ def test_cada_vista_tiene_su_icono(ventana):
     claves = ["vista_iso", "vista_frente", "vista_arriba", "vista_derecha", "lienzo"]
     dibujos = {bytes(ventana.acciones[c].icon().pixmap(32, 32).toImage().constBits()) for c in claves}
     assert len(dibujos) == len(claves)
+
+
+def test_foto_de_la_pieza_en_un_clic_y_por_la_api(ventana, monkeypatch, tmp_path):
+    """P-668: publicar una pieza pedía elegir tamaño, fondo y encuadre."""
+    monkeypatch.setattr(ventana, "_ruta_defecto", lambda *_a, **_k: tmp_path / "foto.png")
+    ventana.lienzo.vista("frente")
+    antes, escena = ventana.lienzo.camara_dict(), ventana.lienzo.escena
+    ventana.acciones["foto"].trigger()
+    assert ventana.lienzo.camara_dict() == antes and ventana.lienzo.escena == escena       # no mueve lo que se ve
+    api_ = _llamar(ventana.sesion, "render_image", photo=True, view="front", path=str(tmp_path / "api.png"))
+    for ruta in (tmp_path / "foto.png", tmp_path / "api.png"):
+        with Image.open(ruta) as im:
+            assert im.size == (1600, 1200)
+            a = np.asarray(im.convert("RGB"), int)
+        assert (a[5, 5] > 200).all()                                          # fondo claro
+        pieza = np.abs(a - a[5, 5]).sum(axis=2) > 30
+        columnas = np.flatnonzero(pieza[:600].any(axis=0))
+        assert 40 < columnas[0] < 500 and 1100 < columnas[-1] < 1560           # grande, entera y con aire
+    assert api_["width"] == 1600

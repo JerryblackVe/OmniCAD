@@ -218,6 +218,12 @@ def cielo_de(entorno):
     return tuple(arriba), tuple(abajo), float(luz)
 
 
+# «Foto de la pieza» (P-668): 4:3 para publicar, fondo claro y la pieza con aire alrededor.
+TAMANO_FOTO = (1600, 1200)
+MARGEN_FOTO = 1.15                 # cuánto más lejos que el encuadre justo
+ESCENA_FOTO = {"fondo": "color", "color_fondo": [0.96, 0.96, 0.96], "reflejos": False}
+
+
 def escena_normalizada(datos=None):
     """Configuración de escena completa con los valores acotados (para guardar o renderizar)."""
     e = dict(ESCENA_DEFECTO)
