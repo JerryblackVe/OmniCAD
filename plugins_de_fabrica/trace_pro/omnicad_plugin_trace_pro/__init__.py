@@ -69,6 +69,8 @@ sdk.en_plano("XY", sdk.Polilinea(((0.0, 0.0), (1.0, 0.0))))
 def _ancho_mm_accion(sesion, valores):
     """El ancho final evaluado con las unidades del documento, sin interpretar a mano."""
     crudo = valores.get("ancho_final", "60 mm")
+    if isinstance(crudo, str):      # B-2567: «60 MM» es 60 mm
+        crudo = re.sub(r"(?i)^(\s*[\d.,]+\s*)(mm|cm|m|in|ft)(\s*)$", lambda m: m[1] + m[2].lower() + m[3], crudo)
     try:
         return float(sesion.doc.parametros.evaluar(crudo))
     except Exception as exc:  # noqa: BLE001 — se reformula en una línea, no se tapa
@@ -328,9 +330,7 @@ def trace_pro(sesion, valores):
     """Imagen -> modelo vectorial -> boceto y/o SVG, según «¿Qué querés crear?»."""
     try:
         return _trazar(sesion, valores)
-    except motor.ErrorTrazado as exc:
-        if not exc.detalle:
-            raise
+    except motor.ErrorTrazado as exc:      # B-2567: un dato mal puesto no es «falló el plugin»
         # la tarjeta muestra el mensaje corto; el detalle viaja en las pistas del resultado de MCP/CLI
         raise ErrorAPI(str(exc), exc.detalle) from None
 

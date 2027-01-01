@@ -2518,3 +2518,15 @@ def test_b2565_el_boceto_mide_el_ancho_pedido_con_curvas(m, detalle):
     caja = Bnd_Box()
     BRepBndLib.AddOptimal_s(next(iter(s.doc.estado_final.cuerpos.values())).forma, caja, False, False)
     assert caja.CornerMax().X() - caja.CornerMin().X() == pytest.approx(60.0, abs=0.01)
+
+
+def test_b2567_los_errores_de_datos_no_son_falla_del_plugin():
+    from omnicad import api
+    from omnicad_plugin_trace_pro.base import ErrorAPI
+    pkg = _paquete_real()
+    for valores in ({"imagen": str(SINTETICA), "ancho_final": "0 mm"},
+                    {"imagen": str(SINTETICA), "salida": "svg", "destino": "/tmp/sin_extension"}):
+        with pytest.raises(ErrorAPI) as e:
+            pkg.trace_pro(api.Sesion(), {**pkg._VALORES, **valores})
+        assert e.value.error_kind == "INVALID_ARGUMENTS"
+    assert pkg._ancho_mm_accion(api.Sesion(), {"ancho_final": "60 MM"}) == pytest.approx(60.0)

@@ -17,7 +17,7 @@ class ErrorAPI(ValueError):
 
     def __init__(self, mensaje, detalle):
         super().__init__(mensaje)
-        self.error_kind, self.pistas = "INVALID_ARGUMENTS", [detalle]
+        self.error_kind, self.pistas = "INVALID_ARGUMENTS", [detalle] if detalle else []
 
 
 def _una_linea(texto):
