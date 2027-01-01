@@ -39,6 +39,7 @@ Abierto 24 · Parcial 6 · Sin verificar 2.
 | P-27-6 | 3 | Más formas para insertar (cono, pirámide, cuña, cápsula) | Parcial | Media | Agregar cono, pirámide, cuña y cápsula. La holgura en booleanas ya está: Combinar › Cortar › «Dejar holgura». | omnicad/api/herramientas_solido.py:327 (create_box); herramientas create_cylinder/sphere/torus | 2026-10-20 |
 | P-612 | 2 | Sólido › Solevación «Suave» contra un cono da «La cara no se prolonga para «Suave»» (la 0.4.0 tampoco la hacía) | Abierto | Baja | Hacerla o explicar por qué no se puede | Auditor, `filas.md` de la tanda 25 | 2026-12-24 |
 | P-750 | 3 | Sólido › Revolución › la tarjeta no tiene la pared fina (Extruir y la API sí); al editar un paso que la trae, la conserva | Abierto | Media | Muestra y OK de Gerardo; mismos campos que Extruir | `ui/comandos/solido.py` › `Revolucion`; visto al hacer P-749 | 2027-01-01 |
+| P-751 | 2 | Plugins › Organizador 3D › acostar cada pieza en su mejor posición antes de acomodar (pedido de Gerardo, 2027-01-01); hoy solo la gira sobre Z y deja paradas o inclinadas las que vienen así, aunque su README lo promete | Abierto | Alta | Muestra y OK de Gerardo antes de programar; para la versión siguiente a la 0.5.6 salvo que él diga otra cosa. Menos voladizo, después más apoyo, después menos altura; probar las caras planas grandes además de los 6 ejes | `plugins_de_fabrica/organizador_3d` (giro solo en Z); `nucleo/revision.py` › `mejor_orientacion` (6 giros) | 2027-01-01 |
 
 ## Hallazgos de pruebas de uso
 
