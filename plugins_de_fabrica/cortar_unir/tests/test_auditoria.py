@@ -1,6 +1,5 @@
 """Fallas de la auditoría de plugins (2026-12-31): cada una con su prueba."""
 import pytest
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
 from conftest import cargar_motor
 from omnicad import api
 from omnicad.timeline import documento
@@ -169,8 +168,21 @@ def test_p686_el_segundo_sentido_no_convierte_una_ranura_omitida_en_error(monkey
         m.dividir(_cilindro_acostado(), (0, 0, 0), (1, 0, 0), "riel", 8, 5, 0.1)
 
 
-def test_p687_muestra_dice_que_la_cantidad_es_por_cada_parte_del_corte():
-    u = BRepAlgoAPI_Cut(BRepPrimAPI_MakeBox(gp_Pnt(0, 0, 0), 90, 60, 60).Shape(),
-                        BRepPrimAPI_MakeBox(gp_Pnt(30, 0, 20), 30, 60, 40).Shape()).Shape()
-    res = m.dividir(u, (0, 0, 40), (0, 0, 1), "clavija_suelta", 8, 8, 0.1, 2)
-    assert len(res.centros) == 4 and any("en cada parte" in a for a in res.avisos), res.avisos
+def test_p687_muestra_dice_una_vez_y_como_dato_que_la_cantidad_es_por_parte():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    carpeta = Path(__file__).parent.parent / "omnicad_plugin_cortar_unir"
+    spec = importlib.util.spec_from_file_location("cu_p687", carpeta / "__init__.py", submodule_search_locations=[str(carpeta)])
+    modulo = sys.modules["cu_p687"] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 90, "width": 60, "height": 60})["ok"]
+    assert api.llamar(s, "create_box", {"length": 30, "width": 60, "height": 40, "z": 20, "operation": "cut"})["ok"]
+    valores = {"pieza": "", "corte": {"tipo": "plano", "id": "XY"}, "tipo": "clavija_suelta", "ancho": 8.0, "profundidad": 8.0,
+               "holgura": 0.1, "cantidad": 2, "puntos": [], "conector": "", "invertir": False, "distancia": 0.0,
+               "posicion": 40.0}
+    dibujos = modulo.vista(valores, s.doc.estado_final.copia())
+    textos = [(d.texto, d.color) for d in dibujos if hasattr(d, "texto")]
+    assert [c for t, c in textos if "por parte" in t] == ["guia"], textos
+    assert not any(c == "aviso" for _t, c in textos), textos

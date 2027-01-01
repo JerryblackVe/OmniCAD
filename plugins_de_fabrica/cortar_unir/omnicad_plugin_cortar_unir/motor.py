@@ -858,8 +858,6 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             if forma is not None:
                 herramientas[clave].append(forma)
         herramientas["sueltas"] += sueltas
-    if version >= 2 and pz is not None and not elegidos and len(caras) > 1 and len(centros) > cantidad:
-        avisos.append(f"Son {cantidad} conectores en cada parte del corte.")      # P-687
     if pz is not None and not centros and not elegidos and not (distancia > 0 and cantidad > 1):
         # B-2562: el lugar automático no sirvió en ninguna cara
         encontrados, salidos = _otro_lugar(caras, fr, pz, cantidad, probar)

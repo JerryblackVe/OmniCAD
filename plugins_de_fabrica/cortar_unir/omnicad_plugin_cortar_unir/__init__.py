@@ -298,8 +298,12 @@ def _dibujo(valores, res, medidas, error, ya_cortada=False):
     else:
         cara = "el corte" if medidas else "la unión"
         estado, color = f"✓ Sin soportes si imprimís cada parte con {cara} arriba", "ok"
+    pieza = ("Pieza: %.1f × %.1f × %.1f mm" % medidas).replace(".", ",") if medidas else None
+    # P-687: la cantidad es por cada parte del corte; con varias partes se dice como dato
+    if pieza and _SIN_PUNTOS(valores) and len(res.centros) > valores["cantidad"]:
+        pieza = f"{pieza} · {valores['cantidad']} conectores por parte"[:60]
     dibujos = [sdk.Marcas([tuple(c) for c in res.centros], tamano=9, color="acento"),
-               *([sdk.Rotulo((320, 34), ("Pieza: %.1f × %.1f × %.1f mm" % medidas).replace(".", ","), color="guia", pantalla=True)] if medidas else []),
+               *([sdk.Rotulo((320, 34), pieza, color="guia", pantalla=True)] if pieza else []),
                _rotulo(16, estado, color)]
     conectores = [f for f in (res.unir_A, *(f for _n, f in res.sueltas)) if f is not None]
     dibujos += [sdk.silueta(f, ancho=3, color="aviso") for f in conectores]       # su contorno se ve aunque quede dentro de la pieza
