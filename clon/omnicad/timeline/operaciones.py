@@ -961,12 +961,19 @@ class Operacion:
         seguir = self.seguir or {}
         comp, volver = seguir.get("componente"), None
         ctx.herramienta_movida = False
+        originales = {}
         if comp in estado.componentes:      # B-2497: el paso sigue a una pieza
             from .ops_ensamblar import _dep_componente
             self._usados = self._usados | (_dep_componente(comp) - {self.id})     # no se la borra por debajo
             ctx.delta_activo = None
             if (delta := self._delta_activo(estado, comp, seguir["pose"])) is not None:
                 volver = _a_la_pose_de_antes(estado, comp, delta)
+                # B-2504: un patrón o simetría repite las herramientas de esos pasos: van a la misma pose que la pieza
+                if isinstance(pasos := self.p.get("pasos"), list):
+                    originales = {k: estado.herramientas[k] for k in pasos
+                                  if isinstance(k, str) and k in estado.herramientas}
+                    estado.herramientas.update({k: _instanciar_herramientas(v, np.linalg.inv(delta))
+                                                for k, v in originales.items()})
                 # sin objetos elegidos no alcanza a otra pieza que se mueve: no está donde estaba respecto de esta
                 otras = {c for u in estado.uniones.values() for c in u["componentes"]} - volver[0]
                 ctx.ocultos = [*self.ocultos, *otras]
@@ -990,6 +997,7 @@ class Operacion:
                 self.ejecutar(estado, ctx)
             if volver is not None:
                 _volver_a_su_pose(estado, self.id, volver)
+                estado.herramientas.update(originales)
             if antes is not None:
                 self._exigir_cuerpos_del_plugin(estado, antes)
         except (ParametroMalFormado, ent.ReferenciaMalFormada) as e:
@@ -1094,7 +1102,6 @@ def _volver_a_su_pose(estado, op_id, volver):
     """Devuelve la pieza de `_a_la_pose_de_antes` a donde está, con lo que el paso le hizo. Lo que no tocó recupera su
     forma de antes (la misma: ni se vuelve a mallar ni parece cambiado); las herramientas anotadas van con ella."""
     from .ops_ensamblar import _mover_cuerpo
-    from ..nucleo import solidos_crear
     suyos, delta, (componentes, uniones, ids, cuerpos), movidas = volver
     for k, c in list(estado.cuerpos.items()):
         if k in cuerpos and c.forma is movidas[k]:
@@ -1110,8 +1117,13 @@ def _volver_a_su_pose(estado, op_id, volver):
     for k in uniones.keys() & estado.uniones.keys():
         estado.uniones[k] = uniones[k]
     if op_id in estado.herramientas:
-        estado.herramientas[op_id] = tuple((solidos_crear.instanciar(f, delta) if t != "malla" else f, o, obj, t)
-                                           for f, o, obj, t in estado.herramientas[op_id])
+        estado.herramientas[op_id] = _instanciar_herramientas(estado.herramientas[op_id], delta)
+
+
+def _instanciar_herramientas(herramientas, m):
+    """Las herramientas anotadas de un paso (`EstadoModelo.herramientas`), movidas con la matriz `m`."""
+    from ..nucleo import solidos_crear
+    return tuple((solidos_crear.instanciar(f, m) if t != "malla" else f, o, obj, t) for f, o, obj, t in herramientas)
 
 
 def _ubicar(p, valor):

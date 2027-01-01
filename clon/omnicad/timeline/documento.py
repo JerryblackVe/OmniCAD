@@ -46,7 +46,7 @@ from .entidades import (ErrorReferencia, cambiar_refs, completar, dependencias_d
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
                           propiedades_cuerpo, _deps_objetivo, _mismo_volumen, fijar_cotas_borradas)
-from .ops_ensamblar import MOVIMIENTOS, OpComponente, familia, pose_de_componente
+from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
 
@@ -921,9 +921,13 @@ class Documento:
         if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
             return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
         comp = next(iter(llevan))
-        sin_correr = copy.copy(op)      # sus dependencias propias, sin lo que sumó al calcularse
-        sin_correr._usados = set()
-        sin_correr.p = dict(op.p, objetivo="", objetivos=[])
+        def sin_calcular(o):    # sus dependencias propias, sin lo que sumó al calcularse
+            nuevo = copy.copy(o)
+            nuevo._usados = set()
+            nuevo.p = dict(o.p, objetivo="", objetivos=[])
+            return nuevo
+
+        sin_correr = sin_calcular(op)
         if divide:
             sin_correr.p["cuerpo"] = ""
         for clave in ("hasta", "hasta2"):      # B-2502: hasta dónde llega no es de dónde nace
@@ -934,14 +938,24 @@ class Documento:
 
             def ya_va(o):       # el paso `o` ya se mueve con la pieza: no hay que correrlo otra vez
                 return ((o.seguir or {}).get("componente") == comp
-                        or (o.pose_activo is not None and lleva(o.activo) == comp) or self._nace_de(o, antes, suyos))
+                        or (o.pose_activo is not None and lleva(o.activo) == comp)
+                        or self._nace_de(sin_calcular(o), antes, suyos))    # B-2504: p. ej. un agujero en su cara
 
             if pasos := op.p.get("pasos"):      # patrón o simetría de operaciones: copia herramientas ya puestas
-                # las copias solo acompañan si el original nace de la pieza, o si son traslaciones y la pieza no gira
-                recto = op.p.get("forma_patron") == "rectangular" and not any(
-                    MOVIMIENTOS[u["tipo"]][0] for u in antes.uniones.values() if comp in u["componentes"])
-                return {} if all(self._nace_de(o, antes, suyos) or (recto and ya_va(o))
-                                 for o in self.operaciones[:self.indice(op.id)] if o.id in pasos) else aviso
+                # B-2504: el original tiene que ir con la pieza; una unión puesta después lo dejó donde estaba
+                union = max((self.indice(k.split(".")[0]) for k, u in antes.uniones.items()
+                             if any(lleva(c) == comp for c in u["componentes"])), default=-1)
+                if not all(self.indice(o.id) > union and ya_va(o)
+                           for o in self.operaciones[:self.indice(op.id)] if o.id in pasos):
+                    return aviso
+                # el eje, las direcciones o el plano de las copias: todos de la pieza, ya giran con ella; ninguno, las sigue
+                refs = [t.get(k) for t in (op.p, *op.p.get("transformaciones", ())) if isinstance(t, dict)
+                        for k in ("dir1", "dir2", "plano_dir2", "eje", "plano", "ruta", "puntos", "referencia") if t.get(k)]
+                deps = [dependencias_de(r if isinstance(r, list) else [r]) for r in refs]
+                en_pieza = [self._nace_de(None, antes, suyos, d) for d in deps]
+                if any(self._nace_de(None, antes, moviles - suyos, d) for d in deps) or any(en_pieza) != all(en_pieza):
+                    return aviso
+                return {} if any(en_pieza) else {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
             if self._nace_de(sin_correr, antes, suyos) or (herramientas and all(
                     lleva(h.componente) == comp for h in herramientas)):
                 return {}
