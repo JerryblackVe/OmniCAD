@@ -28,7 +28,7 @@ from .. import manipuladores as man
 from ..aspectos_ui import BotonColor, _icono_color
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
-from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
+from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorArchivo, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
 from ..formulario import NumeroEntero, describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -158,6 +158,7 @@ class _ComandoPlugin(Comando):
                 kw["motivo_si"] = lambda v, c=clave: motivos_deshabilitado(self.CAMPOS_SDK, v).get(c)
             if tipo == "calculado":
                 campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"], c=clave: self._calculado(f, v, ctx, c), **kw)
+                campo.derivado = True      # B-2579: con un valor mal escrito muestra «—», no la cuenta del valor anterior
             elif tipo == "color":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta, m=extras.get("muestras"): _color(p, c, t, m),
                                       defecto=defecto, **kw)
@@ -287,6 +288,8 @@ class _ComandoPlugin(Comando):
                     raise ErrorComando(f"Elegí al menos un cuerpo: {etiqueta}")
                 valor = ids
             elif seleccion := tipos_seleccion(tipo):
+                if not valor and len(seleccion[0]) > 3:       # P-683: la lista de tipos no entra en el renglón
+                    raise ErrorComando(f"Elegí: {etiqueta}")
                 refs = _referencias([h.get("ref") for h in valor], tipo, seleccion, ctx)
                 valor = refs if seleccion[1] else refs[0]
             params[clave] = valor
@@ -932,7 +935,7 @@ class _AccionPlugin(_ComandoPlugin):
     def mostrar(self, v, ctx):
         self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
         if motivo := self._impedimento(v, ctx):      # B-2104, B-2127: el plugin avisa que así no se puede aplicar
-            raise ErrorComando(motivo)
+            raise ErrorArchivo(motivo)               # B-2579: es un error (✖ rojo), no algo que falte elegir
 
     def _impedimento(self, v, ctx):
         """Por qué no se puede aplicar, según lo que el plugin ya muestra: un «⚠» en un campo calculado, o una vista que no
@@ -967,6 +970,8 @@ class _AccionPlugin(_ComandoPlugin):
                 toast.hide()         # el flotante habla de un paso que ya se deshizo
             motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
             raise ErrorComando(motivo) from exc      # B-2102: la tarjeta acorta y deja el texto entero en el tooltip
+        if sesion.avisos:            # P-701: lo que el plugin avisa (`sesion.avisar`) se ve; antes se perdía
+            ctx.ventana.aviso_flotante("\n".join(sesion.avisos), "info")
 
 
 def _nombre_color(hexa):

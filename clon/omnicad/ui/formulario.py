@@ -146,6 +146,8 @@ def describir_ref(ref, ctx):
     t = ref.get("tipo")
     if t == "cuerpo":
         return _nombre_cuerpo(ctx, ref.get("cuerpo"))
+    if t == "operacion":        # un paso elegido del historial
+        return _nombre_op(ctx, ref.get("id"))
     if t in ("cara", "arista", "vertice"):
         firma, cuerpo = ref.get("firma") or {}, _nombre_cuerpo(ctx, ref.get("cuerpo"))
         geom = firma.get("geom")

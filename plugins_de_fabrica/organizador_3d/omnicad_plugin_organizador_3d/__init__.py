@@ -117,6 +117,12 @@ def perfil(valores):
     return ancho, fondo, alto, xmin, xmax, exclusiones
 
 
+def _corto(pieza):
+    """El nombre de la pieza, cortado para que el aviso entre en el renglón de la tarjeta."""
+    nombre = pieza.get("nombre") or "Una pieza"
+    return nombre if len(nombre) <= 16 else nombre[:15] + "…"
+
+
 def cantidades(valores, ids):
     """Cantidad de cada pieza de `ids`: «cantidad», salvo las elegidas en «repetir», que van «veces»."""
     cantidad, veces = valores.get("cantidad", 1), valores.get("veces", 1)
@@ -282,6 +288,20 @@ def _colocar(siluetas, angulos, orden, regla, util, hueco, reservado, llenar, es
     return puestos
 
 
+def _cuadricula(silueta, angulo, util, hueco, placa, res):
+    """Filas y columnas parejas en la primera placa, salteando los lugares ocupados. Como `_colocar`."""
+    _, w, d = silueta
+    puestos = []
+    for f in range(int((util[1] + hueco + EPS) // (d + hueco))):
+        for c in range(int((util[0] + hueco + EPS) // (w + hueco))):
+            x, y = c * (w + hueco), f * (d + hueco)
+            if not placa[int(y / res):ceil((y + d) / res), int(x / res):ceil((x + w) / res)].any():
+                puestos.append((0, 0, y / res, x / res, angulo))
+                if len(puestos) == LIMITE:
+                    return puestos
+    return puestos
+
+
 def _tri_caja(caja):
     """Los dos triángulos de la planta de una caja (una pieza de la que solo se sabe la caja)."""
     (x, y, z), (xx, yy, zz) = caja.get("min", ()), caja.get("max", ())
@@ -320,8 +340,10 @@ def organizar(piezas, valores, ocupadas=None):
             raise ValueError("Hay una pieza sin medidas válidas.")
         minimo, maximo = _limites(tri, 0)
         medida = maximo - minimo
-        if min(medida) <= 0 or medida[2] > alto + EPS:
-            raise ValueError("Una pieza es plana o supera la altura permitida.")
+        if min(medida) <= 0:
+            raise ValueError(f"«{_corto(pieza)}» es plana: no se puede imprimir.")
+        if medida[2] > alto + EPS:
+            raise ValueError(f"«{_corto(pieza)}» es muy alta: el tope es {alto:g} mm.")
         triangulos.append(tri)
         altos.append(float(medida[2]))
         rectos.append(enderezar(tri[..., :2].reshape(-1, 2), *util) if girar else 0.0)
@@ -364,9 +386,14 @@ def organizar(piezas, valores, ocupadas=None):
         if (not llenar and total <= minimo_placas) or (mejor and monotonic() - empezo > ESPERA):
             break
 
+    if llenar:      # P-692: encastrando de abajo hacia arriba las piezas redondas dejan lugar; en cuadrícula a veces entran más
+        for a in cuartos[0][:2]:
+            cuadricula = _cuadricula(siluetas[0](a), a, util, separacion, reservado(int(util[0] / res) + 1, int(util[1] / res) + 1, 0), res)
+            if len(cuadricula) > len(mejor or ()):
+                mejor = cuadricula
+
     if mejor is None:
-        nombre = piezas[sin_lugar].get("nombre", "Una pieza")
-        raise ValueError(f"«{nombre}» no entra en la placa de {ancho:g} × {fondo:g} mm.")
+        raise ValueError(f"«{_corto(piezas[sin_lugar])}» no entra: placa de {ancho:g} × {fondo:g}.")
     if not mejor:
         raise ValueError("No entra ninguna pieza en la placa.")
     plan = []
@@ -450,7 +477,7 @@ def proyecto_orca(valores):
     clave = valores["impresora"]
     ajustes = {"from": "project", "name": "project_settings", "version": f"{VERSION_ORCA}.0",
                "printable_area": ["0x0", f"{ancho:g}x0", f"{ancho:g}x{fondo:g}", f"0x{fondo:g}"],
-               "printable_height": f"{float(valores['alto']) if clave == 'personalizada' else PERFILES[clave][3]:g}"}
+               "printable_height": f"{perfil(valores)[2]:g}"}      # el mismo tope con el que se acomodó (la boquilla lo cambia)
     if clave != "personalizada":
         ajustes["printer_model"] = PERFILES[clave][0]
         ajustes["printer_settings_id"] = f"{PERFILES[clave][0]} 0.4 nozzle"
@@ -576,6 +603,7 @@ def piezas_elegidas(cuerpos, elegidas, registro=None):
 _HUELLAS = {}              # (id, caja) → pieza ya medida: la tarjeta recalcula el resumen con cada cambio
 _PLANES = {}               # lo elegido → plan: aceptar usa el mismo que ya mostró la tarjeta
 _PLACAS = [1]              # cuántas placas dibuja la vista (tiene 0,25 s: no puede acomodar)
+_PUESTOS = [[]]            # dónde va cada pieza, para dibujarlo en la vista
 _ANOTADO = [None]          # lo anotado en el archivo (copias_anotadas): lo mantienen los eventos, porque la tarjeta no puede leerlo
 
 
@@ -589,13 +617,15 @@ def _plan(piezas, valores, fijas=()):
             _PLANES.clear()
         _PLANES[clave] = organizar_libre(piezas, valores, fijas)
     _PLACAS[0] = max(p["placa"] for p in _PLANES[clave]) + 1
+    _PUESTOS[0] = _PLANES[clave]
     return _PLANES[clave]
 
 
 def vista(valores, estado):
-    """El contorno de cada placa, en línea cortada, donde van a quedar las piezas."""
+    """El contorno de cada placa, en línea cortada, y adentro el lugar de cada pieza (P-701)."""
     ancho, fondo = perfil(valores)[:2]
     _PLACAS[0] = 1                   # sin plan (aviso, sin piezas) se dibuja una sola placa, no las de la vez anterior
+    _PUESTOS[0] = []
     try:
         _contar(valores, estado)     # con plan deja `_PLACAS` al día (queda en caché: el Resultado ya no recalcula)
     except Exception:  # noqa: BLE001 - p. ej. un OmniCAD anterior que no manda las mallas
@@ -605,6 +635,10 @@ def vista(valores, estado):
         x, y = origen_placa(k, _PLACAS[0], ancho, fondo)
         esquinas = [(x, y, 0), (x + ancho, y, 0), (x + ancho, y + fondo, 0), (x, y + fondo, 0)]
         dibujos += [Polilinea(esquinas, cerrada=True, discontinua=True), Rotulo((x, y + fondo, 0), f"Placa {k + 1}")]
+    for puesto in _PUESTOS[0]:
+        ox, oy = origen_placa(puesto["placa"], _PLACAS[0], ancho, fondo)
+        x, y, w, d = ox + puesto["x"], oy + puesto["y"], puesto["w"], puesto["d"]
+        dibujos.append(Polilinea([(x, y, 0), (x + w, y, 0), (x + w, y + d, 0), (x, y + d, 0)], cerrada=True))
     return dibujos
 
 
@@ -826,9 +860,6 @@ def aplicar(sesion, valores):
                   "v": reales[c].get("volume")} for c, o in nuevas.items()}
     otras = {c: e for c, e in _anotadas(escena["bodies"], registro).items() if c not in viejas}
     cambiadas = [por_id[c]["name"] for c, o in copias_cambiadas(escena["bodies"], registro).items() if o in ids]
-    if cambiadas:
-        cuales = f"«{cambiadas[0]}»" + (f" y {len(cambiadas) - 1} más" if len(cambiadas) > 1 else "")
-        sesion.avisar(f"No toqué {cuales} porque cambió: queda donde está" + (" y no va en el 3MF." if ruta else "."))
     plugin.guardar_datos(sesion, {"v": 1, "copias": {**otras, **nuevas}})
     _ANOTADO[0] = {**otras, **nuevas}
     dibujar_placas(sesion, total, ancho_placa, fondo_placa)
@@ -841,4 +872,15 @@ def aplicar(sesion, valores):
             marcar_placas(resultado["file"], [puesto["placa"] for _, puesto in salidas], ajustes)
         except (OSError, ValueError, KeyError) as e:
             raise error("INVALID_ARGUMENTS", f"No se pudieron guardar las placas en el 3MF: {e}") from None
+    # Los avisos van al final: en la tarjeta, cada `llamar` empieza la lista de nuevo y lo dicho antes se pierde.
+    if cambiadas:
+        cuales = f"«{cambiadas[0]}»" + (f" y {len(cambiadas) - 1} más" if len(cambiadas) > 1 else "")
+        sesion.avisar(f"No toqué {cuales} porque cambió: queda donde está" + (" y no va en el 3MF." if ruta else "."))
+    if valores.get("modo") == "llenar":      # P-692: por qué no entran más
+        if len(plan) == LIMITE:
+            sesion.avisar(f"Llegué al tope de {LIMITE} piezas.")
+        elif fijas:
+            sesion.avisar("Las otras piezas le sacan lugar en la placa.")
+    if ruta:
+        sesion.avisar(f"Guardado: {Path(ruta).name}")
     return resultado
