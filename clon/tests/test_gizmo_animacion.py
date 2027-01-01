@@ -23,7 +23,6 @@ def _eje_z(v, d):
 
 
 def _preparar(v):
-    v.lienzo.config.incremental = False            # P-707: se miden arrastres exactos
     cid = list(v.lienzo.objetos)[0]
     v.seleccionar([cid])
     v.ir_a(0.5)

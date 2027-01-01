@@ -20,7 +20,6 @@ from test_p23_navegador import ventana as ventana
 def panel(decal, ventana):
     s, ident = decal
     ventana.set_documento(s.doc)
-    ventana.visor.config.incremental = False      # P-707: se miden arrastres exactos
     ventana.visor.vista("arriba")
     ventana.editar_operacion(ident)
     p = ventana.panel

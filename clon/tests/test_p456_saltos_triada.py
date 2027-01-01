@@ -30,7 +30,7 @@ def test_etiqueta_de_saltos_segun_incremental(ventana):
     cfg = ventana.visor.config
     cfg.incremental, cfg.incrementos = False, (5.0, 15.0)
     g.redibujar()
-    assert g._saltos is None or g._saltos.isHidden()
+    assert g._saltos.text() == "Salto 1 mm · 15° · Ctrl: fino"      # P-707: Mover salta aunque el general esté apagado
     cfg.incremental = True
     g.actualizar()
     g.redibujar()

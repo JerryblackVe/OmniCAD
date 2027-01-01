@@ -131,9 +131,9 @@ DEFECTOS = {
     "vista/rejilla_bloqueada": False,
     "vista/forzar_rejilla": False,
     "vista/rejilla_fija": "",
-    "vista/incremental": True,              # P-202: Desplazamiento incremental de las asas
-    "vista/incremento_lineal": 1.0,         # mm (P-707; Fusion: 5,00 mm)
-    "vista/incremento_angular": 15.0,       # grados (P-707; Fusion: 5,0°)
+    "vista/incremental": False,             # P-202: Desplazamiento incremental de las asas
+    "vista/incremento_lineal": 5.0,         # mm (Fusion: 5,00 mm, P-207)
+    "vista/incremento_angular": 5.0,        # grados (Fusion: 5,0°)
     "vista/desfase_suelo": False,
     "vista/barra_explorar_abierta": True,          # P-659: Ver adentro, Separar y Solo esto, desplegada o en su solapa
     "vista/barra_abierta": True,              # P-648: la barra de vista, desplegada o replegada en su solapa

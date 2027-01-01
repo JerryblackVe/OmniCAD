@@ -2210,14 +2210,15 @@ class GestorManipuladores(QObject):
     def _etiqueta_saltos(self):
         """P-456: con el desplazamiento incremental prendido, «Salto 5 mm · 15°» chico debajo de la tríada (Fusion lo
         guarda en un menú; acá se ve). Sin tríada o sin incremento no hay etiqueta."""
-        cfg = getattr(self.visor, "config", None)
+        saltos = self._saltos_vigentes()
         tri = next((m for m in self.manips if isinstance(m, Triada)), None)
-        if tri is None or not getattr(cfg, "incremental", False):
+        if tri is None or saltos is None:
             if self._saltos is not None:
                 self._saltos.hide()
             return
-        lineal, angular = cfg.incrementos
-        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}° · Ctrl: fino")
+        lineal, angular = saltos
+        fino = " · Ctrl: fino" if hasattr(self.comando, "SALTOS") else ""
+        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}°{fino}")
         self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
                                 "Se cambia en Rejilla › Mover las flechas de a saltos.")
         q = self.visor.proyectar(tri.centro)
@@ -2661,15 +2662,21 @@ class GestorManipuladores(QObject):
                     self._sano[k] = self.valor(k)        # el valor con que se agarró el asa tenía la previa sana
         self.escribir(nuevos)
 
+    def _saltos_vigentes(self):
+        """(mm, grados) que salta un asa, o None: el ajuste general si está prendido; si no, los propios del comando
+        (P-707: Mover/copiar salta de fábrica)."""
+        cfg = getattr(self.visor, "config", None)
+        return cfg.incrementos if getattr(cfg, "incremental", False) else getattr(self.comando, "SALTOS", None)
+
     def _a_incrementos(self, m, nuevos):
         """P-202, Fusion «Incremental Move» (barra de navegación › Rejilla y forzados): con «Desplazamiento incremental»
         el asa salta de a un incremento fijo, el lineal en medidas y el angular en ángulos («Definir incrementos»). El
         valor queda en un múltiplo del incremento; si ese múltiplo toca o pasa un tope del asa, queda el valor acotado."""
-        cfg = getattr(self.visor, "config", None)
-        if not getattr(cfg, "incremental", False) or QApplication.keyboardModifiers() & Qt.ControlModifier:
-            return                                  # P-707: con Ctrl apretado se mueve fino
+        saltos = self._saltos_vigentes()
+        if saltos is None or hasattr(self.comando, "SALTOS") and QApplication.keyboardModifiers() & Qt.ControlModifier:
+            return                                  # P-707: en Mover, con Ctrl apretado se mueve fino
         from .comando import Entero
-        lineal, angular = cfg.incrementos
+        lineal, angular = saltos
         for k, v in nuevos.items():
             paso = {LONGITUD: lineal, ANGULO: angular}.get(self.tipo(k))
             if not paso or isinstance(v, bool) or not isinstance(v, (int, float)) or isinstance(self.campo(k), Entero):

@@ -1133,6 +1133,7 @@ class MoverCopiar(Comando):
     CLASE_OP = OpMover
     ERROR_EN_UN_RENGLON = True   # B-1195: un valor enorme no estira la tarjeta con un error de 3 renglones
     AVISO_CHOQUE = True          # P-460
+    SALTOS = (1.0, 15.0)         # P-707: mm y grados; solo acá, el ajuste general viene apagado
     TARJETA_SIN_TAPAR = True     # B-1200: en una ventana chica la tarjeta no nace sobre la pieza que se mueve
     verificar = staticmethod(_con_cuerpos)
 
