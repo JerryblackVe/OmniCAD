@@ -260,7 +260,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     quality: draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25
         megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
     transparent_background: true genera un PNG RGBA con fondo transparente.
-    path: ruta .png opcional, en una carpeta existente.
+    path: ruta .png, .jpg o .jpeg opcional, en una carpeta existente. El JPG no admite fondo transparente.
     overwrite: true permite reemplazar un archivo existente.
     view: vista estándar; reemplaza la cámara guardada solo para esta imagen.
     direction: vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
@@ -277,8 +277,10 @@ def render_image(sesion, width: int = 1280, height: int = 720,
         ancho_muestra, alto_muestra, ss_render = round(width * ss), round(height * ss), 1
     ruta = Path(path).expanduser() if path is not None else None
     if ruta is not None:
-        if ruta.suffix.lower() != ".png":
-            raise error("INVALID_ARGUMENTS", "La ruta tiene que terminar en .png.")
+        if ruta.suffix.lower() not in (".png", *rc.EXTENSIONES_JPG):
+            raise error("INVALID_ARGUMENTS", "La ruta tiene que terminar en .png, .jpg o .jpeg.")
+        if transparent_background and ruta.suffix.lower() != ".png":
+            raise error("INVALID_ARGUMENTS", "El JPG no guarda el fondo transparente: usá una ruta .png.")
         if not ruta.parent.is_dir():
             raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}.")
         if ruta.exists() and not overwrite:
@@ -323,6 +325,6 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     if ruta is not None:
         # La creación exclusiva también evita pisar un archivo creado mientras se calculaba la imagen.
         with ruta.open("wb" if overwrite else "xb") as archivo:
-            archivo.write(png)
+            archivo.write(rc.codificar_jpg(rgba) if ruta.suffix.lower() in rc.EXTENSIONES_JPG else png)
     return {"image": Imagen(png, width, height), "width": width, "height": height,
             "seconds": round(time.perf_counter() - t0, 3), "path": str(ruta.resolve()) if ruta is not None else None}

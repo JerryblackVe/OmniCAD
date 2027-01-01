@@ -220,3 +220,15 @@ def test_la_api_tiene_los_mismos_tamanos_fijos_que_la_ventana():
     assert set(hr._PRESETS.values()) == {(w, h) for _n, w, h in ur.PRESETS if w > 0}
     assert hr._tamano(0, 0, "square", "standard")[:2] == (1080, 1080)
     assert hr._tamano(0, 0, "print", "standard")[:3] == (3000, 2000, 2)
+
+
+def test_render_image_guarda_jpg_por_la_extension(ventana, tmp_path):
+    """P-665."""
+    s = ventana.sesion
+    for nombre in ("a.jpg", "b.JPEG"):
+        r = _llamar(s, "render_image", width=64, height=48, path=str(tmp_path / nombre))
+        with Image.open(r["path"]) as im:
+            assert (im.format, im.size) == ("JPEG", (64, 48))
+        assert _bytes(r)[:4] == b"\x89PNG"                      # la imagen que ve el agente sigue siendo PNG
+    r = api.llamar(s, "render_image", {"path": str(tmp_path / "c.jpg"), "transparent_background": True})
+    assert r["error_kind"] == "INVALID_ARGUMENTS" and not (tmp_path / "c.jpg").exists()
