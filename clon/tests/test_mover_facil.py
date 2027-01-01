@@ -90,6 +90,33 @@ def _caja(v, cuerpo):
     return np.round(np.array(geo.caja_envolvente(v.doc.estado_final.cuerpo(cuerpo).forma)), 3)
 
 
+def _girar(c, grados, eje):
+    return c.girar(grados, c.centro(), np.identity(3)[eje])
+
+
+def _encima_de(v, pos):
+    """El mouse encima, sin apretar."""
+    QApplication.sendEvent(v.visor, QMouseEvent(QEvent.MouseMove, pos, v.visor.mapToGlobal(pos), Qt.NoButton, Qt.NoButton,
+                                                Qt.NoModifier))
+
+
+def _toque(v, pos):
+    """Apretar y soltar sin arrastrar: el asa de esa parte."""
+    _mouse(v, QEvent.MouseButtonPress, pos)
+    _mouse(v, QEvent.MouseButtonRelease, pos)
+    QApplication.processEvents()
+
+
+def _asa(v, c, clave, mm=0.0, px=None):
+    """Arrastra la flecha `mm` en su dirección, o el arco `px` índices de su dibujo."""
+    if clave == "flecha":
+        a, b = c.asas["flecha"]
+        medio = (a + b) / 2
+        _arrastrar(v, medio, medio + c.asas["direccion"] * (mm * c.asas["ppm"]))
+    else:
+        _arrastrar(v, c.asas["arco"][px[0]], c.asas["arco"][px[1]])
+
+
 def _boton(c, b):
     assert b.isEnabled(), b.toolTip()
     b.click()
@@ -143,21 +170,74 @@ def test_encimada_desde_antes_se_puede_sacar(abrir):
     assert np.allclose(c.pos[:2], [60, 0])
 
 
-def test_el_punto_verde_gira_de_a_15_y_con_mayus_libre(abrir):
+def test_la_pieza_limpia_no_muestra_nada_hasta_tocarla(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    assert c.parte is None and c.asas is None and c.caja_medida.isHidden() and c.barra.isVisible()
+    assert [t for t, _d in c.carteles] == ["Tocá un lado, un borde o una esquina"]
+    _encima_de(v, v.visor.proyectar((85, 3, 15)))
+    assert c.resalte["texto"] == "Esta cara" and c.parte is None        # se resalta lo que se va a tocar
+    _toque(v, v.visor.proyectar((85, 3, 15)))
+    assert c.parte["tipo"] == "lado" and c.asas["flecha"] and c.asas["arco"] and np.allclose(c.pos, 0)
+    assert c.caja_medida.isVisible() and c.caja_medida.text() == "0 mm"
+    assert "Tocá un lado, un borde o una esquina" not in [t for t, _d in c.carteles]
+    _toque(v, QPointF(30, v.visor.height() - 30))                       # afuera: se va el asa
+    assert c.parte is None and c.asas is None and c.caja_medida.isHidden()
+
+
+def test_arrastrar_sin_tocar_antes_mueve_todo_y_arrastrando_se_va_el_asa(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    _toque(v, v.visor.proyectar((85, 3, 15)))
+    desde = v.visor.proyectar((74, -6, 15))                              # lejos del asa
+    _arrastrar(v, desde, v.visor.proyectar((79, 24, 15)))
+    assert c.parte is None and np.allclose(c.pos, [5, 30, 0, 0, 0, 0])
+
+
+def test_tocar_un_borde_y_una_esquina_dan_su_asa(abrir):
+    v, _p, c = abrir(z=30)
+    c.elegir(PIEZA)
+    _toque(v, v.visor.proyectar((90, 4, 45)))                           # el borde derecho de arriba
+    punto, u = c.eje_de_la_parte()
+    assert c.parte["tipo"] == "borde" and c.asas["flecha"] is None
+    assert np.allclose(np.abs(u), (0, 1, 0)) and np.allclose(punto[[0, 2]], (90, 45))
+    _toque(v, v.visor.proyectar((90, 10, 45)))
+    punto, u = c.eje_de_la_parte()
+    assert c.parte["tipo"] == "punto" and np.allclose(punto, (90, 10, 45)) and np.allclose(u, (0, 0, 1))
+    assert c.asas["punto"] is not None and np.allclose(c.pos, 0), "tocar no mueve"
+    assert c.girar(90)                                                  # «Girar 90°»: desde esa esquina
+    assert np.allclose(mf.caja(c.pieza, c.pos), [(90, -10, 30), (110, 10, 45)], atol=1e-6) or \
+        np.allclose(mf.caja(c.pieza, c.pos), [(70, 10, 30), (90, 30, 45)], atol=1e-6)
+    assert np.allclose(c.eje_de_la_parte()[0], (90, 10, 45))
+
+
+def test_el_arco_gira_de_a_15_con_mayus_libre_y_se_escribe(abrir):
     v, p, c = abrir()
-    _arrastrar_pieza(v, c, 0, 40)
-    for mods, esperado in ((Qt.NoModifier, 45), (Qt.ShiftModifier, 40)):
-        c.escribir([0, 40, 0, 0, 0, 0])
-        centro = np.array([80.0, 40.0, 0.0])
-        desde = c.asas["aros"][2][1]
-        radio = np.linalg.norm((v.visor.rayo(desde)[0] - centro)[:2])
-        a = np.radians(-90 + 40)
-        hasta = v.visor.proyectar(centro + radio * np.array([np.cos(a), np.sin(a), 0]))
-        _arrastrar(v, desde, hasta, mods)
-        assert c.pos[5] == pytest.approx(esperado, abs=0.6 if mods else 0)
-    assert p.valores["giro"].endswith(" deg")
-    _boton(c, c.boton_girar)
-    assert c.pos[5] == pytest.approx(130, abs=0.6)
+    c.elegir(PIEZA)
+    _toque(v, v.visor.proyectar((85, 3, 15)))                           # lado de arriba: gira sobre la cama
+    for mods, paso in ((Qt.NoModifier, 15), (Qt.ShiftModifier, 1)):
+        c.escribir(np.zeros(6))
+        c.tocar_parte(None)
+        _toque(v, v.visor.proyectar((85, 3, 15)))
+        _arrastrar(v, c.asas["arco"][3], c.asas["arco"][12], mods)
+        assert abs(c.girado) > 14 and abs(c.girado / paso - round(c.girado / paso)) < 1e-6
+        assert c.pos[5] == pytest.approx(c.girado % 360) and np.allclose(c.pos[3:5], 0)
+    assert c.caja_medida.text() == f"{numero(abs(c.girado), 1)}°" and p.valores["giro"].endswith(" deg")
+    signo = np.sign(c.girado)
+    assert c.escribir_medida("30") and c.girado == pytest.approx(30 * signo)
+    assert c.escribir_medida("-30") and c.girado == pytest.approx(-30 * signo)
+
+
+def test_mientras_se_arrastra_un_asa_un_fantasma_muestra_adonde_va(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    _toque(v, v.visor.proyectar((85, 3, 15)))
+    a, b = c.asas["arco"][3], c.asas["arco"][12]
+    _mouse(v, QEvent.MouseButtonPress, a)
+    _mouse(v, QEvent.MouseMove, b)
+    assert c.pos[5] != 0 and PIEZA not in v.visor.transformaciones and c.fantasma is not None
+    _mouse(v, QEvent.MouseButtonRelease, b)
+    assert PIEZA in v.visor.transformaciones and c.fantasma is None and "mover_facil_fantasma" not in v.visor._capas
 
 
 def test_no_gira_si_no_hay_lugar(abrir):
@@ -190,7 +270,7 @@ def test_la_medida_se_escribe_con_valores_raros(abrir):
     for malo, motivo in (("", "Escribí un número"), ("hola", "Escribí un número"), ("1e9", "demasiado grande")):
         assert escribir(malo) == antes and motivo in c.cartel, malo
     c.subir(3)
-    assert c.valor_medida() == ("Altura", "3 mm")
+    assert c.valor_medida() == ("Altura sobre la cama", "3 mm")
     assert escribir("-2")[2] == 3 and "debajo de la cama" in c.cartel
 
 
@@ -224,10 +304,29 @@ def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
     for _ in range(3):
         QTest.keyClick(v.visor, Qt.Key_Down, Qt.ControlModifier)
     assert c.pos[2] == 0                                          # no atraviesa la cama
-    base, punta = c.asas["flecha"]
-    medio = (base + punta) / 2
-    _arrastrar(v, medio, medio + QPointF(0, -20 * v.visor.px_por_mm()))
-    assert c.pos[2] == pytest.approx(20) and p.valores["altura"] == "20 mm"
+    v.visor.vista("iso")
+    v.visor.objetivo = np.array([35.0, 0, 20])
+    c.refrescar()
+    QApplication.processEvents()
+    _toque(v, v.visor.proyectar((85, 3, 15)))                     # el lado de arriba: la flecha sube
+    _asa(v, c, "flecha", mm=20)
+    assert c.pos[2] == pytest.approx(20) and p.valores["altura"] == "20 mm" and c.caja_medida.text() == "20 mm"
+    assert c.escribir_medida("5") and c.pos[2] == pytest.approx(5)
+    assert not c.escribir_medida("-2") and "debajo de la cama" in c.cartel
+
+
+def test_la_flecha_de_un_costado_corre_por_su_perpendicular(abrir):
+    v, _p, c = abrir()
+    v.visor.vista("iso")
+    v.visor.objetivo = np.array([35.0, 0, 0])
+    c.elegir(PIEZA)
+    _toque(v, v.visor.proyectar((90, 0, 7)))                      # el costado derecho
+    assert c.parte["tipo"] == "lado" and np.allclose(c.eje_de_la_parte()[1], (1, 0, 0))
+    _asa(v, c, "flecha", mm=15)
+    assert np.allclose(c.pos, [15, 0, 0, 0, 0, 0]) and c.caja_medida.text() == "15 mm"
+    _asa(v, c, "flecha", mm=-25)                                  # para el otro lado, sin negativos
+    assert np.allclose(c.pos[0], -10) and c.caja_medida.text() == "10 mm"
+    assert c.escribir_medida("4") and c.pos[0] == pytest.approx(-4)
 
 
 def test_apoyar_baja_a_la_cama_o_sobre_lo_que_haya(abrir):
@@ -402,7 +501,7 @@ def test_la_posicion_y_la_matriz_van_y_vuelven(pos):
 def test_girar_en_cada_eje_guarda_y_reabre_igual(abrir, tmp_path, eje):
     v, p, c = abrir(z=30)
     c.elegir(PIEZA)
-    assert c.girar(90, eje) and c.pos[3 + eje] == 90
+    assert _girar(c, 90, eje) and c.pos[3 + eje] == 90
     vista = mf.caja(c.pieza, c.pos)
     p.aceptar()
     cuerpo = v.doc.estado_en(v.doc.marcador).cuerpos[PIEZA]
@@ -416,9 +515,9 @@ def test_girar_en_cada_eje_guarda_y_reabre_igual(abrir, tmp_path, eje):
 def test_girar_sobre_la_cama_no_la_atraviesa(abrir):
     _v, _p, c = abrir()                                  # 20×20×15 apoyada
     c.elegir(PIEZA)
-    assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
+    assert _girar(c, 45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
     assert c.cartel == "Sigue apoyada"
-    assert c.valor_medida() == ("Inclinar", "45° adelante")
+    assert c.valor_medida() == ("Cuánto giró", "45°")
     assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90)
 
 
@@ -560,22 +659,6 @@ def test_juntar_con_la_cama_y_esc_sale_solo_de_juntar(abrir):
     assert np.isclose(c.altura(c.pos), 0, atol=1e-6) and np.isclose(abs(c.pos[3] - 180) % 180, 0, atol=1e-6)
 
 
-def test_punto_de_giro_se_arrastra_a_una_esquina_y_doble_clic_lo_devuelve(abrir):
-    v, _p, c = abrir(z=30)
-    c.elegir(PIEZA)
-    desde = c.asas["pivote"]
-    _arrastrar(v, desde, v.visor.proyectar((90, 10, 45)))
-    assert c.cartel == "Esta esquina" and np.allclose(c.centro_giro(), (90, 10, 45))
-    assert np.allclose(c.pos, 0), "llevar el punto de giro no mueve la pieza"
-    assert c.girar(90, 2)
-    assert np.allclose(mf.caja(c.pieza, c.pos), [(90, -10, 30), (110, 10, 45)], atol=1e-6)
-    pos = c.asas["pivote"]
-    for tipo in (QEvent.MouseButtonDblClick, QEvent.MouseButtonRelease):
-        _mouse(v, tipo, pos)
-    assert c.pivote is None and np.allclose(c.centro_giro(), (100, 0, 37.5))
-
-
-
 def test_juntar_un_perno_con_su_agujero_queda_concentrico(abrir):
     def agujero(s):
         assert api.llamar(s, "create_cylinder", {"diameter": 8, "height": 10, "name": "broca"})["ok"]
@@ -641,7 +724,7 @@ def test_la_barra_no_salta_entre_clics(abrir):
 
 def _barra(c):
     QApplication.processEvents()
-    return c.nombre_medida.text(), c.caja_medida.text()
+    return c.caja_medida.text()
 
 
 def _escribir_en_tarjeta(p, clave, texto):
@@ -657,38 +740,21 @@ def _escribir_en_tarjeta(p, clave, texto):
     QApplication.processEvents()
 
 
-def test_la_barra_dice_lo_mismo_que_la_tarjeta(abrir):
+def test_el_numero_dice_lo_mismo_que_la_tarjeta(abrir):
     _v, p, c = abrir()
     c.elegir(PIEZA)
-    c.girar(90, 2)
-    c.girar(45, 2)
-    assert _barra(c) == ("Giro", "135° izquierda") and p.widgets["giro"].text() == "135 deg"
+    _girar(c, 90, 2)
+    _girar(c, 45, 2)
+    assert _barra(c) == "135°" and p.widgets["giro"].text() == "135 deg"
     _escribir_en_tarjeta(p, "giro", "45")
-    assert _barra(c) == ("Giro", "45° izquierda")
+    assert _barra(c) == "45°"
     QTest.mouseClick(c.caja_medida, Qt.LeftButton, pos=c.caja_medida.rect().center())     # con el foco en la medida
-    c.girar(30, 0)                                                                        # cambia de eje
-    assert _barra(c) == ("Inclinar", "30° adelante")          # lo girado, aunque la tarjeta reparta distinto el giro
+    _girar(c, 30, 0)                                                                      # cambia de eje
+    assert _barra(c) == "30°"                                # lo girado, aunque la tarjeta reparta distinto el giro
     _escribir_en_tarjeta(p, "rx", "0")
-    assert _barra(c) == ("Inclinar", "0°")
+    assert _barra(c) == "0°"
     c.elegir(BASE)
-    assert _barra(c) == ("Corrido", "0 mm")
-
-
-def test_el_giro_escrito_gira_desde_el_punto_de_giro(abrir):
-    v, p, c = abrir()
-    c.elegir(PIEZA)
-    esquina = mf.caja(c.pieza, c.pos)[1].copy()
-    c.poner_pivote(esquina)
-    c.apoyar()
-    for texto in ("90", "180"):
-        _escribir_en_tarjeta(p, "giro", texto)
-        assert np.allclose(c.centro_giro(), esquina, atol=0.02), texto
-    mn, mx = mf.caja(c.pieza, c.pos)
-    assert np.allclose(mx[:2] - mn[:2], 20, atol=0.02) and np.allclose(mn[:2], esquina[:2], atol=0.02)
-    assert p.widgets["dx"].text() == f"{numero(abs(c.pos[0]))} mm" and p.widgets["dy"].text() == f"{numero(abs(c.pos[1]))} mm"
-    p.aceptar()
-    mn2, mx2 = geo.caja_envolvente(v.doc.estado_final.cuerpos[PIEZA].forma)
-    assert np.allclose(mn2, mn, atol=0.02) and np.allclose(mx2, mx, atol=0.02)
+    assert c.caja_medida.isHidden()
 
 
 def test_doble_clic_en_el_historial_abre_mover_facil(abrir):
@@ -795,7 +861,7 @@ def test_inclinar_apoyada_en_otra_sube_lo_justo(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([-80.0, 0, 10, 0, 0, 0]))                  # parada sobre la base
-    assert c.girar(15, 0)
+    assert _girar(c, 15, 0)
     assert not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras())
     assert c.altura(c.pos) == pytest.approx(10, abs=1e-6) and c.cartel == "Sigue apoyada"
 
@@ -821,15 +887,11 @@ def test_la_barra_tiene_lugar_fijo_y_no_tapa_la_pieza(abrir):
     assert c.barra.y() < abajo and not c.barra.geometry().intersects(_rect_pieza(v, c))
 
 
-def test_punto_de_giro_fuera_vuelve_y_en_un_agujero_va_a_su_centro(abrir):
+def test_tocar_en_un_agujero_gira_desde_su_centro(abrir):
     v, _p, c = abrir(extra=_placa)
     c.elegir(PIEZA)
-    c.poner_pivote((90, 10, 15))
-    antes = c.pivote.copy()
-    _arrastrar(v, v.visor.proyectar(c.centro_giro()), v.visor.proyectar((120, 40, 0)))
-    assert np.allclose(c.pivote, antes) and c.cartel.startswith("Volvió: va en esquina")
-    _arrastrar(v, v.visor.proyectar(c.centro_giro()), v.visor.proyectar((82.5, 1.5, 15)))
-    assert c.cartel == "El centro del agujero" and np.allclose(c.centro_giro()[:2], (80, 0), atol=0.01)
+    _toque(v, v.visor.proyectar((82.5, 1.5, 15)))
+    assert c.parte["tipo"] == "punto" and np.allclose(c.eje_de_la_parte()[0][:2], (80, 0), atol=0.01)
 
 
 @pytest.mark.parametrize("escrito", ["", "0", "-5", "1e9", "hola"])
@@ -845,6 +907,7 @@ def test_valores_raros_en_cada_campo(abrir, escrito, monkeypatch):
         c.escribir(np.zeros(6))
         p._calcular_previa()
     for modo in ("plano", "altura", "giro"):
+        c.parte = None
         c.modo = modo
         aplicado = c.escribir_medida(escrito)
         assert aplicado == (escrito in ("0", "-5") and not (modo == "altura" and escrito == "-5")), modo
@@ -939,21 +1002,21 @@ def test_la_apoyada_sigue_apoyada_en_todo_el_giro_y_vuelve_igual(abrir, apoyo, d
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([dx, 0.0, apoyo, 0, 0, 0]))
-    if pivote:
-        c.poner_pivote(mf.caja(c.pieza, c.pos)[1])
+    local = mf.caja(c.pieza, c.pos)[1] if pivote else c.centro()
+    local = local - mf.matriz(c.pieza, c.pos)[:3, 3]            # el mismo punto de la pieza en cada paso
     antes = c.pos.copy()
     for grados in (-15, -15, -15, 15, 15, 15):
-        assert c.girar(grados, 0), c.cartel
+        m = mf.matriz(c.pieza, c.pos)
+        assert c.girar(grados, m[:3, :3] @ local + m[:3, 3], (1, 0, 0)), c.cartel
         assert c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6), (grados, c.pos)
     assert np.allclose(c.pos, antes, atol=1e-5), c.pos
-    assert c.girar(15, 0) and c.girar(15, 1) and c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6)
+    assert _girar(c, 15, 0) and _girar(c, 15, 1) and c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6)
 
 
-def test_la_apoyada_escrita_en_la_medida_y_en_la_tarjeta_con_pivote(abrir):
+def test_la_apoyada_escrita_en_la_medida_y_en_la_tarjeta(abrir):
     _v, p, c = abrir()
     c.elegir(PIEZA)
-    c.poner_pivote(mf.caja(c.pieza, c.pos)[1])
-    c.girar(15, 0)
+    _girar(c, 15, 0)
     for texto in ("45", "0"):
         assert c.escribir_medida(texto) and c.altura(c.pos) == pytest.approx(0, abs=1e-6), texto
     assert np.allclose(c.pos, 0, atol=1e-5)
@@ -967,10 +1030,10 @@ def test_la_que_empezo_en_el_aire_no_se_baja_sola(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([0.0, 0, 30, 0, 0, 0]))
-    assert c.girar(45, 0) and c.altura(c.pos) > 25 and c.girar(-45, 0)
+    assert _girar(c, 45, 0) and c.altura(c.pos) > 25 and _girar(c, -45, 0)
     assert np.allclose(c.pos, [0, 0, 30, 0, 0, 0], atol=1e-5)
     c.escribir(np.array([0.0, 0, 1, 0, 0, 0]))                    # tan baja que el giro la hace tocar la cama
-    assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6) and c.girar(-45, 0)
+    assert _girar(c, 45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6) and _girar(c, -45, 0)
     assert np.allclose(c.pos, [0, 0, 1, 0, 0, 0], atol=1e-5)
 
 
@@ -995,22 +1058,21 @@ def test_sin_negativos_la_palabra_dice_el_lado(abrir):
     assert _fila(p, "dx") == ("Corrido a la derecha", "5 mm")
 
 
-@pytest.mark.parametrize("eje,grados,barra,clave,fila", [
-    (0, 30, "Inclinar", "rx", "Inclinada hacia adelante"),
-    (0, -30, "Inclinar", "rx", "Inclinada hacia atrás"),
-    (1, -15, "Ladear", "ry", "Inclinada a la izquierda"),
-    (2, 15, "Giro", "giro", "Giro a la izquierda"),
-    (2, -15, "Giro", "giro", "Giro a la derecha")])
-def test_la_barra_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, barra, clave, fila):
+@pytest.mark.parametrize("eje,grados,clave,fila", [
+    (0, 30, "rx", "Inclinada hacia adelante"),
+    (0, -30, "rx", "Inclinada hacia atrás"),
+    (1, -15, "ry", "Inclinada a la izquierda"),
+    (2, 15, "giro", "Giro a la izquierda"),
+    (2, -15, "giro", "Giro a la derecha")])
+def test_el_numero_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, clave, fila):
     v, p, c = abrir()
     c.elegir(PIEZA)
-    c.girar(grados, eje)
+    _girar(c, grados, eje)
     numero_ = abs(grados)
-    palabra = fila.split()[-1]
-    assert _barra(c) == (barra, f"{numero_}° {palabra}") and _fila(p, clave) == (fila, f"{numero_} deg")
+    assert _barra(c) == f"{numero_}°" and _fila(p, clave) == (fila, f"{numero_} deg")
     if clave != "giro":
         assert p.seccion.resumen.text() == f"{fila}: {numero_} deg"
-    assert c.escribir_medida("40") and _barra(c) == (barra, f"40° {palabra}") and _fila(p, clave) == (fila, "40 deg")
+    assert c.escribir_medida("40") and _barra(c) == "40°" and _fila(p, clave) == (fila, "40 deg")
     p.aceptar()
     assert v.panel is None
 
@@ -1018,24 +1080,24 @@ def test_la_barra_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, barra, clave, f
 def test_la_barra_muestra_lo_girado_con_dos_giros(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
-    c.girar(45, 2)
+    _girar(c, 45, 2)
     for _ in range(3):
-        c.girar(15, 1)
-    assert _barra(c) == ("Ladear", "45° derecha")
+        _girar(c, 15, 1)
+    assert _barra(c) == "45°"
 
 
 def test_volver_cambiando_de_eje_deja_la_cuenta_en_cero(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
     for grados, eje in ((-30, 0), (15, 1), (-15, 1), (30, 0)):
-        c.girar(grados, eje)
-    assert _barra(c) == ("Inclinar", "0°") and np.allclose(c.pos, 0, atol=1e-5)
+        _girar(c, grados, eje)
+    assert _barra(c) == "0°" and np.allclose(c.pos, 0, atol=1e-5)
     c.subir(1)
-    c.girar(15, 0)
-    assert _barra(c) == ("Inclinar", "15° adelante")
+    _girar(c, 15, 0)
+    assert _barra(c) == "15°"
 
 
-# ---------------------------------------------------------------- B-2601: la flecha sigue la vertical
+# ---------------------------------------------------------------- B-2601: la flecha sigue la perpendicular del lado
 def _rodar(v, grados):
     a, R = np.radians(grados), v.visor.R.copy()
     v.visor.R = np.array([np.cos(a) * R[0] + np.sin(a) * R[1], np.cos(a) * R[1] - np.sin(a) * R[0], R[2]])
@@ -1044,30 +1106,21 @@ def _rodar(v, grados):
 
 
 @pytest.mark.parametrize("rodado", [0, 40, -90])
-def test_la_flecha_sigue_la_vertical_de_la_pieza(abrir, rodado):
+def test_la_flecha_sigue_al_lado_con_la_vista_rodada(abrir, rodado):
     v, _p, c = abrir()
-    v.visor.vista("frente")
+    v.visor.vista("iso")
     v.visor.objetivo = np.array([35.0, 0, 20])
     c.elegir(PIEZA)
     _rodar(v, rodado)
-    centro = sum(mf.caja(c.pieza, c.pos)) / 2
+    _toque(v, v.visor.proyectar((85, 3, 15)))
+    centro = np.array([80.0, 0, 15])
     z = v.visor.proyectar(centro + (0, 0, 10)) - v.visor.proyectar(centro)
     base, punta = c.asas["flecha"]
     u, z = np.array([(punta - base).x(), (punta - base).y()]), np.array([z.x(), z.y()])
     assert u @ z / np.linalg.norm(u) / np.linalg.norm(z) == pytest.approx(1, abs=1e-3)
     assert c.que_hay((base + punta) / 2)[0] == "flecha"
-    unidad = QPointF(*(u / np.linalg.norm(u)))
-    medio = (base + punta) / 2
-    _arrastrar(v, medio, medio + unidad * (20 * v.visor.px_por_mm()))
+    _asa(v, c, "flecha", mm=20)
     assert c.pos[2] == pytest.approx(20)
-
-
-def test_el_cartel_del_punto_de_giro_no_promete_lo_que_no_se_puede(abrir):
-    v, _p, c = abrir()
-    c.elegir(PIEZA)
-    piv = c.asas["pivote"]
-    _arrastrar(v, piv, piv + QPointF(150, 90))
-    assert c.cartel == "Volvió: va en esquina, medio de borde o centro de cara" and len(c.cartel) <= 60
 
 
 @pytest.mark.parametrize("ancho", [1280, 1400])
@@ -1076,7 +1129,7 @@ def test_la_barra_con_el_nombre_largo_no_queda_detras_de_ningun_panel(abrir, anc
     v.resize(ancho, 720)
     QApplication.processEvents()
     c.elegir(PIEZA)
-    c.girar(-30, 0)
+    _girar(c, -30, 0)
     for arriba in (False, True):
         v.visor.objetivo = np.array([35.0, -60.0 if arriba else 60.0, 0.0])      # la pieza abajo: la barra va arriba
         v.visor.camara_cambiada.emit()
@@ -1085,10 +1138,9 @@ def test_la_barra_con_el_nombre_largo_no_queda_detras_de_ningun_panel(abrir, anc
         assert not tapan and v.visor.rect().contains(c.barra.geometry()), (c.barra.geometry(), tapan)
 
 
-def test_en_la_medida_el_lado_escrito_manda(abrir):
+def test_en_el_numero_un_negativo_va_para_el_otro_lado(abrir):
     _v, _p, c = abrir()
     c.elegir(PIEZA)
-    c.girar(30, 0)
-    assert c.escribir_medida("45° atrás") and _barra(c) == ("Inclinar", "45° atrás")
-    assert c.escribir_medida("10") and _barra(c) == ("Inclinar", "10° atrás")
-
+    _girar(c, 30, 0)
+    assert c.escribir_medida("-45") and c.girado == pytest.approx(-45) and _barra(c) == "45°"
+    assert c.escribir_medida("10") and c.girado == pytest.approx(-10)

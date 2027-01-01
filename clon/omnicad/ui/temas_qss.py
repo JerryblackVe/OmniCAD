@@ -171,14 +171,15 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #barra_navegacion QToolButton { padding: 2px; }
 #separador_barra { background: $borde; }
 
-/* Mover fácil: la medida y los botones al lado de la pieza. */
+/* Mover fácil: los botones y el número junto al asa. */
 #barra_facil { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }
 #barra_facil QToolButton { background: $boton; color: $texto; border: 1px solid $borde; border-radius: ${radio_mediano}px;
                            padding: 6px 7px; }
 #barra_facil QToolButton:hover { background: $hover; border-color: $hover_borde; }
 #barra_facil QToolButton:checked { background: $seleccion; border-color: $acento; }
 #barra_facil QToolButton:disabled { color: $texto_inactivo; }
-#nombre_medida { background: transparent; font-weight: 600; }
+#numero_facil { background: $flotante; color: $texto; border: 2px solid $aviso; border-radius: ${radio_mediano}px;
+                font-weight: 600; padding: 2px 6px; }
 
 /* P-672: barra de vista, sus tres tarjetas y el cartel de la herramienta activa (muestra aprobada). */
 #barra_vista { background: $flotante; border: 1px solid $borde; border-radius: ${radio_grande}px; }

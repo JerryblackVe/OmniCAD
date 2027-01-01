@@ -1,31 +1,29 @@
 # -*- coding: utf-8 -*-
 """
-Lo que se ve y se arrastra de «Mover fácil»: la pieza entera, la flecha de subir y bajar, el punto verde de girar, la
-medida escribible y los botones al lado. Arrastrar solo cambia el dibujo (`visor.transformaciones`); el modelo se
-recalcula recién al aceptar (ver `comandos/mover_facil.py`). Los valores viven en los 4 campos de la tarjeta.
+Lo que se ve y se arrastra de «Mover fácil», con la pieza limpia: arrastrarla la mueve entera; tocar un lado, un borde,
+una esquina o un agujero muestra su asa (flecha y arco) con el número al lado, que se puede escribir. Arrastrar solo
+cambia el dibujo (`visor.transformaciones`); el modelo se recalcula recién al aceptar (ver `comandos/mover_facil.py`).
+Los valores viven en los campos de la tarjeta.
 """
 import math
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QTimer, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QToolButton, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QToolButton, QWidget
 
 from ..nucleo import consultas
 from ..nucleo import geometria as geo
 from ..nucleo import mover_facil as mf
 from ..nucleo import mover_facil_juntar as mj
 from ..timeline.parametros import ANGULO, LONGITUD, ErrorExpresion
-from . import colores_boceto, temas
+from . import temas
 
 TOPE_MM = 100000.0
-ALTO_FLECHA, RADIO_PUNTO, IMAN_PX = 58, 11, 10
+ALTO_FLECHA, RADIO_PUNTO, IMAN_PX = 80, 10, 10
 RASANTE = 0.2          # |componente Z del rayo| menor que esto: el plano se ve de canto y se arrastra por la pantalla
 CLAVES = ("dx", "dy", "altura", "giro", "rx", "ry")
 EJES = np.identity(3)
-ARO = ((1, 2, 135), (2, 0, 45), (0, 1, -90))     # por eje X, Y, Z: los dos ejes del aro y dónde va su punto (grados)
-NOMBRE_GIRO = ("Inclinar", "Ladear", "Giro")
-LADO_GIRO = (("adelante", "atrás"), ("derecha", "izquierda"), ("izquierda", "derecha"))     # ángulo positivo, negativo
 # sin números negativos: la etiqueta dice el lado. clave: (en cero, positivo, negativo)
 LADOS = {"dx": ("Corrido a la derecha", "Corrido a la derecha", "Corrido a la izquierda"),
          "dy": ("Corrido hacia atrás", "Corrido hacia atrás", "Corrido hacia adelante"),
@@ -34,13 +32,47 @@ LADOS = {"dx": ("Corrido a la derecha", "Corrido a la derecha", "Corrido a la iz
          "ry": ("Inclinada a la derecha", "Inclinada a la derecha", "Inclinada a la izquierda")}
 UNIDAD = {"dx": "mm", "dy": "mm", "altura": "mm", "giro": "deg", "rx": "deg", "ry": "deg"}
 GUIA = ("1 de 2: tocá qué parte de tu pieza", "2 de 2: tocá adónde va (otra pieza o la cama)")
-RADIO_PIVOTE, IMAN_PUNTO_PX, IMAN_LINEA_PX = 8, 12, 8
-LADO_PARA_PIVOTE = 48
+IMAN_PUNTO_PX, IMAN_LINEA_PX = 12, 8
+LADO_CHICO = 48        # una pieza que se ve más chica que esto: solo se tocan los lados de su caja
+LADO_UTIL = 24         # una cara plana que se ve más angosta que esto (o una curva) vale como el lado de su caja
+PUNTOS_CON_ASA = ("Esta esquina", "El centro del agujero")
+TOPE_PUNTEADO = 400    # bordes que se puntean en el fantasma antes de usar los de su caja
+AYUDA_TOQUE = "Tocá un lado, un borde o una esquina"
 
 
 def signado(grados):
     """El mismo ángulo, de −180 a 180."""
     return 180 - (180 - grados) % 360
+
+
+def _puesta(r, m):
+    """La parte `r` llevada por la matriz `m` (None: donde está)."""
+    if m is None:
+        return r
+    mover = lambda x: x @ m[:3, :3].T + m[:3, 3]  # noqa: E731
+    r = r | {"p": mover(r["p"]), "d": None if r["d"] is None else m[:3, :3] @ r["d"], "dibujo": mover(r["dibujo"])}
+    if "toque" in r:
+        r["toque"] = mover(r["toque"])
+    return r | {"cara": mover(r["cara"])} if "cara" in r else r
+
+
+def _base_de(u):
+    """Dos ejes a 90° entre sí y con `u`, en el sentido en que se giran alrededor de él."""
+    e1 = np.cross(u, EJES[int(np.argmin(np.abs(u)))])
+    e1 = e1 / np.linalg.norm(e1)
+    return e1, np.cross(u, e1)
+
+
+def _contorno(puntos):
+    """Los lados de afuera (pares de índices) de una cara dada como triángulos sueltos."""
+    n = len(puntos) // 3 * 3
+    _v, i = np.unique(np.round(puntos[:n], 4), axis=0, return_inverse=True)
+    i = i.reshape(-1, 3)
+    de = np.arange(n).reshape(-1, 3)
+    pares = np.concatenate([np.sort(i[:, c], axis=1) for c in ([0, 1], [1, 2], [2, 0])])
+    donde = np.concatenate([de[:, c] for c in ([0, 1], [1, 2], [2, 0])])
+    _u, cual, veces = np.unique(pares, axis=0, return_index=True, return_counts=True)
+    return donde[cual[veces == 1]]
 
 
 def numero(x, decimales=3):
@@ -49,7 +81,7 @@ def numero(x, decimales=3):
 
 
 class _Dibujo(QWidget):
-    """Flecha, punto de giro y cartel, encima del visor; no recibe el mouse (lo atiende el control)."""
+    """Lo tocado, su asa y los carteles, encima del visor; no recibe el mouse (lo atiende el control)."""
 
     def __init__(self, control):
         super().__init__(control.visor)
@@ -60,80 +92,79 @@ class _Dibujo(QWidget):
         c = self.control
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        verde, blanco = QColor(temas.color("acento")), QColor(temas.color("texto"))
-        if c.juntando is not None:
+        aviso, blanco = QColor(temas.color("aviso")), QColor(temas.color("texto"))
+        if c.parte is not None and c.juntando is None:
+            self._parte(p, c.parte["r"], c.matriz_de_la_vista(), fuerte=True)
+        if c.resalte is not None:
+            self._parte(p, c.resalte, c.matriz_resalte, fuerte=False)
+        if c.fantasma is not None:
+            q = [c.visor.proyectar(x) for x in c.fantasma]
+            p.setPen(QPen(blanco, 1.5, Qt.DashLine))
+            for a, b in zip(q[::2], q[1::2], strict=False):
+                if a is not None and b is not None:
+                    p.drawLine(a, b)
+        asa = c.asas
+        if asa:
+            if asa["arco"]:
+                self._trazo(p, asa["arco"], punta_inicial=True)
+            if asa["flecha"]:
+                self._trazo(p, list(asa["flecha"]), punta_inicial=True, ancho=8)
+            if asa["punto"] is not None:
+                p.setPen(QPen(blanco, 3))
+                p.setBrush(aviso)
+                p.drawEllipse(asa["punto"], RADIO_PUNTO, RADIO_PUNTO)
+        for texto, donde in c.carteles:
             fm = p.fontMetrics()
-            texto = GUIA[c.juntando["a"] is not None]
-            ancho = fm.horizontalAdvance(texto) + 28
-            caja = QRectF((self.width() - ancho) / 2, 12, ancho, fm.height() + 14)
-            p.setPen(QPen(verde, 2))
+            caja = QRectF(donde.x(), donde.y(), fm.horizontalAdvance(texto) + 20, fm.height() + 10)
+            p.setPen(QPen(QColor(temas.color("borde")), 1))
             p.setBrush(QColor(temas.color("flotante")))
             p.drawRoundedRect(caja, temas.RADIO_MEDIANO, temas.RADIO_MEDIANO)
             p.setPen(blanco)
             p.drawText(caja, Qt.AlignCenter, texto)
-        amarillo = QColor(temas.color("aviso"))
-        for rasgo, fuerte in ((c.juntando["a"] if c.juntando else None, False), (c.resalte, True)):
-            if rasgo is None:
-                continue
-            puntos = rasgo["dibujo"]
-            if not fuerte and c.previa is not None:        # lo tocado en tu pieza viaja con la previa
-                m = mf.matriz(c.pieza, c.previa) @ np.linalg.inv(mf.matriz(c.pieza, c.pos))
-                puntos = puntos @ m[:3, :3].T + m[:3, 3]
-            q = [c.visor.proyectar(x) for x in puntos]
-            if not all(q):
-                continue
-            relleno = QColor(amarillo)
-            relleno.setAlpha(120 if fuerte else 80)
-            p.setBrush(relleno)
-            if len(q) == 1:
-                p.setPen(QPen(amarillo, 3))
-                p.drawEllipse(q[0], 9, 9)
-            elif rasgo["clase"] == "linea" and not rasgo["redondo"] or rasgo["texto"] == "Este círculo":
-                p.setPen(QPen(amarillo, 6, Qt.SolidLine, Qt.RoundCap))
-                p.drawPolyline(QPolygonF(q))
-            else:
-                p.setPen(Qt.NoPen)
-                for i in range(0, len(q) - 2, 3):
-                    p.drawPolygon(QPolygonF(q[i:i + 3]))
-        if c.asas and c.asas["flecha"]:
-            base, punta = c.asas["flecha"]
-            largo = (punta - base) / ALTO_FLECHA                   # hacia dónde es arriba para la pieza, en pantalla
-            for eje, aro in sorted(c.asas["aros"].items(), key=lambda a: a[0] == c.fuerte):     # el fuerte, encima
-                linea, punto = aro
-                fuerte = eje == c.fuerte
-                col = QColor(*(int(x * 255) for x in colores_boceto.rgb(("triada_x", "triada_y", "triada_z")[eje])[:3]))
-                suave = QColor(col)
-                suave.setAlpha(255 if fuerte else 80)
-                p.setPen(QPen(suave, 4 if fuerte else 1.5))
-                p.setBrush(Qt.NoBrush)
-                p.drawPolyline(QPolygonF(linea))
-                p.setPen(QPen(blanco, 2))
-                p.setBrush(col)
-                r = RADIO_PUNTO + 2 if fuerte else RADIO_PUNTO - 2
-                p.drawEllipse(punto, r, r)
-            dx = QPointF(-largo.y(), largo.x())
-            p.setPen(QPen(blanco, 2))
-            p.setBrush(verde)
-            cuello = punta - largo * 18
-            p.drawPolygon(QPolygonF([punta, cuello + dx * 12, cuello + dx * 4, base + dx * 4,
-                                     base - dx * 4, cuello - dx * 4, cuello - dx * 12]))
-            pivote = c.asas["pivote"]
-            if pivote is not None:
-                p.setPen(QPen(blanco, 2))
-                p.setBrush(QColor(temas.color("flotante")))
-                p.drawEllipse(pivote, RADIO_PIVOTE, RADIO_PIVOTE)
-                p.drawLine(pivote - QPointF(RADIO_PIVOTE, 0), pivote + QPointF(RADIO_PIVOTE, 0))
-                p.drawLine(pivote - QPointF(0, RADIO_PIVOTE), pivote + QPointF(0, RADIO_PIVOTE))
-        if c.cartel:
-            fm = p.fontMetrics()
-            ancho = fm.horizontalAdvance(c.cartel) + 20
-            donde = c.donde_cartel
-            caja = QRectF(donde.x(), donde.y(), ancho, fm.height() + 10)
-            p.setPen(QPen(QColor(temas.color("aviso")), 2))
-            p.setBrush(QColor(temas.color("flotante")))
-            p.drawRoundedRect(caja, 6, 6)
-            p.setPen(blanco)
-            p.drawText(caja, Qt.AlignCenter, c.cartel)
+
+    def _parte(self, p, rasgo, m, fuerte):
+        """La parte tocada (o la que se va a tocar) en naranja: la cara llena, el borde grueso, la esquina con un punto."""
+        puntos = rasgo["dibujo"]
+        if m is not None:
+            puntos = puntos @ m[:3, :3].T + m[:3, 3]
+        q = [self.control.visor.proyectar(x) for x in puntos]
+        if not all(q):
+            return
+        aviso = QColor(temas.color("aviso"))
+        relleno = QColor(aviso)
+        relleno.setAlpha(110 if fuerte else 70)
+        p.setBrush(relleno)
+        if len(q) == 1:
+            p.setPen(QPen(QColor(temas.color("texto")), 2))
+            p.setBrush(aviso)
+            p.drawEllipse(q[0], RADIO_PUNTO, RADIO_PUNTO)
+        elif rasgo["clase"] == "linea" and not rasgo["redondo"] or rasgo["texto"] == "Este círculo":
+            p.setPen(QPen(aviso, 6 if fuerte else 4, Qt.SolidLine, Qt.RoundCap))
+            p.drawPolyline(QPolygonF(q))
+        else:
+            p.setPen(Qt.NoPen)
+            for i in range(0, len(q) - 2, 3):
+                p.drawPolygon(QPolygonF(q[i:i + 3]))
+            p.setPen(QPen(aviso, 3 if fuerte else 2, Qt.SolidLine, Qt.RoundCap))
+            for a, b in _contorno(puntos):
+                p.drawLine(q[a], q[b])
+
+    def _trazo(self, p, puntos, punta_inicial=False, ancho=5):
+        """Una línea naranja con borde blanco y punta de flecha (en las dos puntas: va y viene)."""
+        aviso, blanco = QColor(temas.color("aviso")), QColor(temas.color("texto"))
+        p.setBrush(Qt.NoBrush)
+        for color, grosor in ((blanco, ancho + 3), (aviso, ancho)):
+            p.setPen(QPen(color, grosor, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPolyline(QPolygonF(puntos))
+        puntas = [(puntos[-1], puntos[-2])] + ([(puntos[0], puntos[1])] if punta_inicial else [])
+        p.setPen(QPen(blanco, 2))
+        p.setBrush(aviso)
+        for fin, antes in puntas:
+            d = fin - antes
+            largo = math.hypot(d.x(), d.y()) or 1.0
+            u = d / largo
+            t = QPointF(-u.y(), u.x())
+            p.drawPolygon(QPolygonF([fin + u * 13, fin - u * 4 + t * (ancho + 4), fin - u * 4 - t * (ancho + 4)]))
 
 
 class ControlMoverFacil(QObject):
@@ -144,19 +175,21 @@ class ControlMoverFacil(QObject):
         self.piezas = {}
         self.pos = np.zeros(6)                 # (dx, dy, dz, rx, ry, rz)
         self.lados = dict.fromkeys(LADOS, 0)   # el lado que dice la etiqueta de cada campo: 1, −1 o 0 (en cero)
-        self.eje_giro, self.girado = 2, [0.0] * 3   # el último eje con que se giró y lo girado en cada uno mientras solo se gira
-        self.fuerte = None                     # el aro bajo el mouse
-        self.pivote = None                     # punto de giro en coordenadas de la pieza; None = su centro
+        self.parte = None                      # lo tocado y con asa: {"tipo", "r", "p", "u", "base"} (coordenadas del modelo)
+        self.eje_giro, self.girado = 2, 0.0    # el último eje del mundo con que se giró y cuánto va del giro en curso
+        self._eje_en_curso = None
         self.juntando = self.previa = None     # el paso de «Juntar» y la posición que muestra antes del segundo clic
         self.union = None                      # (punto, eje, clase) de lo último que se juntó
         self._ancla = None                     # del último giro: (pose que quedó, pose sin ajustar, altura, apoyos)
         self.fija = None                       # al editar un paso, su pieza
-        self.resalte = None                    # el rasgo que se va a tocar
-        self._rasgos, self._indices = {}, {}
+        self.resalte, self.matriz_resalte = None, None    # la parte que se va a tocar y dónde está
+        self._rasgos, self._indices, self._tablas = {}, {}, {}
         self.direccion = np.array([1.0, 0.0])  # hacia dónde se corrió por última vez (la medida escrita va para ahí)
-        self.modo = "plano"                    # qué muestra la medida: plano | altura | giro
+        self.modo = "plano"                    # qué muestra la medida: plano | altura | giro | lado
         self.copiar, self._corrido_copia = False, None
-        self.cartel, self.guias, self.asas, self.donde_cartel = "", [], None, QPointF(10, 10)
+        self.cartel, self.carteles, self.guias, self.asas = "", [], [], None
+        self.tocado = False                    # ya se tocó algo: el renglón de ayuda se va
+        self.fantasma = None                   # puntas de los bordes punteados de adónde va
         self._drag = self._original = None
         self.dibujo = _Dibujo(self)
         self.dibujo.show()
@@ -178,6 +211,7 @@ class ControlMoverFacil(QObject):
     def cargar(self):
         """Las piezas a la vista, con la malla que ya dibuja el visor (sin volver a teselar)."""
         self.estado, self.piezas, self._rasgos, self._indices = self.ctx.estado, {}, {}, {}
+        self._tablas, self.parte, self.resalte = {}, None, None
         self._mallas = {m["id"]: m["v"] for m in self.visor._mallas if len(m["v"])}
         self._aristas = {m["id"]: m["seg"] for m in self.visor._mallas if len(m["seg"])}
         if self.pieza and self.pieza.id not in self._mallas:
@@ -219,8 +253,8 @@ class ControlMoverFacil(QObject):
     def elegir(self, ident):
         self.pieza = self.preparar(ident)
         self.pos, self.direccion, self.modo = np.zeros(6), np.array([1.0, 0.0]), "plano"
-        self.eje_giro, self.girado, self.fuerte = 2, [0.0] * 3, None
-        self.pivote = self.union = self.lugar_barra = self._ancla = None
+        self.eje_giro, self.girado, self._eje_en_curso = 2, 0.0, None
+        self.parte = self.union = self.lugar_barra = self._ancla = None
         self.salir_de_juntar()
         self.copiar, self._corrido_copia, self.cartel, self.guias = False, None, "", []
         self.boton_copiar.setChecked(False)
@@ -287,27 +321,12 @@ class ControlMoverFacil(QObject):
             raise ValueError("La altura no puede ser negativa: quedaría debajo de la cama.")
         pos = np.array([dx, dy, 0.0, rx % 360, ry % 360, rz % 360])
         pos[2] = altura - self.altura(pos)
-        if self.pivote is not None and self.giro_cambiado(pos) is not None:
-            return self.con_giro(pos)
         return pos
 
     def giro_cambiado(self, pos):
         """El eje cuyo giro difiere del actual, o None."""
         dif = np.abs((pos[3:] - self.pos[3:] + 180) % 360 - 180)
         return int(np.argmax(dif)) if dif.max() > 0.006 else None
-
-    def con_giro(self, pos):
-        """La pose actual con los giros de `pos`, sin que se mueva el punto de giro (salvo para arriba o abajo)."""
-        libre, altura, apoyos = self._base_giro()
-        local = self.pieza.centro if self.pivote is None else self.pivote
-        m = mf.matriz(self.pieza, libre)
-        punto = m[:3, :3] @ local + m[:3, 3]
-        libre = np.concatenate([libre[:3], pos[3:] % 360])
-        m = mf.matriz(self.pieza, libre)
-        libre[:3] += punto - (m[:3, :3] @ local + m[:3, 3])
-        meta = self._a_su_altura(libre, altura)
-        self._ancla = (meta.copy(), libre, altura, apoyos)
-        return meta
 
     def _base_giro(self):
         """(pose sin ajustar, altura a la que está apoyada o None, ids de las piezas que la sostienen). Vale la misma
@@ -380,30 +399,26 @@ class ControlMoverFacil(QObject):
         return " · ".join(partes)
 
     # ------------------------------------------------------------ botones
-    def centro_giro(self):
-        """El punto, en el mundo, alrededor del que gira."""
-        m = mf.matriz(self.pieza, self.pos)
-        return m[:3, :3] @ (self.pieza.centro if self.pivote is None else self.pivote) + m[:3, 3]
+    def centro(self):
+        """El centro de la pieza, en el mundo."""
+        return sum(mf.caja(self.pieza, self.pos)) / 2
 
-    def poner_pivote(self, punto=None):
-        """Lleva el punto de giro a `punto` del mundo; None lo devuelve al centro."""
-        m = mf.matriz(self.pieza, self.pos)
-        self.pivote = None if punto is None else m[:3, :3].T @ (np.asarray(punto, float) - m[:3, 3])
-        self.union = None
-        self.refrescar()
-
-    def girar(self, grados, eje=None, ignorar=None, frenar=True):
-        """Gira `grados` sobre el eje 0, 1 o 2 (X, Y, Z del mundo) que pasa por el punto de giro. Sin `eje`, recién
-        juntada gira sobre la unión; si no, con el último eje usado. False si no hay lugar en el recorrido."""
+    def girar(self, grados, punto=None, u=None, ignorar=None, frenar=True):
+        """Gira `grados` sobre el eje (`punto`, `u`) del mundo. Sin ellos: el de lo tocado; sin nada tocado, recién
+        juntada gira sobre la unión y, si no, sobre el vertical que pasa por su centro. False si no hay lugar."""
         if self.pieza is None:
             return False
-        union = self.union if eje is None else None
-        if eje is not None:
+        if u is None and self.parte is not None:
+            punto, u = self.eje_de_la_parte()
+        if u is None and self.union is not None:
+            punto, u = self.union[:2]
+        elif u is None:
+            punto, u = self.centro(), EJES[self.eje_giro]
+        else:
             self.union = None
-        eje = self.eje_giro if eje is None else eje
-        self.empezar_giro(eje)
-        punto, u = union[:2] if union else (self.centro_giro(), EJES[eje])
-        self.eje_giro = int(np.argmax(np.abs(u)))       # sobre una unión, la barra muestra el eje que de verdad gira
+        punto, u = np.asarray(punto, float), np.asarray(u, float)
+        self.empezar_giro(u)
+        self.eje_giro = int(np.argmax(np.abs(u)))
         libre, altura, apoyos = self._base_giro()
         corrida = (0, 0, self.pos[2] - libre[2])           # cuánto hubo que subirla o bajarla en los pasos de antes
         libre = mf.girar_sobre(self.pieza, libre, punto - corrida, u, grados)
@@ -424,7 +439,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para girar: chocaría con {otra.nombre}. Correla un poco."
             self.refrescar()
             return False
-        self.girado[self.eje_giro] += grados if u[self.eje_giro] > 0 else -grados
+        self.girado += grados
         self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
                        else "La subí para que entre el giro" if levantada
                        else "" if abs(ajuste) < 1e-6
@@ -434,11 +449,13 @@ class ControlMoverFacil(QObject):
         self.escribir(meta)
         return True
 
-    def empezar_giro(self, eje):
-        """La barra pasa a contar lo girado en `eje`; después de otra cosa (arrastrar, subir…) la cuenta empieza de cero."""
-        if self.modo != "giro":
-            self.girado = [0.0] * 3
-        self.modo, self.eje_giro = "giro", eje
+    def empezar_giro(self, u):
+        """La medida pasa a contar lo girado alrededor de `u`; después de otra cosa (arrastrar, subir, otro eje) la
+        cuenta empieza de cero."""
+        clave = tuple(np.round(u, 3) + 0.0)
+        if self.modo != "giro" or self._eje_en_curso != clave:
+            self.girado = 0.0
+        self.modo, self._eje_en_curso = "giro", clave
 
     def _subir_para_girar(self, punto, u, grados, meta, otras):
         """`meta` subida lo justo para que el giro no choque con lo que tiene debajo, o None si no es cuestión de subir
@@ -472,7 +489,7 @@ class ControlMoverFacil(QObject):
         antes = self.altura(self.pos)
         meta[2] -= antes
         pos, freno = self._frenar(meta, self._encimadas())
-        self.modo, self.guias, self.union = "altura", [], None
+        self.modo, self.guias, self.union, self.parte = "altura", [], None, None
         self.cartel = (f"Quedó apoyada sobre {freno.nombre}" if freno is not None
                        else "Ya estaba apoyada en la cama" if abs(antes) < 1e-6 else "Apoyada en la cama")
         self.escribir(pos)
@@ -569,6 +586,12 @@ class ControlMoverFacil(QObject):
                 planas = [mj.de_cara(c, tris[indice == i]) for i, c in enumerate(caras)]
                 puntos += [mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") | {"cara": c["dibujo"]} for c in planas
                            if c["clase"] == "plano"]
+                # el vértice donde un círculo cierra sobre sí mismo no es una esquina
+                cierres = [r["dibujo"][0] for r in lineas
+                           if r["redondo"] and np.linalg.norm(r["dibujo"][0] - r["dibujo"][-1]) < 1e-3]
+                for r in puntos:
+                    if r["texto"] == "Esta esquina" and any(np.linalg.norm(r["p"] - p) < 1e-3 for p in cierres):
+                        r["costura"] = True
                 huecos = mj.centros_de_agujeros(caras)
                 for r in [*puntos, *lineas]:
                     if ((r["texto"] == "El centro de este círculo" or r["texto"] == "Este círculo")
@@ -582,6 +605,7 @@ class ControlMoverFacil(QObject):
     def _agujero_bajo(self, pos, pieza):
         """El centro del agujero dentro de cuyo borde está el cursor (aunque ahí no haya pieza que tocar), o None."""
         ident, m = pieza
+        m = np.identity(4) if m is None else m
         for r in self.rasgos_de(ident)[1]:
             if not r.get("agujero"):
                 continue
@@ -590,20 +614,28 @@ class ControlMoverFacil(QObject):
                 return mj.rasgo("punto", m[:3, :3] @ r["p"] + m[:3, 3], None, "El centro del agujero")
         return None
 
-    def rasgo_bajo(self, pos, piezas, cama=False, solo_puntos=False):
+    def _tabla(self, ident, grupo):
+        """(puntas A, puntas B, de qué parte es cada tramo) de los puntos (grupo 0) o líneas (1): se arma una vez, así
+        buscar lo que hay bajo el mouse es una sola cuenta aunque la pieza tenga cientos de bordes."""
+        clave = (ident, grupo)
+        if clave not in self._tablas:
+            lista = self.rasgos_de(ident)[grupo]
+            tramos = [(r["dibujo"], r["dibujo"]) if len(r["dibujo"]) == 1 else (r["dibujo"][:-1], r["dibujo"][1:])
+                      for r in lista]
+            vacio = np.zeros((0, 3))
+            self._tablas[clave] = (np.concatenate([a for a, _b in tramos] or [vacio]),
+                                   np.concatenate([b for _a, b in tramos] or [vacio]),
+                                   np.repeat(np.arange(len(lista)), [len(a) for a, _b in tramos]))
+        return self._tablas[clave]
+
+    def rasgo_bajo(self, pos, piezas, cama=False, para_tocar=False, solo_cara=False):
         """La parte de `piezas` [(id, matriz o None)] bajo el cursor, ya puesta en el mundo: primero esquinas y centros,
-        después bordes, después la cara y, si se admite, la cama. None si no hay nada."""
+        después bordes, después la cara y, si se admite, la cama. None si no hay nada. `para_tocar`: lo que se puede
+        tocar para tener un asa (de los puntos, solo esquinas y centros de agujero)."""
         v, q = self.visor, np.array([pos.x(), pos.y()])
         mvp = v.matriz_mvp()
         o, d = v.rayo(pos)
         tol = 14 / v.px_por_mm()
-
-        def puesta(r, m):
-            if m is None:
-                return r
-            mover = lambda x: x @ m[:3, :3].T + m[:3, 3]  # noqa: E731
-            r = r | {"p": mover(r["p"]), "d": None if r["d"] is None else m[:3, :3] @ r["d"], "dibujo": mover(r["dibujo"])}
-            return r | {"cara": mover(r["cara"])} if "cara" in r else r
 
         # la cara que tapa: lo que está detrás de ella no se puede tocar
         hondo, cara = math.inf, None
@@ -619,37 +651,37 @@ class ControlMoverFacil(QObject):
             w = np.where(np.abs(h[:, 3]) < 1e-9, 1e-9, h[:, 3])
             return np.c_[(h[:, 0] / w + 1) / 2 * v.width(), (1 - h[:, 1] / w) / 2 * v.height()]
 
-        for grupo, limite in ((0, IMAN_PUNTO_PX), (1, IMAN_LINEA_PX)):
-            if grupo and solo_puntos:
-                break
+        for grupo, limite in () if solo_cara else ((0, IMAN_PUNTO_PX), (1, IMAN_LINEA_PX)):
             mejor, hallado = limite, None
             for ident, m in piezas:
-                for r in self.rasgos_de(ident)[grupo]:
-                    r = puesta(r, m)
-                    pts = r["dibujo"]
-                    s = en_pantalla(pts)
-                    if len(s) == 1:
-                        dist, donde = float(np.linalg.norm(s[0] - q)), pts[0]
-                    else:
-                        a, b = s[:-1], s[1:]
-                        t = np.clip(((q - a) * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-9), 0, 1)
-                        dists = np.linalg.norm(a + (b - a) * t[:, None] - q, axis=1)
-                        k = int(np.argmin(dists))
-                        dist, donde = float(dists[k]), pts[k] + (pts[k + 1] - pts[k]) * t[k]
-                    if dist <= mejor and float((donde - o) @ d) <= hondo + tol:
-                        mejor, hallado = dist, r
+                a3, b3, de = self._tabla(ident, grupo)
+                if not len(de):
+                    continue
+                if m is not None:
+                    a3, b3 = a3 @ m[:3, :3].T + m[:3, 3], b3 @ m[:3, :3].T + m[:3, 3]
+                a, b = en_pantalla(a3), en_pantalla(b3)
+                t = np.clip(((q - a) * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-9), 0, 1)
+                dist = np.linalg.norm(a + (b - a) * t[:, None] - q, axis=1)
+                cerca = np.nonzero(dist <= mejor)[0]
+                lista = self.rasgos_de(ident)[grupo]
+                for k in cerca[np.argsort(dist[cerca], kind="stable")]:
+                    r = lista[de[k]]
+                    if para_tocar and grupo == 0 and (r["texto"] not in PUNTOS_CON_ASA or r.get("costura")):
+                        continue
+                    if float((a3[k] + (b3[k] - a3[k]) * t[k] - o) @ d) <= hondo + tol:
+                        mejor, hallado = float(dist[k]), _puesta(r, m)
+                        break
             if hallado is not None:
                 return hallado
-        if solo_puntos:
-            return None
         if cara is not None:
             ident, m, triangulo = cara
             forma = self.estado.cuerpos[ident].forma
+            punto = o + d * hondo
             if hasattr(forma, "TShape"):
                 _caras, _tris, indice = self.visor._datos_pick(ident)
-                return puesta(self.rasgos_de(ident)[2][int(indice[triangulo])], m) | {"toque": o + d * hondo}
-            punto = o + d * hondo                       # malla: la cara de su caja más cercana al punto tocado
-            r = min((puesta(r, m) for r in self.rasgos_de(ident)[2]), key=lambda r: abs(float((punto - r["p"]) @ r["d"])))
+                return _puesta(self.rasgos_de(ident)[2][int(indice[triangulo])], m) | {"toque": punto}
+            r = min((_puesta(r, m) for r in self.rasgos_de(ident)[2]),           # malla: la cara de su caja más cercana
+                    key=lambda r: abs(float((punto - r["p"]) @ r["d"])))
             return r | {"toque": punto + r["d"] * float((r["p"] - punto) @ r["d"])}       # sobre la cara de la caja
         if cama and abs(d[2]) > 1e-6 and -o[2] / d[2] > 0:
             x = o + d * (-o[2] / d[2])
@@ -658,11 +690,74 @@ class ControlMoverFacil(QObject):
             return mj.rasgo("plano", x, (0, 0, 1), "La cama", cama) | {"toque": x}
         return None
 
+    def matriz_de_la_vista(self):
+        """La matriz con que se ve la pieza (al arrastrar un asa, la original queda quieta y se ve adónde va)."""
+        return mf.matriz(self.pieza, self.pos_vista())
+
+    def pos_vista(self):
+        return self._drag["inicio"] if self._drag and self._drag["tipo"] in ("flecha", "arco") else self.pos
+
+    def parte_bajo(self, pos, ident, m):
+        """Lo que se tocaría con un clic en esa pieza: esquina, agujero, borde o lado; None si el cursor no está sobre
+        ella. Nunca queda sin nada que tocar: de una cara curva o muy chica vale el lado de su caja."""
+        pieza = self.preparar(ident)
+        mn, mx = mf.caja(pieza, np.zeros(6) if m is None else mf.posicion(pieza, m))
+        r_caja = self._en_pantalla([(x, y, z) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])],
+                                   self.visor.matriz_mvp())
+        chica = r_caja is not None and min(r_caja.width(), r_caja.height()) < LADO_CHICO
+        r = self.rasgo_bajo(pos, [(ident, m)], para_tocar=True, solo_cara=chica)
+        if r is None:
+            return None if chica else self._agujero_bajo(pos, (ident, m))
+        if r["clase"] == "punto" and r["texto"] in PUNTOS_CON_ASA:
+            return r
+        if r["clase"] == "linea" and r["texto"] != "Este redondo":
+            return r
+        agujero = None if chica else self._agujero_bajo(pos, (ident, m))
+        if agujero is not None:
+            return agujero
+        toque = r.get("toque")
+        if r["clase"] == "plano" and not chica:
+            r_cara = self._en_pantalla(r["dibujo"], self.visor.matriz_mvp())
+            if r_cara is not None and min(r_cara.width(), r_cara.height()) >= LADO_UTIL:
+                return r
+        if toque is None:
+            return r
+        inversa = np.identity(4) if m is None else np.linalg.inv(m)
+        local = inversa[:3, :3] @ toque + inversa[:3, 3]
+        lados = mj.de_caja(pieza.mn, pieza.mx)[2]
+        lado = min(lados, key=lambda f: abs(float((local - f["p"]) @ f["d"])))
+        return _puesta(lado, m) | {"toque": toque}
+
+    def tocar_parte(self, r):
+        """Le pone el asa a la parte `r` (ya puesta en el mundo), o la saca si es None."""
+        self.parte, self.resalte, self.girado, self._eje_en_curso = None, None, 0.0, None
+        if r is not None:
+            inversa = np.linalg.inv(mf.matriz(self.pieza, self.pos))
+            local = _puesta(r, inversa)
+            tipo = ("lado" if r["clase"] == "plano" else "punto" if r["clase"] == "punto"
+                    else "circulo" if r["redondo"] else "borde")
+            self.parte = {"tipo": tipo, "r": local, "base": self.pos.copy()}
+            self.modo = "lado" if tipo == "lado" else "giro"
+        elif self.modo == "lado":
+            self.modo = "plano"
+        self.union, self.cartel = None, ""
+        self.refrescar()
+
+    def eje_de_la_parte(self):
+        """(punto, dirección) del mundo alrededor de los que gira lo tocado: un lado, sobre su perpendicular por el
+        centro de la pieza; un borde o un redondo, sobre sí mismo; una esquina o un agujero, vertical desde ahí."""
+        m, r = mf.matriz(self.pieza, self.pos), self.parte["r"]
+        p = m[:3, :3] @ r["p"] + m[:3, 3]
+        if self.parte["tipo"] == "punto":
+            return p, EJES[2]
+        u = m[:3, :3] @ r["d"]
+        return (self.centro() if self.parte["tipo"] == "lado" else p), u
+
     def destino(self, pos):
         """Lo que hay bajo el cursor para el paso en que está «Juntar»."""
         propia = (self.pieza.id, mf.matriz(self.pieza, self.pos))
         if self.juntando["a"] is None:
-            return self.rasgo_bajo(pos, [propia])
+            return self.rasgo_bajo(pos, [propia]) or self._agujero_bajo(pos, propia)
         otras = [(i, None) for i in self.piezas if i != self.pieza.id or self.copiar]
         return self.rasgo_bajo(pos, otras, cama=True)
 
@@ -772,7 +867,8 @@ class ControlMoverFacil(QObject):
     def sobre(self, pos):
         """«Juntar» con el mouse encima: resalta lo que se va a tocar y, en el paso 2, muestra cómo queda."""
         r = self.destino(pos)
-        self.resalte, self.previa, self.cartel = r, None, "" if r is None else r["texto"]
+        self.resalte, self.matriz_resalte, self.previa = r, None, None
+        self.cartel = "" if r is None else r["texto"]
         if r is not None and self.juntando["a"] is not None:
             previa, _union, motivo = self.resultado_de_juntar(self.juntando["a"], r)
             self.previa, self.cartel = previa, motivo or r["texto"]
@@ -794,7 +890,7 @@ class ControlMoverFacil(QObject):
             return
         self.salir_de_juntar()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
-        self.union, self.modo = union, "plano"
+        self.union, self.modo, self.parte = union, "plano", None
         self.cartel = motivo or ("¡Juntas!" if toca else "Quedaron alineadas, sin tocarse")
         self.escribir(meta)
 
@@ -815,17 +911,15 @@ class ControlMoverFacil(QObject):
 
     # ------------------------------------------------------------ medida y barra
     def _armar_barra(self):
-        """El único flotante: la medida y, al lado, los botones."""
+        """La barra de botones y, suelto junto al asa, el número que se puede escribir."""
         self.barra = QFrame(self.visor, objectName="barra_facil")
         fila = QHBoxLayout(self.barra)
         fila.setContentsMargins(6, 5, 5, 5)
         fila.setSpacing(4)
-        self.nombre_medida = QLabel(objectName="nombre_medida")
-        self.caja_medida = QLineEdit(toolTip="Medida: escribí un número y apretá Enter")
+        self.caja_medida = QLineEdit(self.visor, objectName="numero_facil", alignment=Qt.AlignCenter)
         self.caja_medida.setAccessibleName("Medida")
         self.caja_medida.installEventFilter(self)
-        fila.addWidget(self.nombre_medida)
-        fila.addWidget(self.caja_medida)
+        self.caja_medida.hide()
         botones = []
         for texto, ayuda, hacer, marcable in (
                 ("Juntar", "Juntar: tocá una parte de tu pieza y después adónde va", self.juntar, True),
@@ -842,33 +936,37 @@ class ControlMoverFacil(QObject):
          self.boton_unir) = botones
         self.barra.hide()
 
+    def _n_del_lado(self):
+        """La dirección, en el mundo, del lado tocado."""
+        return mf.matriz(self.pieza, self.pos)[:3, :3] @ self.parte["r"]["d"]
+
+    def _mm_del_lado(self):
+        return float((self.pos[:3] - self.parte["base"][:3]) @ self._n_del_lado())
+
     def valor_medida(self):
+        """(qué es, texto) del número que va junto al asa; sin negativos."""
         if self.modo == "giro":
-            grados = numero(signado(self.girado[self.eje_giro]), 1)
-            lado = "" if grados == "0" else " " + LADO_GIRO[self.eje_giro][grados.startswith("-")]
-            return NOMBRE_GIRO[self.eje_giro], f"{grados.lstrip('-')}°{lado}"
+            return "Cuánto giró", f"{numero(abs(self.girado), 1)}°"
+        if self.modo == "lado":
+            return "Cuánto se corrió desde ese lado", f"{numero(abs(self._mm_del_lado()), 2)} mm"
         if self.modo == "altura":
-            return "Altura", f"{numero(self.altura(self.pos), 2)} mm"
-        return "Corrido", f"{numero(math.hypot(*self.pos[:2]), 2)} mm"
+            return "Altura sobre la cama", f"{numero(self.altura(self.pos), 2)} mm"
+        return "Cuánto se corrió", f"{numero(math.hypot(*self.pos[:2]), 2)} mm"
 
     def escribir_medida(self, texto):
-        """Lo tecleado en la medida: distancia corrida, altura o giro según lo último que se hizo."""
+        """Lo tecleado junto al asa: distancia, altura o giro según lo último que se hizo."""
         if self.pieza is None:
             return False
-        texto, signo = texto.strip(), 1
-        if self.modo == "giro":          # el lado: el que está escrito detrás del número o, si no, el que muestra la barra
-            positivo, negativo = LADO_GIRO[self.eje_giro]
-            signo = -1 if numero(signado(self.girado[self.eje_giro]), 1).startswith("-") else 1
-            for palabra, suyo in ((positivo, 1), (negativo, -1)):
-                if texto.endswith(palabra):
-                    texto, signo = texto.removesuffix(palabra).strip(), suyo
         try:
-            x = self.ctx.evaluar(texto.replace("°", " deg"), ANGULO if self.modo == "giro" else LONGITUD)
+            x = self.ctx.evaluar(texto.strip().replace("°", " deg"), ANGULO if self.modo == "giro" else LONGITUD)
             if not math.isfinite(x) or abs(x) > TOPE_MM:
                 raise ValueError("Ese número es demasiado grande (hasta 100.000).")
             meta = self.pos.copy()
             if self.modo == "altura":
                 meta[2] += x - self.altura(self.pos)
+            elif self.modo == "lado":         # el número va para el lado al que ya iba; con «-», para el otro
+                signo = -1 if self._mm_del_lado() < -1e-6 else 1
+                meta[:3] = self.parte["base"][:3] + self._n_del_lado() * signo * x
             elif self.modo != "giro":
                 meta[:2] = self.direccion * x
             if self.modo != "giro" and self.altura(meta) < self.piso() - 1e-6:
@@ -880,8 +978,9 @@ class ControlMoverFacil(QObject):
             self._medida_mal(str(e))
             return False
         self.caja_medida.setStyleSheet("")
-        if self.modo == "giro":          # el número dice cuánto girar para el lado que muestra la barra
-            self.girar(signo * x - signado(self.girado[self.eje_giro]), self.eje_giro, frenar=False)
+        if self.modo == "giro":          # el número dice cuánto girar para el lado al que ya iba
+            signo = -1 if self.girado < -1e-6 else 1
+            self.girar(signo * x - self.girado, frenar=False)
             return True
         self.avisar_metida(meta)
         self.escribir(meta)
@@ -926,7 +1025,7 @@ class ControlMoverFacil(QObject):
         v.set_capa("mover_facil_elegida", [("lineas", segmentos, verde, 2.5)])
 
     def refrescar(self):
-        """Mueve la malla dibujada y acomoda flecha, punto, medida, botones y guías."""
+        """Mueve la malla dibujada y acomoda el asa, el número, la barra, los carteles y las guías."""
         if self.visor is None:
             return
         v = self.visor
@@ -935,14 +1034,16 @@ class ControlMoverFacil(QObject):
         if self.pieza is None:
             self.asas = None
             self.barra.hide()
-            self.cartel = self.cartel or "Tocá una pieza y arrastrala"
-            self.donde_cartel = QPointF(v.width() / 2 - 100, 12)
+            self.caja_medida.hide()
+            texto = self.cartel or "Tocá una pieza y arrastrala"
+            self.carteles = [(texto, QPointF((v.width() - self.dibujo.fontMetrics().horizontalAdvance(texto)) / 2, 12))]
             self.dibujo.update()
             return
         ident = self.pieza.id
-        # «Juntar» muestra cómo quedaría antes del segundo clic: solo en el dibujo, sin tocar la tarjeta
-        visto = self.pos if self.previa is None else self.previa
-        quieta = not self.movida() and self.previa is None
+        # al arrastrar un asa la pieza queda quieta y un fantasma muestra adónde va
+        visto = self.pos_vista()
+        fantasma = self.previa if self.previa is not None else self.pos if visto is not self.pos else None
+        quieta = bool(np.allclose(visto, 0))
         if quieta:
             v.transformaciones.pop(ident, None)
         else:
@@ -955,77 +1056,109 @@ class ControlMoverFacil(QObject):
         self._poner_guias()
         m = mf.matriz(self.pieza, visto)
         self._resaltar(m)
+        self._poner_fantasma(None if fantasma is None or np.allclose(fantasma, visto) else mf.matriz(self.pieza, fantasma))
         v.update()
         mvp = v.matriz_mvp()
-        mn, mx = mf.caja(self.pieza, self.pos)
-        esquinas = [v.proyectar((x, y, z), mvp) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
-        esquinas = [q for q in esquinas if q is not None]
-        if not esquinas:
-            self.asas = None
+        mn, mx = mf.caja(self.pieza, visto)
+        dibujo = self._en_pantalla([(x, y, z) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])], mvp)
+        if dibujo is None:
+            self.asas, self.carteles = None, []
             self.barra.hide()
+            self.caja_medida.hide()
             self.dibujo.update()
             return
-        x0, x1 = min(q.x() for q in esquinas), max(q.x() for q in esquinas)
-        y0, y1 = min(q.y() for q in esquinas), max(q.y() for q in esquinas)
-        base, punta = self._flecha(mvp, (mn + mx) / 2, x0, y0, x1, y1)
-        dibujo = QRect(int(x0), int(y0), int(x1 - x0) + 1, int(y1 - y0) + 1)
-        if self.juntando is None:
-            self.asas = {"flecha": (base, punta), "aros": self._aros(mvp, dibujo),
-                         "pivote": None}
-            # en una pieza chica en pantalla la cruz taparía el medio y al querer arrastrarla se correría el punto de giro
-            if self.pivote is not None or min(dibujo.width(), dibujo.height()) >= LADO_PARA_PIVOTE:
-                self.asas["pivote"] = v.proyectar(self.centro_giro(), mvp)
-        else:                       # juntando no hay nada que agarrar: solo las partes que se tocan
-            self.asas = {"flecha": None, "aros": {}, "pivote": None}
+        self.asas = self._armar_asas(mvp, dibujo) if self.parte is not None and self.juntando is None else None
         self._ubicar_widgets(dibujo)
         self.dibujo.update()
 
-    def _flecha(self, mvp, centro, x0, y0, x1, y1):
-        """(base, punta) de la flecha de altura: sigue la vertical de la pieza en pantalla (con la vista ladeada no es el
-        «arriba» de la pantalla) y sale fuera de su dibujo, así agarrar la pieza del medio nunca la confunde con la flecha."""
+    def _poner_fantasma(self, m):
+        """Adónde va (al arrastrar un asa o antes del segundo toque de «Llevar»): una sombra con el borde punteado."""
         v = self.visor
-        a, b = v.proyectar(centro, mvp), v.proyectar(centro + 10 * EJES[2], mvp)
+        if m is None:
+            self.fantasma = None
+            v.set_capa("mover_facil_fantasma", None)
+            return
+        tris = self.pieza.tris.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]
+        v.set_capa("mover_facil_fantasma", [("tris", tris, temas.rgb_f(temas.color("acento")), 0.3)])
+        aristas = np.asarray(self._aristas.get(self.pieza.id, np.zeros((0, 3))), float).reshape(-1, 3)
+        if not 0 < len(aristas) <= 2 * TOPE_PUNTEADO:      # muchos bordes: el punteado es el de su caja
+            aristas = np.concatenate([r["dibujo"] for r in mj.de_caja(self.pieza.mn, self.pieza.mx)[1]])
+        self.fantasma = aristas @ m[:3, :3].T + m[:3, 3]
+
+    def _armar_asas(self, mvp, dibujo):
+        """Las asas de lo tocado, en pantalla: {"flecha": (a, b) o None, "arco": puntos, "punto": dónde o None}."""
+        v, tipo = self.visor, self.parte["tipo"]
+        punto, u = self.eje_de_la_parte()
+        ppm = v.px_por_mm()
+        m, r = mf.matriz(self.pieza, self.pos), self.parte["r"]
+        ancla = m[:3, :3] @ r["p"] + m[:3, 3]
+        asas = {"flecha": None, "arco": None, "punto": None, "centro": punto, "eje": u}
         arriba = QPointF(0, -1)
-        if a is not None and b is not None:
+        hacia_centro = self._direccion_en_pantalla(ancla, self.centro(), mvp) or arriba
+        if tipo == "lado":
+            a = v.proyectar(ancla, mvp)
+            b = v.proyectar(ancla + 10 * u, mvp)
+            if a is None or b is None:
+                return None
             d = b - a
             largo = math.hypot(d.x(), d.y())
-            if largo > 2 * v.px_por_mm():      # vista casi desde arriba: la vertical es un punto, queda la de la pantalla
-                arriba = d / largo
-        medio = QPointF((x0 + x1) / 2, (y0 + y1) / 2)
-        salida = min((mitad / abs(c) for mitad, c in (((x1 - x0) / 2, arriba.x()), ((y1 - y0) / 2, arriba.y()))
-                      if abs(c) > 1e-6), default=0)
-        base = medio + arriba * (salida + 10)
-        punta = base + arriba * ALTO_FLECHA
-        # que no se salga del visor
-        corre = QPointF(*(max(0.0, 6 - min(p, q)) - max(0.0, max(p, q) - (tope - 6))
-                          for p, q, tope in ((base.x(), punta.x(), v.width()), (base.y(), punta.y(), v.height()))))
-        return base + corre, punta + corre
+            direccion = d / largo if largo > 2.5 * ppm else arriba          # de frente: la flecha va hacia arriba
+            base = a + direccion * 10
+            fin = base + direccion * ALTO_FLECHA
+            corre = QPointF(*(max(0.0, 20 - min(p, q)) - max(0.0, max(p, q) - (tope - 20))
+                              for p, q, tope in ((base.x(), fin.x(), v.width()), (base.y(), fin.y(), v.height()))))
+            asas["flecha"] = (base + corre, fin + corre)
+            asas["ppm"] = max(largo / 10 if largo > 2.5 * ppm else ppm, 0.35 * ppm)
+            asas["direccion"] = direccion
+            lado = np.ptp(r["dibujo"] @ m[:3, :3].T, axis=0)
+            radio = float(np.clip(np.sort(lado)[-2] / 2 * ppm, 55, 90))
+            hacia = arriba if direccion.y() > -0.5 else QPointF(1, 0)
+            asas["arco"] = self._arco(ancla + u * (4 / ppm), u, radio, hacia, mvp)
+            return asas
+        if tipo == "punto":
+            mn, mx = mf.caja(self.pieza, self.pos)
+            radio, media = float(np.clip(np.hypot(*(mx - mn)[:2]) * ppm, 60, 130)), 35
+            asas["punto"] = v.proyectar(ancla, mvp)
+        elif tipo == "circulo":
+            radio = float(np.clip(np.linalg.norm(r["dibujo"] - r["p"], axis=1).max() * ppm + 18, 40, 110))
+            media = 45
+        else:
+            radio, media = 60.0, 45
+        asas["arco"] = self._arco(punto, u, radio, hacia_centro, mvp, media)
+        return asas
 
-    def _aros(self, mvp, dibujo):
-        """{eje: (puntos del aro en pantalla, dónde va su punto)}; los que se ven de canto no salen."""
-        v, pivote = self.visor, self.centro_giro()
-        radio = float(np.linalg.norm(self.pieza.mx - self.pieza.mn)) / 2 + 26 / v.px_por_mm()
+    def _direccion_en_pantalla(self, a, b, mvp):
+        p, q = self.visor.proyectar(a, mvp), self.visor.proyectar(b, mvp)
+        if p is None or q is None:
+            return None
+        d = q - p
+        largo = math.hypot(d.x(), d.y())
+        return d / largo if largo > 2 else None
+
+    def _arco(self, centro, u, radio_px, hacia, mvp, media=45):
+        """El arco de girar alrededor del eje (`centro`, `u`), de ±`media` grados, del lado `hacia` de la pantalla."""
+        v = self.visor
+        e1, e2 = _base_de(u)
+        radio = radio_px / v.px_por_mm()
         mirada = v.rayo(QPointF(v.width() / 2, v.height() / 2))[1]
-        aros = {}
-        for eje, (i, j, donde) in enumerate(ARO):
-            if eje != 2 and abs(float(mirada[eje])) < 0.3:
-                continue
-            def en(grados, i=i, j=j):
-                a = math.radians(grados)
-                return v.proyectar(pivote + radio * (math.cos(a) * EJES[i] + math.sin(a) * EJES[j]), mvp)
-            linea = [q for q in (en(g) for g in range(0, 361, 6)) if q is not None]
-            giro = self.pos[5] if eje == 2 else 0
-            otros = [p for _l, p in aros.values()]
-            candidatos = [q for q in (en(donde + giro + k) for k in (0, 40, -40, 90, -90, 180)) if q is not None]
-            punto = next((q for q in candidatos if all((q - p).manhattanLength() > 30 for p in otros)),
-                         candidatos[0] if candidatos else None)
-            if punto is None:
-                continue
-            tapado = any(r.contains(punto.toPoint()) for r in self._cubierto())
-            if tapado or not QRectF(14, 14, v.width() - 28, v.height() - 28).contains(punto):     # al costado
-                punto = QPointF(max(20.0, dibujo.left() - 30 - 26 * eje), min(dibujo.center().y(), v.height() - 20))
-            aros[eje] = (linea, punto)
-        return aros
+        medio = v.proyectar(centro, mvp)
+        if medio is None:
+            return None
+        if abs(float(mirada @ u)) < RASANTE:          # visto de canto sería una raya: se dibuja de frente
+            central = math.atan2(hacia.y(), hacia.x())
+            return [medio + QPointF(math.cos(a), math.sin(a)) * radio_px
+                    for a in np.linspace(central - math.radians(media), central + math.radians(media), 16)]
+
+        def en(a):
+            return v.proyectar(centro + radio * (math.cos(a) * e1 + math.sin(a) * e2), mvp)
+
+        vuelta = [(a, en(a)) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
+        vuelta = [(a, q) for a, q in vuelta if q is not None]
+        if not vuelta:
+            return None
+        central = max(vuelta, key=lambda p: QPointF.dotProduct(p[1] - medio, hacia))[0]
+        arco = [en(a) for a in np.linspace(central - math.radians(media), central + math.radians(media), 16)]
+        return arco if all(arco) else None
 
     def _cubierto(self):
         """Lo que flota sobre el dibujo (tarjeta, barra de vista, paneles), en coordenadas del visor."""
@@ -1085,26 +1218,6 @@ class ControlMoverFacil(QObject):
         return min(sitios, key=tapa)                    # a igual tapado, el primero: abajo
 
     def _ubicar_widgets(self, dibujo):
-        nombre, texto = self.valor_medida()
-        self.nombre_medida.setText(nombre)
-        # el ancho sale de la letra puesta (crece al 150 %) y no cambia con el nombre: la barra no se estira y encoge.
-        # Más ancha que esto no entra a 1280 entre el navegador y la tarjeta.
-        for w, ejemplo, margen in ((self.nombre_medida, "Inclinar", 12), (self.caja_medida, "180° izquierda", 12)):
-            w.ensurePolished()
-            w.setFixedWidth(w.fontMetrics().horizontalAdvance(ejemplo) + margen)
-        if not (self.caja_medida.hasFocus() and self.caja_medida.isModified()):      # lo a medio escribir se respeta
-            if texto != self.caja_medida.text():
-                self.caja_medida.setText(texto)
-                if self.caja_medida.hasFocus():       # lo que se escriba reemplaza el número, no se le pega atrás
-                    self.caja_medida.selectAll()
-            self.caja_medida.setStyleSheet("")
-        self.boton_vuelta.setEnabled(self.union is not None)
-        self.boton_vuelta.setToolTip("Dar vuelta sobre la unión" if self.union is not None
-                                     else "No disponible: primero usá «Juntar»")
-        if self._drag is None:
-            otra, motivo = self.para_unir()
-            self.boton_unir.setEnabled(otra is not None)
-            self.boton_unir.setToolTip("Unir con la pieza que toca" if otra is not None else f"No disponible: {motivo}")
         v = self.visor
         mvp = v.matriz_mvp()
         zonas = [(r, 100) for r in self._cubierto()]
@@ -1113,24 +1226,72 @@ class ControlMoverFacil(QObject):
                                    for z in (o.mn[2], o.mx[2])], mvp)
             if o.id != self.pieza.id and r is not None:
                 zonas.append((r, 6))
-        for _linea, p in self.asas["aros"].values():
-            zonas.append((QRect(int(p.x()) - 14, int(p.y()) - 14, 28, 28), 40))
-        if self.asas["flecha"]:
-            caja = QRectF(*self.asas["flecha"]).normalized().adjusted(-14, 0, 14, 0)
-            zonas.append((caja.toRect(), 40))
+        asas = []
+        if self.asas:
+            for puntos in (self.asas["flecha"], self.asas["arco"]):
+                if puntos:
+                    xs, ys = [q.x() for q in puntos], [q.y() for q in puntos]
+                    asas.append(QRect(int(min(xs)) - 14, int(min(ys)) - 14, int(max(xs) - min(xs)) + 28,
+                                      int(max(ys) - min(ys)) + 28))
+        zonas += [(r, 40) for r in asas]
+        boton = self.boton_vuelta
+        boton.setEnabled(self.union is not None)
+        boton.setToolTip("Dar vuelta sobre la unión" if self.union is not None
+                         else "No disponible: primero usá «Juntar»")
+        if self._drag is None:
+            otra, motivo = self.para_unir()
+            self.boton_unir.setEnabled(otra is not None)
+            self.boton_unir.setToolTip("Unir con la pieza que toca" if otra is not None else f"No disponible: {motivo}")
         self.barra.adjustSize()
         if self.lugar_barra is None or self._drag is None:             # mientras se arrastra no se mueve
             self.lugar_barra = self._lugar_de_la_barra(self.barra.width(), self.barra.height(), dibujo)
         self.barra.setGeometry(QRect(self.lugar_barra.topLeft(), self.barra.size()))
         self.barra.show()
         self.barra.raise_()
+        zonas.append((self.barra.geometry(), 100))
+        caja = self.caja_medida
+        if (self.parte is not None or self.movida() or caja.isModified()) and self.juntando is None:
+            nombre, texto = self.valor_medida()
+            caja.setToolTip(f"{nombre}: escribí un número y apretá Enter")
+            if not (caja.hasFocus() and caja.isModified()):      # lo a medio escribir se respeta
+                if texto != caja.text():
+                    caja.setText(texto)
+                    if caja.hasFocus():       # lo que se escriba reemplaza el número, no se le pega atrás
+                        caja.selectAll()
+                caja.setStyleSheet("")
+            caja.ensurePolished()
+            fm = caja.fontMetrics()
+            ancho = fm.horizontalAdvance(max(caja.text(), "000 mm", key=len)) + 28
+            junto = dibujo
+            if self.asas:
+                punta = (self.asas["arco"][-1] if self.modo == "giro" and self.asas["arco"]
+                         else self.asas["flecha"][1] if self.asas["flecha"] else None)
+                if punta is not None:
+                    junto = QRect(int(punta.x()) - 8, int(punta.y()) - 8, 16, 16)
+            caja.setGeometry(self._colocar(ancho, fm.height() + 14, junto, [*zonas, (dibujo, 20)]))
+            caja.show()
+            caja.raise_()
+            zonas.append((caja.geometry(), 100))
+        else:
+            caja.hide()
+        self.carteles = []
         fm = self.dibujo.fontMetrics()
-        junto = dibujo                              # el cartel, pegado a la pieza
-        if self.resalte is not None:               # «Juntar»: el nombre, al lado de lo que se va a tocar
-            junto = self._en_pantalla(self.resalte["dibujo"], mvp) or junto
-        r = self._colocar(fm.horizontalAdvance(self.cartel) + 20, fm.height() + 10, junto,
-                          [*zonas, (dibujo, 20), (self.barra.geometry(), 100)])
-        self.donde_cartel = QPointF(r.topLeft())
+        alto = fm.height() + 10
+        if self.juntando is not None:
+            guia = GUIA[self.juntando["a"] is not None]
+            self.carteles.append((guia, QPointF((v.width() - fm.horizontalAdvance(guia) - 20) / 2, 12)))
+        elif not self.tocado and self.fija is None:      # un renglón de ayuda hasta el primer toque
+            ancho = fm.horizontalAdvance(AYUDA_TOQUE) + 20
+            x = (v.width() - ancho) / 2
+            barra = self.barra.geometry()
+            y = barra.top() - alto - 6 if barra.top() > v.height() / 2 else barra.bottom() + 6
+            self.carteles.append((AYUDA_TOQUE, QPointF(x, y)))
+        if self.cartel:
+            junto = dibujo                              # el cartel, pegado a la pieza
+            if self.resalte is not None and self.juntando is not None:     # el nombre, al lado de lo que se va a tocar
+                junto = self._en_pantalla(self.resalte["dibujo"], mvp) or junto
+            r = self._colocar(fm.horizontalAdvance(self.cartel) + 20, alto, junto, [*zonas, (dibujo, 20)])
+            self.carteles.append((self.cartel, QPointF(r.topLeft())))
 
     def _en_pantalla(self, puntos, mvp):
         """El rectángulo de pantalla que ocupan esos puntos del mundo, o None si alguno queda detrás de la cámara."""
@@ -1162,21 +1323,37 @@ class ControlMoverFacil(QObject):
 
     # ------------------------------------------------------------ mouse y teclado
     def que_hay(self, pos):
-        """("flecha" | "giro", None), ("pieza", (id, punto)) o (None, None) bajo el cursor."""
+        """("flecha" | "arco", None), ("pieza", (id, parte tocada o None, punto)) o (None, None) bajo el cursor."""
         if self.asas:
-            for eje, (_linea, punto) in sorted(self.asas["aros"].items(), key=lambda a: -a[0]):
-                if math.dist((pos.x(), pos.y()), (punto.x(), punto.y())) <= RADIO_PUNTO + 4:
-                    return "giro", eje
-            if self.asas["flecha"]:
-                a, b, q = (np.array([p.x(), p.y()]) for p in (*self.asas["flecha"], pos))
-                t = np.clip((q - a) @ (b - a) / max(float((b - a) @ (b - a)), 1e-9), 0, 1)
-                if np.linalg.norm(q - a - (b - a) * t) <= 13:
-                    return "flecha", None
-            pivote = self.asas["pivote"]
-            if pivote is not None and math.dist((pos.x(), pos.y()), (pivote.x(), pivote.y())) <= RADIO_PIVOTE + 1:
-                return "pivote", None
+            q = np.array([pos.x(), pos.y()])
+            for tipo in ("flecha", "arco"):
+                puntos = self.asas[tipo]
+                if not puntos:
+                    continue
+                xy = np.array([(p.x(), p.y()) for p in puntos])
+                if tipo == "flecha":       # las dos puntas sobresalen de la línea
+                    d = (xy[1] - xy[0]) / (np.linalg.norm(xy[1] - xy[0]) or 1.0)
+                    xy = np.array([xy[0] - d * 14, xy[1] + d * 14])
+                a, b = xy[:-1], xy[1:]
+                t = np.clip(((q - a) * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-9), 0, 1)
+                if np.linalg.norm(a + (b - a) * t[:, None] - q, axis=1).min() <= 12:
+                    return tipo, None
         golpe = self.visor.cuerpo_bajo_cursor(pos)
-        return ("pieza", golpe) if golpe is not None and golpe[0] in self.piezas else (None, None)
+        golpe = golpe if golpe is not None and golpe[0] in self.piezas else None
+        if self.pieza is not None:
+            m = mf.matriz(self.pieza, self.pos)
+            parte = self.parte_bajo(pos, self.pieza.id, m)
+            if parte is not None:
+                if golpe is None or golpe[0] == self.pieza.id:
+                    return "pieza", (self.pieza.id, parte, parte.get("toque", parte["p"]))
+                o, d = self.visor.rayo(pos)       # otra pieza tapa lo tocado: es de ella
+                if float((parte.get("toque", parte["p"]) - golpe[1]) @ d) <= 14 / self.visor.px_por_mm():
+                    return "pieza", (self.pieza.id, parte, parte.get("toque", parte["p"]))
+        if golpe is None:
+            return None, None
+        if self.pieza is not None and golpe[0] == self.pieza.id:
+            return "pieza", (golpe[0], None, golpe[1])
+        return "pieza", (golpe[0], self.parte_bajo(pos, golpe[0], None), golpe[1])
 
     def apretar(self, pos):
         if self.juntando is not None:
@@ -1184,6 +1361,8 @@ class ControlMoverFacil(QObject):
             return True
         tipo, golpe = self.que_hay(pos)
         if tipo is None:
+            if self.parte is not None:        # tocar afuera: se va el asa
+                self.tocar_parte(None)
             return False
         if tipo == "pieza" and (self.pieza is None or golpe[0] != self.pieza.id):
             if self.pendiente():
@@ -1197,20 +1376,23 @@ class ControlMoverFacil(QObject):
             self.elegir(golpe[0])
         self.caja_medida.clearFocus()
         self.visor.setFocus()
-        d = {"tipo": tipo, "pos": pos, "inicio": self.pos.copy(), "ignorar": self._encimadas(), "movido": False,
-             "pivote": self.pivote}
+        self.tocado = True
+        d = {"tipo": tipo, "pos": pos, "inicio": self.pos.copy(), "ignorar": self._encimadas(), "movido": False}
         if tipo == "pieza":
             rayo = self.visor.rayo(pos)[1]
-            d["z"] = float(golpe[1][2])
+            d["parte"] = golpe[1]
+            d["z"] = float(golpe[2][2])
             d["rasante"] = abs(float(rayo[2])) < RASANTE
             d["punto"] = None if d["rasante"] else self._en_plano(pos, d["z"])
-        elif tipo == "giro":
-            self.empezar_giro(golpe)
-            self.fuerte, self.union = golpe, None
-            d["angulo"], d["girado"] = self._angulo(pos, golpe), self.girado[golpe]
-        elif tipo == "flecha":
-            base, punta = self.asas["flecha"]
-            d["arriba"] = (punta - base) / ALTO_FLECHA
+        elif tipo == "arco":
+            punto, u = self.eje_de_la_parte()
+            self.empezar_giro(u)
+            d["centro"], d["eje"] = punto, u
+            d["angulo"], d["girado"] = self._angulo(pos, punto, u), self.girado
+        else:
+            self.modo = "lado"
+            d["n"] = self._n_del_lado()
+            d["arriba"], d["ppm"] = self.asas["direccion"], self.asas["ppm"]
         self._drag = d
         return True
 
@@ -1237,14 +1419,15 @@ class ControlMoverFacil(QObject):
         atras = atras / np.linalg.norm(atras) if np.linalg.norm(atras) > 1e-6 else v.R[1][:2]
         return np.clip((derecha * dx - atras * dy) / px, -tope, tope)
 
-    def _angulo(self, pos, eje):
-        """Ángulo del cursor alrededor del punto de giro, medido en el plano del aro; de canto, por pantalla."""
-        c, rayo = self.centro_giro(), self.visor.rayo(pos)
-        if abs(float(rayo[1][eje])) < RASANTE:
+    def _angulo(self, pos, centro, u):
+        """Ángulo del cursor alrededor del eje (`centro`, `u`); con el plano de canto, por la pantalla."""
+        o, rayo = self.visor.rayo(pos)
+        cruce = float(rayo @ u)
+        if abs(cruce) < RASANTE:
             return pos.x() * 0.5
-        q = rayo[0] + rayo[1] * ((c[eje] - rayo[0][eje]) / rayo[1][eje]) - c
-        i, j, _donde = ARO[eje]
-        return math.degrees(math.atan2(q[j], q[i]))
+        q = o + rayo * float((centro - o) @ u) / cruce - centro
+        e1, e2 = _base_de(u)
+        return math.degrees(math.atan2(float(q @ e2), float(q @ e1)))
 
     def arrastrar(self, pos, mods):
         d = self._drag
@@ -1253,17 +1436,9 @@ class ControlMoverFacil(QObject):
         d["movido"] = True
         paso = 0.1 if mods & Qt.AltModifier else 1.0
         meta = self.pos.copy()
-        if d["tipo"] == "pivote":
-            propia = (self.pieza.id, mf.matriz(self.pieza, self.pos))
-            r = self._agujero_bajo(pos, propia) or self.rasgo_bajo(pos, [propia], solo_puntos=True)
-            d["sobre"] = r is not None
-            if r is None:
-                self.cartel = ""
-                self.refrescar()
-            else:
-                self.cartel = r["texto"]
-                self.poner_pivote(r["p"])
-        elif d["tipo"] == "pieza":
+        if d["tipo"] == "pieza":
+            if self.parte is not None:             # arrastrar la pieza mueve todo: el asa se va
+                self.parte = None
             self.modo = "plano"
             meta[:2] = np.round((d["inicio"][:2] + self._corrimiento(pos)) / paso) * paso
             self.mover_a(meta, (0, 1), iman=paso == 1.0, ignorar=d["ignorar"])     # con Alt, a mano: sin imán
@@ -1271,33 +1446,32 @@ class ControlMoverFacil(QObject):
                 self.direccion = self.pos[:2] / np.linalg.norm(self.pos[:2])
                 self.refrescar()
         elif d["tipo"] == "flecha":
-            self.modo = "altura"
-            mm = QPointF.dotProduct(pos - d["pos"], d["arriba"]) / self.visor.px_por_mm()
-            # la altura (no el corrimiento) va de a pasos
-            antes = self.altura(d["inicio"])
-            meta[2] = d["inicio"][2] + round((antes + mm) / paso) * paso - antes
-            self.mover_a(meta, (2,), iman=paso == 1.0, ignorar=d["ignorar"])
+            n, base = d["n"], self.parte["base"]
+            mm = QPointF.dotProduct(pos - d["pos"], d["arriba"]) / d["ppm"]
+            antes = float((d["inicio"][:3] - base[:3]) @ n)
+            meta[:3] = d["inicio"][:3] + n * (round((antes + mm) / paso) * paso - antes)
+            ejes = tuple(int(i) for i in np.nonzero(np.abs(n) > 0.999)[0])      # imán, solo si va derecho
+            self.mover_a(meta, ejes, iman=paso == 1.0 and bool(ejes), ignorar=d["ignorar"])
         else:
-            eje = self.eje_giro
-            a = (self._angulo(pos, eje) - d["angulo"] + 180) % 360 - 180
+            a = (self._angulo(pos, d["centro"], d["eje"]) - d["angulo"] + 180) % 360 - 180
             paso = 1.0 if mods & Qt.ShiftModifier else 15.0
-            falta = signado(round(a / paso) * paso - (self.girado[eje] - d["girado"]))
+            falta = signado(round(a / paso) * paso - (self.girado - d["girado"]))
             if falta:
-                self.girar(falta, eje, d["ignorar"])
+                self.girar(falta, ignorar=d["ignorar"])
 
     def soltar(self):
-        d, self._drag, self.fuerte = self._drag, None, None
-        if d and d["tipo"] == "pivote" and d["movido"] and not d.get("sobre"):
-            self.pivote = d["pivote"]
-            self.cartel = "Volvió: va en esquina, medio de borde o centro de cara"
-        self.refrescar()
+        d, self._drag = self._drag, None
+        if d and d["tipo"] == "pieza" and not d["movido"]:      # un toque sin arrastrar: el asa de esa parte
+            self.tocar_parte(d["parte"])
+        else:
+            self.refrescar()
 
     def subir(self, mm):
         if self.pieza is None:
             return
         meta = self.pos.copy()
         meta[2] += mm
-        self.modo = "altura"
+        self.modo, self.parte = "altura", None
         self.mover_a(meta, (2,), iman=False, ignorar=self._encimadas())
 
     def eventFilter(self, obj, e):
@@ -1323,9 +1497,11 @@ class ControlMoverFacil(QObject):
         if (t in (QEvent.KeyPress, QEvent.ShortcutOverride) and self.pieza is not None and self.juntando is None
                 and e.text() and e.text() in "0123456789-.," and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
             if t == QEvent.KeyPress:           # un número tecleado sobre el dibujo va a la medida, no se pierde
+                self.caja_medida.show()        # si no estaba, antes de darle el foco
                 self.caja_medida.setFocus(Qt.ShortcutFocusReason)
                 self.caja_medida.setText(e.text())
                 self.caja_medida.setModified(True)
+                self.refrescar()
                 self.caja_medida.deselect()
                 QTimer.singleShot(0, self.caja_medida.deselect)
             e.accept()
@@ -1335,13 +1511,9 @@ class ControlMoverFacil(QObject):
         elif t == QEvent.MouseButtonPress and e.button() == Qt.LeftButton:
             return self.apretar(e.position())
         elif t == QEvent.MouseButtonDblClick and e.button() == Qt.LeftButton:
-            if self.juntando is not None:
-                return True
-            tipo = self.que_hay(e.position())[0]
-            if tipo == "pivote":
-                self.cartel = "Gira desde el centro"
-                self.poner_pivote(None)
-            return tipo is not None
+            if self.juntando is not None or self.que_hay(e.position())[0] is None:
+                return self.juntando is not None
+            return self.apretar(e.position())           # el segundo toque de un doble clic vale como otro toque
         elif t in (QEvent.KeyPress, QEvent.ShortcutOverride) and e.key() == Qt.Key_Escape and self.juntando is not None:
             if t == QEvent.KeyPress:
                 self.salir_de_juntar()         # Esc sale de «Juntar»; otro Esc deshace todo
@@ -1361,17 +1533,7 @@ class ControlMoverFacil(QObject):
                     self.soltar()
                 return True
             if not e.buttons():
-                tipo, golpe = self.que_hay(e.position())
-                if (golpe if tipo == "giro" else None) != self.fuerte:
-                    self.fuerte = golpe if tipo == "giro" else None
-                    self.dibujo.update()
-                if (tipo == "pivote") != (self.cartel == "Punto de giro: arrastralo") and self.cartel in ("", "Punto de giro: arrastralo"):
-                    self.cartel = "Punto de giro: arrastralo" if tipo == "pivote" else ""
-                    self.refrescar()
-                if tipo is not None:
-                    self.visor.setCursor(Qt.OpenHandCursor)
-                else:
-                    self.visor.unsetCursor()
+                self.pasar(e.position())
         elif t == QEvent.MouseButtonRelease and e.button() == Qt.LeftButton and self._drag is not None:
             self.soltar()
             return True
@@ -1384,6 +1546,21 @@ class ControlMoverFacil(QObject):
             return True
         return False
 
+    def pasar(self, pos):
+        """El mouse encima, sin apretar: resalta la parte que se tocaría."""
+        tipo, golpe = self.que_hay(pos)
+        parte = golpe[1] if tipo == "pieza" else None
+        if parte is not None and self.pieza is not None and golpe[0] != self.pieza.id and self.pendiente():
+            parte = None
+        antes = self.resalte
+        self.resalte, self.matriz_resalte = parte, None
+        if parte is not None or antes is not None:
+            self.dibujo.update()
+        if tipo is not None:
+            self.visor.setCursor(Qt.OpenHandCursor)
+        else:
+            self.visor.unsetCursor()
+
     def cerrar(self):
         v, self.visor = self.visor, None
         v.removeEventFilter(self)
@@ -1391,12 +1568,10 @@ class ControlMoverFacil(QObject):
         v.camara_cambiada.disconnect(self._reacomodar)
         if self.pieza is not None:
             v.transformaciones.pop(self.pieza.id, None)
-        v.set_capa("mover_facil_original", None)
-        v.set_capa("mover_facil_elegida", None)
-        v.set_capa("mover_facil_tinte", None)
-        v.set_capa("mover_facil_guias", None)
+        for capa in ("original", "elegida", "tinte", "guias", "fantasma"):
+            v.set_capa(f"mover_facil_{capa}", None)
         v.unsetCursor()
-        for w in (self.dibujo, self.barra):
+        for w in (self.dibujo, self.barra, self.caja_medida):
             w.hide()
             w.deleteLater()
         v.update()

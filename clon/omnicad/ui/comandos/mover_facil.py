@@ -19,8 +19,8 @@ from . import registrar
 
 class MoverFacil(Comando):
     CLAVE, TITULO, ICONO = "mover_facil", "Mover fácil", "mover_facil"
-    AYUDA = ("Arrastrá la pieza. Flecha: sube y baja. Puntos de colores: giran (con Mayús, libre); la cruz es el punto "
-             "de giro. «Juntar»: tocá una parte y adónde va. Con Alt, de a 0,1 y sin imán.")
+    AYUDA = ("Arrastrá la pieza. Tocá un lado: la flecha lo corre y el arco lo gira. Tocá un borde: gira sobre él. Tocá "
+             "una esquina o un agujero: gira desde ahí. Mayús: giro libre. Alt: de a 0,1 y sin imán.")
     SIN_OP = True            # no recalcula mientras se arrastra: la vista se mueve sola y el paso se crea al aceptar
     ERROR_EN_UN_RENGLON = True
     TARJETA_SIN_TAPAR = True
@@ -100,16 +100,16 @@ class MoverFacil(Comando):
             c.caja_medida.setModified(False)
             eje = c.giro_cambiado(pos)
             if eje is not None:                         # la medida sigue lo último que se cambió
-                c.empezar_giro(eje)
-                c.girado[eje] = float(signado(pos[3 + eje]))
-                if c.pivote is not None:                # al girar sobre el punto de giro el centro se corre
-                    c.panel.set_valores(c.textos(pos, ("dx", "dy", "altura")))
+                c.parte = None
+                c.empezar_giro(np.identity(3)[eje])
+                c.girado = float(signado(pos[3 + eje]))
+                c.eje_giro = eje
             elif not np.allclose(pos[:2], c.pos[:2], atol=0.01):
-                c.modo = "plano"
+                c.modo, c.parte = "plano", None
                 if np.linalg.norm(pos[:2]) > 1e-6:
                     c.direccion = pos[:2] / np.linalg.norm(pos[:2])
             elif abs(pos[2] - c.pos[2]) > 0.01:
-                c.modo = "altura"
+                c.modo, c.parte = "altura", None
             c.pos, c.union = pos, None
         c.refrescar()
 
