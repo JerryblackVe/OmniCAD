@@ -20,7 +20,7 @@ def _ok(s, nombre, **args):
     assert r["ok"], r
 
 
-def _escena(r_perno=R, fondo=None, giro=0.0, y=0.0, otro=False, fase=0.0, cuadrado=False):
+def _escena(r_perno=R, fondo=None, giro=0.0, y=0.0, otro=False, fase=0.0, cuadrado=False, largo_perno=46):
     """Un cubo de 20 con un agujero acostado (girado `giro` sobre la vertical, corrido `y`; ciego si `fondo` dice cuánto
     entra) y un perno de 46 afuera, sobre el mismo eje. La Base y la Pieza de siempre, lejos."""
     def hacer(s):
@@ -51,7 +51,7 @@ def _escena(r_perno=R, fondo=None, giro=0.0, y=0.0, otro=False, fase=0.0, cuadra
             _ok(s, "move_body", body="cubo", translate=[0, 0, 0])
             redondo("broca2", 1.0, 40, 0, y + 8.3)
             _ok(s, "boolean_operation", target="cubo", tools=["broca2"], operation="cut")
-        redondo("perno", r_perno, 46, 40, y)
+        redondo("perno", r_perno, largo_perno, 40, y)
     return hacer
 
 
@@ -116,8 +116,8 @@ def test_con_la_flecha_y_escribiendo_el_numero_entra(abrir):
     if c.parte is None or c.parte["tipo"] != "lado":
         _toque(v, v.visor.proyectar((63, 1, 11)))
     assert c.parte and c.parte["tipo"] == "lado", c.parte
-    _asa(v, c, "flecha", mm=-30)
-    assert c.pos[0] == pytest.approx(-30), c.cartel
+    _asa(v, c, "flecha", mm=-48)                    # lejos de donde el imán lo emparejaría
+    assert c.pos[0] == pytest.approx(-48), c.cartel
     assert c.escribir_medida("52") and c.pos[0] == pytest.approx(-52) and c.cartel == ""
     _escribir_en_tarjeta(p, "dx", "33 mm")
     assert abs(c.pos[0]) == pytest.approx(33) and "Quedó metida" not in c.cartel
@@ -222,3 +222,33 @@ def test_por_un_agujero_vertical_la_cama_la_sostiene(abrir):
     _llevar(v, c, (42, 40, 46), (R * 0.707, -R * 0.707, 10))
     assert np.allclose(_centro(c)[:2], 0, atol=0.01) and mf.caja(c.pieza, c.pos)[0][2] == pytest.approx(0, abs=0.01)
     assert "apoyada en la cama" in c.cartel, c.cartel
+
+
+def test_un_perno_justo_dentro_del_agujero_se_toca(abrir):
+    """Si no, «Unir» no se ofrece y el cartel diría que no se tocan."""
+    _v, _p, c = _perno(abrir, largo_perno=8)
+    adentro = np.array([-40.0, 0, 0, 0, 0, 0])            # entero adentro (x de -4 a 4): solo se tocan de costado
+    cubo = next(o for o in c.otras() if o.nombre == "cubo")
+    assert mf.se_tocan(c.pieza, adentro, cubo) and not mf.chocan(c.pieza, adentro, cubo)
+
+
+def test_el_iman_del_agujero_no_saca_el_de_la_cara(abrir):
+    v, _p, c = _perno(abrir)
+    c.mover_a(np.array([-6.2, 0, 0, 0, 0, 0]), (0, 1))    # a 0,8 mm de quedar al ras de la cara del cubo
+    assert c.pos[0] == pytest.approx(-7) and "cara de cubo" in c.cartel, (c.pos, c.cartel)
+
+
+def test_si_frena_una_cabeza_no_dice_que_es_el_fondo(abrir):
+    base = _escena()
+
+    def escena(s):
+        base(s)
+        _ok(s, "create_cylinder", diameter=18, height=3, name="cabeza")
+        _ok(s, "move_body", body="cabeza", rotate=[0, 90, 0])
+        _ok(s, "move_body", body="cabeza", translate=[39.5, 0, 8.5])      # un collar a la mitad del perno
+        _ok(s, "boolean_operation", target="perno", tools=["cabeza"], operation="join")
+    v, _p, c = abrir(extra=escena)
+    c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "perno"))
+    v.visor.objetivo = np.array([20.0, 0.0, 0.0])
+    _llevar(v, c, CARA, BORDE)
+    assert "No llega al ras" in c.cartel and "fondo" not in c.cartel, (c.pos, c.cartel)

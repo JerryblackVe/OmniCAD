@@ -605,10 +605,10 @@ class ControlMoverFacil(QObject):
             corr, hallados = mf.imanes(mn, mx, [(o.nombre, o.mn, o.mx) for o in self.otras()], umbral, ejes)
             agujero = mf.iman_de_agujero(self.pieza, meta, self.otras(), umbral, ejes)
             if agujero:             # el eje de un agujero donde entra gana a los bordes y las caras de las cajas
-                ejes_de_el = [e for e in ejes if abs(agujero[0][e]) > 1e-9] or list(ejes)
-                hallados = [h for h in hallados if h[0] not in ejes_de_el]
-                corr[list(ejes)] = agujero[0][list(ejes)]
-                hallados += [(e, None, f"centro de {agujero[1]}", agujero[1]) for e in ejes_de_el]
+                falta, cruzan, nombre = agujero
+                hallados = [h for h in hallados if h[0] not in cruzan]
+                corr[cruzan] = falta[cruzan]
+                hallados += [(e, None, f"centro de {nombre}", nombre) for e in cruzan]
             meta[:3] += corr
         falta = self.piso() - self.altura(meta)
         if not bajar:
@@ -1127,7 +1127,9 @@ class ControlMoverFacil(QObject):
             if t * largo < 0.15:
                 return None, None, f"No entra ahí: chocaría con {frena.nombre}"
             pos = lejos + (pos - lejos) * t
-            donde = "el fondo" if frena is dueno else frena.nombre
+            # «el fondo» solo si el agujero de verdad está tapado del otro lado
+            ciego = frena is dueno and any(mf._adentro(x + a_ * 0.05, dueno.tris) for x, a_ in bocas if a_ @ n < 0)
+            donde = "el fondo" if ciego else frena.nombre
         m = mf.matriz(self.pieza, pos) @ np.linalg.inv(base)
         union = (m[:3, :3] @ a["p"] + m[:3, 3], n, "linea")
         return pos, union, f"No llega al ras: quedó apoyada en {donde}" if donde else ""

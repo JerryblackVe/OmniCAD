@@ -229,7 +229,8 @@ def chocan(a, pos, b, holgura=HOLGURA):
     vb, tris_b, imposible = b.v, b.tris, None
     for perno, agujero, d, en_b in _encajes(a, m, b):
         # el primer par: los triángulos del perno y la pared de su agujero quedan uno adentro de la otra, no se cruzan
-        imposible = imposible or ((agujero["pared"], perno["dentro"]) if en_b else (perno["dentro"], agujero["pared"]))
+        # (salvo preguntando si se tocan, con holgura negativa: ahí el cruce es justamente lo que se busca)
+        imposible = None if holgura < 0 else imposible or ((agujero["pared"], perno["dentro"]) if en_b else (perno["dentro"], agujero["pared"]))
         # si el achicado es el agujero, sus paredes se corren esa holgura; con holgura negativa, que se toquen
         radio = agujero["adentro"] - d - 0.001 - (max(0.0, holgura) if en_b else 0.0) + 2 * max(0.0, -holgura)
         if en_b:
@@ -347,7 +348,8 @@ def frenar(a, desde, hasta, otras, precision=0.004):
 
 def iman_de_agujero(a, pos, otras, umbral, ejes):
     """Lo que falta para que un perno de `a` quede en el eje (derecho o inclinado) de un agujero de `otras` que le quede a
-    menos de `umbral`, moviendo solo los `ejes` que se pueden. (corrección de 3, nombre del agujero) o None."""
+    menos de `umbral`, moviendo solo los `ejes` que se pueden. (corrección de 3, ejes que cambia, nombre) o None: a lo
+    largo del agujero mandan los otros imanes (la cara al ras)."""
     m, mejor, corto = matriz(a, pos), None, umbral
     for ca in a.cilindros:
         if ca["hueco"]:
@@ -364,7 +366,8 @@ def iman_de_agujero(a, pos, otras, umbral, ejes):
                     corr = np.zeros(3)
                     corr[list(ejes)] = falta[list(ejes)]
                     if np.linalg.norm(falta - corr) <= JUEGO:       # lo que no se puede mover ya tiene que estar en su lugar
-                        mejor, corto = (corr, b.nombre), lejos
+                        cruzan = [e for e in ejes if abs(cb["u"][e]) < 1 - 5e-7]
+                        mejor, corto = (corr, cruzan, b.nombre), lejos
     return mejor
 
 
