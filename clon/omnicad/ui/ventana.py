@@ -3248,7 +3248,9 @@ class VentanaPrincipal(QMainWindow):
             self.suprimir_seleccion()
         else:
             from .comandos.modificar import Suprimir
-            self.ejecutar_comando(Suprimir())
+            ids = self.panel.comando.antes_de_suprimir(self.panel) if self.panel is not None else []
+            if ids is not None:
+                self.ejecutar_comando(Suprimir(), valores={"objetos": self._hits_cuerpos(ids)} if ids else None)
 
     def suprimir_seleccion(self):
         if self.panel is not None or self.modo_boceto.activo:

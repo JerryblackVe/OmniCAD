@@ -165,6 +165,21 @@ class MoverFacil(Comando):
         c = self.control        # con un arrastre a medias no se deshace ni se cierra
         return c is not None and (c._drag is not None or c.deshacer())
 
+    def antes_de_suprimir(self, panel):
+        """Lo movido no se pierde: se acepta (queda en el historial) y «Suprimir» abre con esas piezas."""
+        c = self.control
+        if c is None or c.pieza is None:
+            return []
+        ids, copia = list(c.todos), c.copiar
+        if c.pendiente():
+            doc, antes = panel.ctx.doc, set(c.estado.cuerpos)
+            panel.aceptar()
+            if panel.ctx.ventana.panel is panel:      # un valor que no sirve (ya lo dice) o se sigue calculando
+                return None
+            if copia:
+                ids = [i for i in doc.estado_final.cuerpos if i not in antes]
+        return ids
+
     def al_cerrar(self, ctx):
         if self.control is not None:
             self.control.cerrar()

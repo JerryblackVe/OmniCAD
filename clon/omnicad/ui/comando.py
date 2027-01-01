@@ -331,6 +331,11 @@ class Comando:
         """Ctrl+Z con la tarjeta abierta: True si el comando volvió un paso propio y sigue abierto."""
         return False
 
+    def antes_de_suprimir(self, panel):
+        """Supr con la tarjeta abierta: los cuerpos que «Suprimir» tiene que traer elegidos ([]: ninguno, como
+        siempre) o None si hay que quedarse en la tarjeta."""
+        return []
+
     CLAVE = ""
     TITULO = ""
     ICONO = ""

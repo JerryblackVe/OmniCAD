@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from omnicad import api
 from omnicad.nucleo import mover_facil as mf
-from test_mover_facil import (BASE, PIEZA, _arrastrar, _arrastrar_pieza, _asa, _boton, _ctrl_z, _encima_de, _iso,  # noqa: F401
+from test_mover_facil import (BASE, PIEZA, _arrastrar, _arrastrar_pieza, _asa, _boton, _ctrl_z, _encima_de, _escribir_en_tarjeta, _iso,  # noqa: F401
                               _pasar, _rect_pieza, _tocar, _toque, abrir)
 
 
@@ -238,6 +238,45 @@ def test_f9_una_tarjeta_con_lugar_recordado_tambien_deja_ver_la_pieza(abrir):
     v.area.reubicar()
     c.refrescar()
     assert _tarjeta(v, p).intersects(_rect_pieza(v, c))
+
+
+def _numeros(op, *claves):
+    return [float(op.p[k].split()[0]) for k in claves]
+
+
+@pytest.mark.parametrize("copia", [False, True])
+def test_supr_con_algo_movido_sin_aceptar_no_lo_pierde(abrir, copia):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    if copia:
+        c.poner_copia(True)
+    _arrastrar_pieza(v, c, 10, 25)
+    movido = c.pos.copy()
+    pasos = len(v.doc.operaciones)
+    v.acciones["suprimir"].trigger()
+    QApplication.processEvents()
+    assert len(v.doc.operaciones) == pasos + 1                  # lo movido quedó como paso, se puede deshacer
+    assert np.allclose(_numeros(v.doc.operaciones[-1], "dx", "dy"), movido[:2])
+    s = v.panel
+    assert s.comando.CLAVE == "suprimir"
+    elegidas = [h["ref"]["cuerpo"] for h in s.valores["objetos"]]      # no abre vacío: trae lo que se estaba moviendo
+    assert elegidas == ([list(v.doc.estado_final.cuerpos)[-1]] if copia else [PIEZA])
+
+
+def test_supr_sin_nada_movido_trae_la_pieza_y_con_un_valor_malo_no_toca_nada(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    _escribir_en_tarjeta(p, "altura", "-5")
+    pasos = len(v.doc.operaciones)
+    c.pos = np.array([10.0, 0, 0, 0, 0, 0])
+    v.acciones["suprimir"].trigger()
+    QApplication.processEvents()
+    assert v.panel is p and len(v.doc.operaciones) == pasos           # no se puede aceptar: sigue en la tarjeta
+    c.pos = np.zeros(6)
+    v.acciones["suprimir"].trigger()
+    QApplication.processEvents()
+    assert v.panel.comando.CLAVE == "suprimir" and len(v.doc.operaciones) == pasos
+    assert [h["ref"]["cuerpo"] for h in v.panel.valores["objetos"]] == [PIEZA]
 
 
 def test_f10_esquina_con_esquina_no_gira(abrir):
