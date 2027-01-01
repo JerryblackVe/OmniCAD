@@ -828,7 +828,7 @@ def _texto_rosca_basica(datos):
 
 def _para_que_tornillo(infos, modelada):
     """B-2469: renglones de «Detalle de rosca»: para qué tornillo o tuerca es cada rosca métrica y, en un agujero con
-    justo la medida de un tornillo común (Ø20 = M20) que la rosca no achica, que ese tornillo pasa de largo. El
+    justo la medida de un tornillo común (Ø20 = M20) que la rosca no achica, que ese tornillo no agarra. El
     agujero que hace falta es la broca de la tabla."""
     lineas = {}
     for i in infos:
@@ -843,7 +843,7 @@ def _para_que_tornillo(infos, modelada):
         if (i["interna"] and abs(comun["diametro"] - diametro) < 0.05
                 and (not modelada or datos["diametro"] > comun["diametro"])):
             agujero = f"{comun['broca']:g}".replace(".", ",")
-            lineas[f"⚠ El M{comun['diametro']:g} pasa de largo.\nUsá un agujero de {agujero} mm."] = None
+            lineas[f"⚠ El M{comun['diametro']:g} no agarra.\nUsá un agujero de {agujero} mm."] = None
     return list(lineas)
 
 

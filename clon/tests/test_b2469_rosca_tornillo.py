@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""B-2469: la tarjeta Rosca dice para qué tornillo es y avisa si en ese agujero el tornillo de la medida pasa de largo."""
+"""B-2469: la tarjeta Rosca dice para qué tornillo es y avisa si en ese agujero el tornillo de la medida no agarra."""
 from omnicad.nucleo.solidos_crear_roscas import datos_rosca
 from omnicad.ui.comandos import CATALOGO
 
 from test_b2438_rosca_tamano_visible import _cara, _detalle, ventana  # noqa: F401 — la misma ventana
 
-AVISO = "⚠ El M20 pasa de largo.\nUsá un agujero de 17,5 mm."
+AVISO = "⚠ El M20 no agarra.\nUsá un agujero de 17,5 mm."
 
 
 def _abrir(v, diametro_agujero):
