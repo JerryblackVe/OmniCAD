@@ -65,7 +65,7 @@ from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
 from .formulario import ANCHOS, armar_cabecera, fila_mensaje, poner_mensaje
 from .guardar_archivo import con_extension, confirmar_reemplazo, pedir_ruta
-from .iconos import icono
+from .iconos import _caja, icono
 from .superposiciones import AreaVisor
 from ..nucleo.render_cpu import ENTORNOS, cielo_de, color_y_acabado, malla_suave, malla_suave_aparte  # noqa: F401 — se re-exportan (tests, animación)
 from .visor3d import ConfigVista, Visor3D, aristas_cuerpo, primer_rayo_triangulos, rayo_caja
@@ -1313,7 +1313,16 @@ def _d_pausa(p):
     p.drawRect(QRectF(18, 7, 5, 18))
 
 
-_DIBUJOS = {"pausa": _d_pausa, "escena": _d_escena, "lienzo": _d_lienzo, "galeria": _d_galeria, "camara": _d_camara,
+def _d_vista(p, cara):
+    """Cubo en isométrica con la cara de la vista en azul y las otras en gris; «iso» enseña las tres (P-663)."""
+    azul, gris = ("#9fcff5", "#4a9be0", "#2b78c2"), ("#dfe7ef", "#a9b6c4", "#8494a6")
+    colores = [azul[i] if cara in (nombre, "iso") else gris[i]
+               for i, nombre in enumerate(("arriba", "frente", "derecha"))]
+    _caja(p, 14, 14, 14, 16, 16, 1.0, [QColor(c) for c in colores], QColor("#1d5a94" if cara == "iso" else "#4a5563"))
+
+
+_DIBUJOS = {**{f"vista_{c}": lambda p, c=c: _d_vista(p, c) for c in ("iso", "frente", "arriba", "derecha")},
+            "pausa": _d_pausa, "escena": _d_escena, "lienzo": _d_lienzo, "galeria": _d_galeria, "camara": _d_camara,
             "explosion": _d_explosion, "explosion_todos": lambda p: _d_explosion(p, True), "anotacion": _d_anotacion,
             "guion": _d_guion, "video": _d_video, "invertir": _d_invertir}
 _ICONOS = {}
@@ -2140,7 +2149,7 @@ class VentanaRender(QMainWindow):
             ("aspecto", "Aspecto", "aspecto", self.mostrar_aspecto, False),
             ("escena", "Configuración de escena", "escena", self.mostrar_escena, False),
             ("lienzo", "Renderizar en el lienzo", "lienzo", self.alternar_lienzo, True),
-            *((f"vista_{clave}", f"Vista {texto}", "lienzo", lambda _=False, c=clave: self.mirar_desde(c), False)
+            *((f"vista_{clave}", f"Vista {texto}", f"vista_{clave}", lambda _=False, c=clave: self.mirar_desde(c), False)
               for clave, texto in (("iso", "isométrica"), ("frente", "de frente"),
                                    ("arriba", "de arriba"), ("derecha", "de la derecha"))),
             ("config_lienzo", "Configuración del render en el lienzo…", "configurar", self.configurar_lienzo, False),

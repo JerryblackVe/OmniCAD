@@ -331,3 +331,10 @@ def test_el_marco_muestra_lo_que_entra_en_la_foto(ventana, forma):
         punto = inversa @ (x, y, 0.5, 1.0)
         en_pantalla = lienzo.proyectar(punto[:3] / punto[3])
         assert (en_pantalla.x(), en_pantalla.y()) == pytest.approx((esquina.x(), esquina.y()), abs=0.5)
+
+
+def test_cada_vista_tiene_su_icono(ventana):
+    """P-663: las cuatro vistas llevaban el ícono del lienzo."""
+    claves = ["vista_iso", "vista_frente", "vista_arriba", "vista_derecha", "lienzo"]
+    dibujos = {bytes(ventana.acciones[c].icon().pixmap(32, 32).toImage().constBits()) for c in claves}
+    assert len(dibujos) == len(claves)
