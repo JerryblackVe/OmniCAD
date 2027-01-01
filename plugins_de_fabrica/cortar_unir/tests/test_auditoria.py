@@ -138,3 +138,17 @@ def test_p687_los_conectores_quedan_centrados_y_simetricos(cantidad):
     r = m.dividir(caja(120, 60, 40), (0, 0, 0), (1, 0, 0), "clavija_suelta", 8, 6, 0.1, cantidad)
     assert len(r.centros) == cantidad
     assert [sum(c[k] for c in r.centros) / cantidad for k in (1, 2)] == pytest.approx([0, 20], abs=1e-6)
+
+
+def _cilindro_acostado():
+    from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+    from OCP.gp import gp_Ax2, gp_Dir
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-60, 0, 20), gp_Dir(1, 0, 0)), 20, 120).Shape()
+
+
+@pytest.mark.parametrize("tipo", ["riel", "llave_suelta"])
+def test_p686_si_el_riel_no_entra_por_el_lado_corto_va_por_el_largo(tipo):
+    r = m.dividir(_cilindro_acostado(), (0, 0, 20), (0, 0, 1), tipo, 8, 5, 0.1)
+    assert r.centros and m.es_valida(r.A) and m.es_valida(r.B)
+    with pytest.raises(m.ErrorMotor):
+        m.dividir(_cilindro_acostado(), (0, 0, 20), (0, 0, 1), tipo, 8, 5, 0.1, version=1)

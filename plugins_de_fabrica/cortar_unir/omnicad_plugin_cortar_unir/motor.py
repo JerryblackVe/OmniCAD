@@ -672,6 +672,31 @@ def _otro_lugar(caras, fr, pz, cantidad, probar, intentos=60):
     return hallados, salidos
 
 
+def _riel_en(cara, segs, fr, fr_c, tipo, ancho, prof, holgura, A0, B0):
+    """El riel (o la mariposa) corriendo a lo largo del eje u de `fr_c` sobre `cara`: (centro, saliente, hueco en A,
+    hueco en B, sueltas); None si la ranura se sale de la pieza y `ErrorMotor` si la sección es angosta."""
+    _p, uu, vv, _n = fr_c
+    todas = np.concatenate([segs[:, :2], segs[:, 2:]])
+    xyz = fr[0] + todas[:, :1] * fr[1] + todas[:, 1:] * fr[2]
+    along, perp = (xyz - fr[0]) @ uu, (xyz - fr[0]) @ vv
+    largo, ancho_seccion = float(along.max() - along.min()), float(perp.max() - perp.min())
+    hace_falta = 2 * _medidas_milano(ancho, prof, holgura)[3] + 2 * _MARGEN_RIEL
+    if ancho_seccion < hace_falta:
+        raise ErrorMotor(f"No entra: hay {ancho_seccion:.0f} mm y piden {hace_falta:.0f}.")
+    centro = fr[0] + uu * float((along.max() + along.min()) / 2) + vv * float((perp.max() + perp.min()) / 2)
+    t = a_global((centro, uu, vv, fr[3]))
+    huella = mover(BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * (2 * prof + 4.0)))).Shape(), _traslacion(-fr[3] * (prof + 2.0)))
+    ranura_B = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0), t), huella)      # solo dentro de la sección
+    ranura_A = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0, espejo=True), t), huella) if tipo != "riel" else None
+    if not (_cabe(ranura_B, B0) and _cabe(ranura_A, A0)):
+        return None
+    if tipo == "riel":
+        prisma_seccion = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * prof))).Shape()
+        return centro, _comun(mover(riel(ancho, prof, largo + 2.0), t), prisma_seccion), None, ranura_B, []
+    doble = mover(BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * 2 * prof))).Shape(), _traslacion(-fr[3] * prof))
+    return centro, None, ranura_A, ranura_B, [("Mariposa", _comun(mover(llave(ancho, prof, largo + 2.0), t), doble))]
+
+
 def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia, version):
     """Arma los conectores sobre `caras` (el apoyo entre `A0`, lado -n, y `B0`, lado +n)."""
     espesor = min(_espesor(A0, fr), _espesor(B0, fr))
@@ -810,37 +835,28 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             continue
         if len(centros) >= MAX_CONECTORES:
             break
-        fr_c = fr_riel    # el riel corre a lo largo del lado más corto
-        _p, uu, vv, _n = fr_c
-        todas = np.concatenate([segs[:, :2], segs[:, 2:]])
-        xyz = fr[0] + todas[:, :1] * fr[1] + todas[:, 1:] * fr[2]
-        along, perp = (xyz - fr[0]) @ uu, (xyz - fr[0]) @ vv
-        largo, ancho_seccion = float(along.max() - along.min()), float(perp.max() - perp.min())
-        tope = _medidas_milano(ancho, prof, holgura)[3]
-        hace_falta = 2 * tope + 2 * _MARGEN_RIEL
-        if ancho_seccion < hace_falta:
-            raise ErrorMotor(f"No entra: hay {ancho_seccion:.0f} mm y piden {hace_falta:.0f}.")
-        centro = fr[0] + uu * float((along.max() + along.min()) / 2) + vv * float((perp.max() + perp.min()) / 2)
-        fr_t = (centro, uu, vv, fr[3])
-        t = a_global(fr_t)
-        huella = mover(BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * (2 * prof + 4.0)))).Shape(), _traslacion(-fr[3] * (prof + 2.0)))
-        ranura_B = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0), t), huella)      # solo dentro de la sección
-        ranura_A = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0, espejo=True), t), huella) if tipo != "riel" else None
-        if not (_cabe(ranura_B, B0) and _cabe(ranura_A, A0)):
+        # P-686: si por el lado corto no entra (un cilindro cortado a lo largo), se prueba por el otro
+        sentidos = (fr_riel, _girado(fr_riel)) if version >= 2 else (fr_riel,)
+        motivo = None
+        for fr_c in sentidos:
+            try:
+                riel_ = _riel_en(cara, segs, fr, fr_c, tipo, ancho, prof, holgura, A0, B0)
+            except ErrorMotor as exc:
+                motivo = motivo or exc
+                continue
+            if riel_ is not None:
+                break
+        else:
+            if motivo is not None:
+                raise motivo
             avisos.append("Una ranura se salía de la pieza: se omitió.")
             continue
+        centro, unir_r, cortar_A, cortar_B, sueltas = riel_
         centros.append(centro)
-        prisma_seccion = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * prof))).Shape()
-        if tipo == "riel":
-            r_ = _comun(mover(riel(ancho, prof, largo + 2.0), t), prisma_seccion)
-            herramientas["unir_A"].append(r_)
-            herramientas["cortar_B"].append(ranura_B)
-        else:
-            doble = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * 2 * prof))).Shape()
-            doble = mover(doble, _traslacion(-fr[3] * prof))
-            herramientas["cortar_B"].append(ranura_B)
-            herramientas["cortar_A"].append(ranura_A)
-            herramientas["sueltas"].append(("Mariposa", _comun(mover(llave(ancho, prof, largo + 2.0), t), doble)))
+        for clave, forma in (("unir_A", unir_r), ("cortar_A", cortar_A), ("cortar_B", cortar_B)):
+            if forma is not None:
+                herramientas[clave].append(forma)
+        herramientas["sueltas"] += sueltas
     if pz is not None and not centros and not elegidos and not (distancia > 0 and cantidad > 1):
         # B-2562: el lugar automático no sirvió en ninguna cara
         encontrados, salidos = _otro_lugar(caras, fr, pz, cantidad, probar)
