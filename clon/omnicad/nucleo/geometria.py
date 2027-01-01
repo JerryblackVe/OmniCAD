@@ -1085,7 +1085,9 @@ def _parte_afuera(chica, grande, cuantas=_MUESTRAS_AFUERA, al_menos=1):
     caja = _caja_occ(grande, 1e-5, holgada=True)
     malla = None if caja is None else _malla_si_conviene(grande, caja, clasificadores)
     por_malla = _adentro_por_malla(malla, np.array([p.Coord() for p in muestras])) if malla else [None] * len(muestras)
-    return sum(not (_adentro_de(clasificadores, p) if v is None else v)
+    # B-2440: con rayos (el exacto decide si el rayo roza): 4000 puntos contra una botella eran 15 s y así 0,07 s
+    rayos = clasificadores_rayo(grande)
+    return sum(not (_adentro_de(rayos, p) if v is None else v)
                for p, v in zip(muestras, por_malla, strict=True)) / len(muestras)
 
 
