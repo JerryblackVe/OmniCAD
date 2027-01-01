@@ -9,6 +9,7 @@ import re
 import numpy as np
 
 from ...nucleo import geometria as geo
+from ...nucleo import mover_facil as mf
 from ...timeline.operaciones import OpCombinar
 from ...timeline.ops_modificar import OpMover
 from ...timeline.parametros import ANGULO, ErrorExpresion
@@ -73,7 +74,10 @@ class MoverFacil(Comando):
 
     def puntos_a_no_tapar(self, ctx, v):
         c = self.control
-        ids = c.grupo if c is not None and c.pieza is not None else self._elegidas
+        if c is not None and c.pieza is not None:          # donde está puesta ahora, no donde empezó
+            mn, mx = mf.caja(c.pieza, c.pos)
+            return [(x, y, z) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
+        ids = self._elegidas
         puntos = []
         for i in ids:
             forma = ctx.estado.cuerpos[i].forma
@@ -118,6 +122,7 @@ class MoverFacil(Comando):
             elif abs(pos[2] - c.pos[2]) > 0.01:
                 c.modo, c.parte = "altura", None
             c.pos, c.union = pos, None
+            c.olvidar.start()
             c.anotar(antes, clave=f"tarjeta {campo}")
         c.refrescar()
 

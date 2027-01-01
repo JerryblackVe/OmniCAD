@@ -40,6 +40,34 @@ class Pieza:
         self.tris, self.tmin, self.tmax = tris, tris.min(1), tris.max(1)
 
 
+class Contorno:
+    """Las aristas de una malla que vale dibujar: las vivas (un quiebre de más de 35°) y, según desde dónde se mira, las
+    de la silueta. Se prepara una vez; en cada cuadro solo se eligen."""
+
+    def __init__(self, sopa):
+        sopa = np.asarray(sopa, float).reshape(-1, 3)
+        self.v, i = np.unique(np.round(sopa, 4), axis=0, return_inverse=True)
+        self.t = i.reshape(-1, 3)
+        tris = self.v[self.t]
+        n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+        self.n = n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        todos = np.sort(self.t[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), axis=1)
+        self.pares, cual, veces = np.unique(todos, axis=0, return_inverse=True, return_counts=True)
+        orden = np.argsort(cual.reshape(-1), kind="stable") // 3        # el triángulo de cada lado, agrupado por arista
+        primero = np.concatenate([[0], np.cumsum(veces)[:-1]])
+        self.a = orden[primero]
+        self.b = np.where(veces > 1, orden[np.minimum(primero + 1, len(orden) - 1)], -1)
+        self.viva = (self.b >= 0) & ((self.n[self.a] * self.n[self.b]).sum(1) < math.cos(math.radians(35)))
+
+    def visibles(self, m, mirada):
+        """(triángulos que miran a la cámara, segmentos a dibujar), con la malla llevada por la matriz `m`."""
+        v = self.v @ m[:3, :3].T + m[:3, 3]
+        frente = self.n @ m[:3, :3].T @ mirada < -1e-9
+        fa, fb = frente[self.a], frente[self.b] & (self.b >= 0)
+        ver = (fa != fb) | (self.viva & (fa | fb)) | (self.b < 0)        # el borde de una malla abierta, siempre
+        return frente, v[self.pares[ver]].reshape(-1, 3), v[self.t]
+
+
 def rotacion(eje, grados):
     """3×3 del giro de `grados` alrededor de la dirección `eje`."""
     x, y, z = np.asarray(eje, float) / (np.linalg.norm(eje) or 1.0)
