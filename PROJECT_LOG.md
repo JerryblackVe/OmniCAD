@@ -1,4 +1,7 @@
 ## Registro
+- **2027-01-01 · B-2513 y B-2510.** Un corte que vuelve sin cortar se detecta y se reintenta (`geometria._corte_sin_cortar`; en Linux se simula); la prueba previa del empalme cubre las aristas a mano. test_b2513, test_b2510; 448 archivos, 9946 verdes. Sin Windows.
+- **2027-01-01 · B-2607.** El boceto en una cara de una pieza móvil gira con ella (`OpBoceto.plano`, test_corte_tras_union.py). Sin ventana ni Multitransformar. Alta B-2609.
+- **2027-01-01 · B-2564.** Trace PRO 1.4.5: «Solo trazo» separa los cruces de 2x2 (`lineas._uniones`); 923 entidades → 7. Sin ventana ni Windows. Altas B-2608, B-2610, P-740 a P-742.
 - **2027-01-01 · B-2504 y B-2506.** Patrón y simetría de un corte giran y se corren con la pieza que mueve una unión; cortar una pieza fija «hasta» una que se mueve avisa (`Documento._decidir_seguir`, test_corte_tras_union.py). Sin probar: Multitransformar, patrón por ruta o puntos, ventana. Alta B-2607.
 - **2027-01-01 · B-2517.** Toda booleana de un paso nuevo repara la curva de cara dañada (`Operacion.calcular`, marca `reparar_curvas`); lo guardado, también dentro de una herramienta compuesta, se calcula igual y avisa una vez. test_b2517_curvas_danadas.py; 176 archivos de tests verdes, ruff limpio.
 - **2026-12-31 · P-736, visor 3D.** Mover las piezas en «Ver»: `io_archivos/visor_mover.py` lee las uniones sin accionarlas (351 piezas: 0,07 s) y `cadenas_de_uniones` en `ops_ensamblar.py`; `test_visor_mover.py`. De paso, el grupo rígido sigue a su unión sin importar el orden de creación.

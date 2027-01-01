@@ -1,5 +1,6 @@
 # Traspaso Trace PRO (2026-12-24)
 
+- **1.4.5 (B-2564):** «Solo trazo» no veía los cruces que Zhang-Suen deja como cuadradito de 2x2 (o dos ramas pegadas) y recorría el trazo saltando entre ramas: ~900 rectas. Solo si una pieza sale así se buscan esos cruces (`lineas._uniones` y el crecimiento en `_grafo`); lo que salía bien da lo mismo. Si igual queda una pieza con ramas, da error y no guarda nada.
 - **1.4.4 (B-2133, bloqueante del Probador con la 1.4.3):**
   - **Causa:** al elegir el archivo en «Guardar como», la app lo crea VACÍO para el plugin aislado (`sdk.py:1023-1042` `_abrir_elegidos` → `sdk_contenedor_windows.py:244` `permitir_archivo`: `ruta.touch()`), y el plugin lo veía con `os.path.exists` y pedía «Reemplazar». Pasaba con cualquier SVG nuevo en Windows con aislamiento (3 de 3 del Probador). Venía desde 1.4.1.
   - **Arreglo (`__init__._trazar`, el único sitio que mira si el SVG existe; `salida.guardar_svg` escribe sin mirar):** un archivo de 0 bytes cuenta como nuevo; con contenido sigue protegido (también por MCP/CLI), y con «Reemplazar» se pisa.

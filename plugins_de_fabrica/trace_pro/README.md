@@ -7,7 +7,7 @@ que para un ingeniero: una sola tarjeta, cinco campos.
 ## Instalación (3 pasos)
 
 1. En OmniCAD: **Archivo › Plugins › Instalar plugin…** y elegir la rueda
-   `omnicad_plugin_trace_pro-1.4.4-py3-none-any.whl`. Marcarlo y aceptar.
+   `omnicad_plugin_trace_pro-1.4.5-py3-none-any.whl`. Marcarlo y aceptar.
 2. Abrir la única herramienta **Trace PRO** y elegir una imagen.
 3. Elegir «¿Qué querés crear?» (Boceto, SVG o Ambos), comprobar «Ancho final» y Aceptar.
 
