@@ -867,25 +867,33 @@ class DividirCara(Comando):
 
 class DividirCuerpo(Comando):
     CLAVE, TITULO, ICONO = "dividir_cuerpo", "Dividir cuerpo", "dividir_cuerpo"
-    AYUDA = "Parte un cuerpo en varios con un plano, una cara o otro cuerpo."
+    AYUDA = "Parte un cuerpo en varios con planos, caras, otros cuerpos o líneas y curvas de un boceto."
     CLASE_OP = OpDividirCuerpo
     verificar = staticmethod(_con_cuerpos)
 
     def campos(self, ctx):
         return [Seleccion("cuerpo", "Cuerpo para dividir", {"cuerpo"}),
-                Seleccion("herramienta", "Herramientas de división", {"cara", "plano", "cuerpo"}),
+                Seleccion("herramienta", "Herramientas de división", {"cara", "plano", "cuerpo", "curva_boceto"},
+                          maximo=None),
                 Casilla("extender", "Extender las herramientas de división", True,
                         ayuda="Si la herramienta no llega hasta el borde, la prolonga para que corte de lado a lado.")]
+
+    def al_elegir(self, panel, clave):
+        falta = panel._seleccion_faltante()
+        if clave == "herramienta" and falta is not None:      # B-623: la fila admite varias y se quedaría con el cuerpo
+            panel._activar(falta)
 
     def construir(self, v, ctx):
         exigir(v, "cuerpo", "Seleccioná el cuerpo.")
         exigir(v, "herramienta", "Seleccioná la herramienta.")
-        return self.crear_op(OpDividirCuerpo, v, ctx, cuerpo=_cuerpos(v, "cuerpo")[0],
-                             herramienta=ref1(v, "herramienta"), extender=v["extender"])
+        herramientas = refs(v, "herramienta")
+        return self.crear_op(OpDividirCuerpo, v, ctx, cuerpo=_cuerpos(v, "cuerpo")[0],      # una sola: receta de siempre
+                             herramienta=herramientas[0] if len(herramientas) == 1 else herramientas, extender=v["extender"])
 
     def desde_op(self, op, ctx):
+        h = op.p["herramienta"]
         return dict(op.p, cuerpo=_hits_cuerpos(op.p["cuerpo"], ctx.estado),
-                    herramienta=_hit1(op.p["herramienta"], ctx.estado))
+                    herramienta=hits(h if isinstance(h, list) else [h], ctx.estado))
 
 
 class DivisionSilueta(Comando):
