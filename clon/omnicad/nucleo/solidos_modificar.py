@@ -6182,7 +6182,30 @@ def dividir_cuerpo(forma, herramienta, *, extender=True):
         c = geo.centro_masa(s, True) if superficie else geo.centro_directo(s)
         medida = geo.area(s) if superficie else geo.volumen(s)
         return (round(c[0], 6), round(c[1], 6), round(c[2], 6), round(medida, 6))
-    return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
+    try:
+        return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
+    except geo.ErrorGeometria:
+        # B-2592: en paredes desfasadas (engranaje vaciado) el divisor deja caras inválidas y la booleana común no
+        if not (isinstance(herramienta, geo.Plano) and geo.solidos(forma)):
+            raise
+        piezas = _mitades_por_comun(forma, herr, herramienta.normal)
+        if piezas is None:
+            raise
+        return [_validar(s, "Dividir cuerpo") for s in sorted(piezas, key=clave)]
+
+
+def _mitades_por_comun(forma, cara, normal):
+    """Los sólidos de cada lado de `cara` (plana, más grande que el cuerpo) como lo común con un bloque; None si no
+    suman el volumen del cuerpo."""
+    largo = 2 * _diagonal(forma)
+    piezas = []
+    for sentido in (1, -1):
+        bloque = BRepPrimAPI_MakePrism(cara, gp_Vec(*(float(x) * sentido * largo for x in normal))).Shape()
+        piezas += geo.solidos(geo.booleano(forma, bloque, "intersecar"))
+    total = abs(geo.volumen(forma))
+    if len(piezas) < 2 or abs(sum(geo.volumen(p) for p in piezas) - total) > 1e-3 * total:
+        return None
+    return piezas
 
 
 def _herramientas_silueta(cara, d, diag):

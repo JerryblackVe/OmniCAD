@@ -129,3 +129,28 @@ def test_b2591_holgura_al_unir_avisa():
     s = _dos_cajas(x=10)
     r = X(s, "boolean_operation", target="A", tools=["B"], operation="join", print_clearance=0.2)
     assert any("solo vale al cortar" in a for a in r["avisos"])
+
+
+@pytest.mark.parametrize("z", [1e-6, 20 - 1e-6])
+def test_b2592_lamina_no_divide(z):
+    s = api.Sesion()
+    X(s, "create_box", length=20, width=20, height=20, name="A")
+    X(s, "create_construction_plane", plane="XY", offset=z, name="P")
+    r = api.llamar(s, "split_body", {"body": "A", "tool": "P"})
+    assert not r["ok"] and "no divide el cuerpo" in r["mensaje"], r
+    assert len(s.doc.estado_final.cuerpos) == 1
+
+
+def test_b2592_si_el_divisor_deja_algo_invalido_usa_la_booleana(monkeypatch):
+    """El caso real (engranaje vaciado partido en Z) tarda más de 70 s en armarse: se fuerza el rechazo."""
+    from omnicad.nucleo import solidos_modificar as sm
+    validar, llamadas = sm._validar, []
+
+    def una_vez_mal(forma, operacion):
+        llamadas.append(1)
+        if len(llamadas) == 1:
+            raise geo.ErrorGeometria("no es un sólido válido")
+        return validar(forma, operacion)
+    monkeypatch.setattr(sm, "_validar", una_vez_mal)
+    partes = sm.dividir_cuerpo(geo.caja(20, 20, 20), geo.Plano("XY", 5))
+    assert [round(geo.volumen(p)) for p in partes] == [2000, 6000] and len(llamadas) == 3
