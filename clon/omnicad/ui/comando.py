@@ -485,6 +485,10 @@ class Comando:
         la selección taparía su material: el panel lo quita mientras dure la previa."""
         return False
 
+    # True: con la previa a la vista se eligen los vértices de los cuerpos como estaban (los que crea la previa no se
+    # pueden guardar como referencia). Lo demás se sigue eligiendo sobre la previa, que es lo que tapa.
+    VERTICES_DE_ANTES = False
+
 
 # Las mallas del visor mientras una tarjeta lee la operación que se edita: los `desde_op` no las tienen a mano (VEL-22)
 _mallas_de_edicion = ContextVar("mallas_de_edicion", default=None)
@@ -1422,6 +1426,9 @@ class PanelComando(QFrame):
                 if self.cerrando or estado is not None and comando.oculta_seleccion(self.valores) else self._refrescar_seleccion())
             self.previa.connect(lambda estado: setattr(self.visor, "formas_para_elegir", None if self.cerrando or estado is None
                                                        or not comando.oculta_seleccion(self.valores)
+                                                       else {k: c.forma for k, c in self.ctx.estado.cuerpos.items()}))
+        if comando.VERTICES_DE_ANTES:
+            self.previa.connect(lambda estado: setattr(self.visor, "formas_de_vertices", None if self.cerrando or estado is None
                                                        else {k: c.forma for k, c in self.ctx.estado.cuerpos.items()}))
         self._choque_pendiente = False       # P-460: soltó un asa y falta avisar si choca
         self.manipuladores = None            # GestorManipuladores si el comando tiene asas en la vista

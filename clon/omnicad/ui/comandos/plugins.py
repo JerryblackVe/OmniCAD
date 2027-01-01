@@ -82,6 +82,7 @@ class _ComandoPlugin(Comando):
     ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
+    VERTICES_DE_ANTES = True  # un vértice que nace en la previa daba «La pieza cambió y no sé cuál era»
 
     def al_tocar_paso(self, panel, op_id):
         # SDK 1.66: un paso del timeline puede entrar a un campo que acepta operaciones
