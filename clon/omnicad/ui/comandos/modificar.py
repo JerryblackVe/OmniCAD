@@ -1338,7 +1338,16 @@ class MoverCopiar(Comando):
             if getattr(ctx.estado.cuerpos[primero], "tipo", "solido") != "solido":
                 raise ErrorComando("Los ejes piden un sólido, no una malla.")
             p["marco_pieza"] = primero
-        return self.crear_op(OpMover, v, ctx, **p)
+        op = self.crear_op(OpMover, v, ctx, **p)
+        if v.get("tipo") in ("punto_a_punto", "punto_a_posicion") and not v.get("copiar"):
+            import numpy as np
+            try:
+                quieto = abs(op.matriz(ctx.estado, ctx, []) - np.identity(4)).max() < 1e-3
+            except Exception:  # noqa: BLE001 — una referencia o un valor malo lo dice el paso al calcularse
+                quieto = False
+            if quieto:
+                raise ErrorComando("El punto ya está ahí: no hay nada que mover.")
+        return op
 
     def _base(self, visor, cid, forma):
         """La malla del original de `cid`, hecha una sola vez por tarjeta: la sombra y el arrastre la reusan."""
