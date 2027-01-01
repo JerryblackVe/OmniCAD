@@ -488,6 +488,10 @@ class Comando:
         P. ej. lo que quedó de la cara en la rosca modelada (P-145)."""
         return None
 
+    def adaptar_seleccion(self, ctx, seleccion):
+        """Lo elegido antes de abrir el comando, antes de repartirlo entre sus campos."""
+        return seleccion
+
     def previa_arrastre(self, panel, op):
         """Vista previa barata con un asa agarrada, sin calcular el paso. True = ya está a la vista."""
         return False

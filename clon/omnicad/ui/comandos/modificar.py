@@ -1144,6 +1144,14 @@ class MoverCopiar(Comando):
     TARJETA_SIN_TAPAR = True     # B-1200: en una ventana chica la tarjeta no nace sobre la pieza que se mueve
     verificar = staticmethod(_con_cuerpos)
 
+    def adaptar_seleccion(self, ctx, seleccion):
+        """Auditoría de Mover M2: una cara, arista o vértice ya elegido vale por su pieza, como al tocarla con la
+        tarjeta abierta."""
+        piezas = [h["ref"].get("cuerpo") for h in seleccion if h.get("tipo") in ("cara", "arista", "vertice")]
+        ya = {h["ref"].get("cuerpo") for h in seleccion if h.get("tipo") == "cuerpo"}
+        resto = [h for h in seleccion if h.get("tipo") not in ("cara", "arista", "vertice")]
+        return resto + _hits_cuerpos([c for c in dict.fromkeys(piezas) if c in ctx.estado.cuerpos and c not in ya], ctx.estado)
+
     def al_elegir(self, panel, clave):
         """P-709: en «Punto a posición» la posición nace donde está el punto elegido, no en 0, 0, 0 (se iba al origen)."""
         v = panel.valores

@@ -4084,7 +4084,7 @@ class VentanaPrincipal(QMainWindow):
             return None
         if op is None and valores is None and self.seleccion:
             from .comando import preseleccion
-            valores = preseleccion(comando.campos(ctx), self.seleccion) or None
+            valores = preseleccion(comando.campos(ctx), comando.adaptar_seleccion(ctx, self.seleccion)) or None
         if op is None and getattr(comando, "PERFIL_UNICO", False) and not (valores or {}).get("perfiles"):
             unico = self._perfil_unico()
             if unico:                              # B-471: Fusion toma solo el perfil cuando es el único a la vista
