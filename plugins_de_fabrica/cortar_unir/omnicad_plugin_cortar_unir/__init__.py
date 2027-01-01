@@ -246,7 +246,7 @@ def vista(valores, estado):
     """Lo que se ve mientras la tarjeta está abierta: el corte, los centros de los conectores y el estado."""
     hecho = _resultado(estado, valores)
     if hecho is None:
-        return (sdk.Rotulo((320, 16), "Elegí el plano o la línea de corte", color="guia", pantalla=True),)
+        return (sdk.Rotulo((320, 16), "Elegí un plano del origen, una cara o una línea", color="guia", pantalla=True),)
     return _dibujo(valores, *hecho, ya_cortada=_ya_cortada(estado, valores))
 
 

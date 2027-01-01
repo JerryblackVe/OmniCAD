@@ -126,3 +126,8 @@ def test_p688_un_texto_en_una_medida_dice_cual(activo):  # noqa: F811
     _caja(s)
     r = api.llamar(s, "plugin_cortar_unir__split_and_connect", {"cut": "YZ", "spacing": "abc", "count": 3})
     assert not r["ok"] and "Separación: escribí un número" in r["mensaje"]
+
+
+def test_p697_una_cara_de_la_pieza_dice_que_hacer():
+    with pytest.raises(m.ErrorMotor, match="Es una cara de la pieza"):
+        m.dividir(caja(120, 60, 40), (60, 0, 20), (1, 0, 0), "clavija_suelta", 8, 8, 0.1)

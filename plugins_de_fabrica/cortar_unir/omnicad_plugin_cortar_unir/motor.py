@@ -557,6 +557,8 @@ def dividir(forma, punto, normal, tipo, ancho, prof, holgura, cantidad=2, puntos
     fr = marco(punto, -_unit(normal) if invertir else normal)
     A0, B0, semi = cortar_con_plano(forma, fr)
     if n_solidos(A0) == 0 or n_solidos(B0) == 0:
+        if caras_de_corte(forma, fr):      # P-697: recién elegida, una cara de la pieza no corta nada
+            raise ErrorMotor("Es una cara de la pieza: mové la flecha adentro.")
         raise ErrorMotor("El plano no corta la pieza: movelo adentro.")
     caras = _seccion(A0, B0, fr)
     if not caras:
