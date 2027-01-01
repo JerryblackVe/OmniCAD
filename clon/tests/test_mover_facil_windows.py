@@ -506,3 +506,15 @@ def test_el_numero_junto_al_arco_no_pasa_de_una_vuelta(abrir, giro):
     assert np.isclose((c.pos[5] - giro + 180) % 360, 180)   # la pieza quedó donde la dejó el último cuarto
     assert c.escribir_medida("100")                         # y escribir sigue para el mismo lado, sin saltar
     assert np.isclose((c.pos[5] - np.sign(giro) * 100 + 180) % 360, 180), c.pos
+
+
+@pytest.mark.parametrize("eje, grados", [(0, 135), (1, 135), (1, -135), (1, 180), (2, 135)])
+def test_un_solo_giro_muestra_un_solo_numero(abrir, eje, grados):
+    """A4: 135° sobre el eje Y salía como 180 / 45 / 180."""
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    u = np.identity(3)[eje]
+    assert c.girar(grados, punto=c.centro() + (0, 0, 40), u=u)
+    giros = (c.pos[3:] + 180) % 360 - 180
+    assert np.allclose(np.abs(giros), np.abs(grados) * u, atol=1e-5), c.pos
+    assert np.allclose(mf.matriz(c.pieza, c.pos)[:3, :3], mf.rotacion(u, grados), atol=1e-6)      # la pieza, igual

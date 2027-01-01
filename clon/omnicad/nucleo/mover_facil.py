@@ -93,7 +93,11 @@ def posicion(pieza, m):
     else:                        # inclinada justo 90° en Y: los otros dos giros son el mismo, va todo a Z
         giros = (0.0, -math.copysign(math.pi / 2, r[2, 0]), math.atan2(-r[0, 1], r[1, 1]))
     d = r @ pieza.centro + m[:3, 3] - pieza.centro
-    return np.array([*d, *(round(math.degrees(g), 6) % 360 for g in giros)])
+    giros = [round(math.degrees(g), 6) for g in giros]
+    # la misma matriz se escribe de dos maneras: va la de ángulos más chicos (135° en Y, y no 180 / 45 / 180)
+    otra = [giros[0] + 180, 180 - giros[1], giros[2] + 180]
+    giros = min(giros, otra, key=lambda g: sum(abs((x + 180) % 360 - 180) for x in g))
+    return np.array([*d, *(g % 360 for g in giros)])
 
 
 def girar_sobre(pieza, pos, punto, eje, grados):
