@@ -959,7 +959,7 @@ class ControlMoverFacil(QObject):
             self.modo = "lado" if tipo == "lado" else "giro"
         elif self.modo == "lado":
             self.modo = "plano"
-        self.union, self.cartel = None, ""
+        self.union, self.cartel, self.guias = None, "", []
         self.refrescar()
 
     def eje_de_la_parte(self):

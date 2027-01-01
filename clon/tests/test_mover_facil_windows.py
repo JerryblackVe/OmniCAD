@@ -484,3 +484,13 @@ def test_dar_vuelta_respeta_frenar_al_tocar(abrir, frena):
         assert not c.movida() and "No hay lugar" in c.cartel, c.cartel
     else:
         assert c.movida() and "Quedó metida" in c.cartel, (c.pos, c.cartel)
+
+
+def test_la_linea_del_iman_se_va_al_tocar_otra_cosa(abrir):
+    v, _p, c = abrir()
+    _arrastrar_pieza(v, c, -20, 6)
+    assert c.guias and v.visor._capas.get("mover_facil_guias")
+    mn, mx = mf.caja(c.pieza, c.pos)
+    _toque(v, v.visor.proyectar(((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mx[2])))
+    assert c.parte is not None, c.cartel          # se tocó un lado: el tiempo de olvidar quedó parado
+    assert not c.guias and not v.visor._capas.get("mover_facil_guias")
