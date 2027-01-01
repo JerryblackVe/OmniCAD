@@ -84,3 +84,12 @@ def test_b2563_un_conector_propio_que_pide_soporte_se_rechaza():
         m.dividir(caja(120, 60, 40), (0, 0, 20), (0, 0, 1), "propio", 10, 6, 0.1, 1, conector=_pesa())
     r = m.dividir(caja(120, 60, 40), (0, 0, 20), (0, 0, 1), "propio", 10, 6, 0.1, 1, conector=_pesa(), version=1)
     assert any("soporte" in a for a in r.avisos)        # un paso de antes se calcula igual
+
+
+def test_b2559_llega_la_holgura_calibrada(activo, monkeypatch, tmp_path):  # noqa: F811
+    monkeypatch.setenv("OMNICAD_AJUSTES_INI", str(tmp_path / "ajustes.ini"))
+    s = api.Sesion()
+    _caja(s)
+    _llamar(s, "set_preference", key="impresion/holgura_mm", value=0.25)
+    _llamar(s, "plugin_cortar_unir__split_and_connect", cut="YZ")
+    assert s.doc.operaciones[-1].p["holgura"] == 0.25

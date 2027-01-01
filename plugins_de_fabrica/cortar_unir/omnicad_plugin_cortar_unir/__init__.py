@@ -365,10 +365,10 @@ plugin.comando(UnirPiezas, [
 def _holgura_de_la_persona(sesion):
     """La holgura calibrada de la impresora (Preferencias › Impresión); si no la cambió, la de fábrica del plugin."""
     try:
-        for fila in sdk.llamar(sesion, "get_preferences", {"keys": ["impresion/holgura_mm"]})["preferences"]:
-            if fila["value"] != fila["default"]:
-                return float(fila["value"])
-    except Exception:       # noqa: BLE001  (un plugin aislado no puede leer las preferencias: ahí vale la de fábrica)
+        dato = sdk.llamar(sesion, "get_print_clearance")       # B-2559: un plugin no puede leer las preferencias
+        if dato["clearance_mm"] != dato["default_mm"]:
+            return float(dato["clearance_mm"])
+    except Exception:       # noqa: BLE001  (un OmniCAD sin esa herramienta: vale la de fábrica)
         pass
     return HOLGURA_FABRICA
 
