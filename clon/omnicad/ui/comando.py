@@ -3076,8 +3076,8 @@ class PanelComando(QFrame):
                 preajustes_ui.recordar_ultimo(self)
             except OSError:
                 pass
-        elif self.comando.SIN_OP and not self._aplicar_sin_op(self.aceptar):
-            return
+        elif self.comando.SIN_OP and not (hecho := self._aplicar_sin_op(self.aceptar)):
+            return hecho is None        # True: se calcula aparte y Aceptar se repite solo al terminar
         if self.comando.SIN_OP:
             self._registrar_uso("comando_aceptado")
             self._cerrar()

@@ -171,15 +171,22 @@ class MoverFacil(Comando):
         if c is None or c.pieza is None:
             return []
         ids, copia = list(c.todos), c.copiar
-        if c.pendiente():
-            doc, antes = panel.ctx.doc, set(c.estado.cuerpos)
-            panel.aceptar()
-            if panel.ctx.ventana.panel is panel:      # un valor que no sirve (ya lo dice) o se sigue calculando
-                return None
-            if copia:      # al editar, `antes` es de antes del paso: los de pasos posteriores no son la copia
-                op = panel.ctx.op
-                ids = [i for i in doc.estado_final.cuerpos if i not in antes and (op is None or i.startswith(f"{op.id}."))]
-        return ids
+        if not c.pendiente():
+            return ids
+        doc, antes, v = panel.ctx.doc, set(c.estado.cuerpos), panel.ctx.ventana
+
+        def movidas():
+            if not copia:
+                return ids
+            op = panel.ctx.op      # al editar, `antes` es de antes del paso: los de pasos posteriores no son la copia
+            return [i for i in doc.estado_final.cuerpos if i not in antes and (op is None or i.startswith(f"{op.id}."))]
+
+        aparte = panel.aceptar()
+        if v.panel is not panel:
+            return movidas()
+        if aparte:      # se calcula en el proceso aparte: «Suprimir» abre cuando termine
+            panel.aceptado.connect(lambda _: v.abrir_suprimir(movidas()))
+        return None        # o un valor que no sirve: ya lo dice la tarjeta
 
     def al_cerrar(self, ctx):
         if self.control is not None:

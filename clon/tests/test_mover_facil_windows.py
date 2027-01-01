@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 # ruff: noqa: F811  (el arnés `abrir` se importa de test_mover_facil y pytest lo pide por nombre)
 """Lo que encontró en «Mover fácil» la prueba con mouse real en Windows (F1–F10 y detalles), con eventos simulados."""
+import time
+
 import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QRect, Qt
@@ -9,6 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from omnicad import api
+from omnicad.nucleo import aislado
 from omnicad.nucleo import mover_facil as mf
 from omnicad.ui import temas
 from omnicad.ui.comandos import CATALOGO
@@ -417,3 +420,27 @@ def test_el_contorno_de_una_malla_abierta_dibuja_su_borde_desde_cualquier_lado()
     for mirada in ((0, 0, -1.0), (0, 0, 1.0)):
         _frente, segmentos, _tris = hoja.visibles(np.identity(4), np.array(mirada))
         assert len(segmentos) == 8                        # los 4 lados, sin la diagonal
+
+
+@pytest.mark.parametrize("copia", [False, True])
+def test_supr_con_el_calculo_aparte_acepta_y_despues_abre_suprimir(abrir, copia, monkeypatch):
+    """N1: con el cálculo en el proceso aparte, Aceptar termina más tarde y «Suprimir» no abría."""
+    # la pieza es un componente: moverlo, en un documento grande, se calcula aparte (un cuerpo suelto, no: FL-5)
+    v, p, c = abrir(lambda s: api.llamar(s, "create_component", {"bodies": [PIEZA], "name": "Palanca"}))
+    monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 1)
+    c.elegir(PIEZA)
+    if copia:
+        c.poner_copia(True)
+    _arrastrar_pieza(v, c, 10, 25)
+    pasos = len(v.doc.operaciones)
+    v.acciones["suprimir"].trigger()
+    assert v.panel is p                                         # todavía calculando
+    limite = time.monotonic() + 60
+    while (v.panel is None or v.panel.comando.CLAVE != "suprimir") and time.monotonic() < limite:
+        QTest.qWait(20)
+    assert v.panel is not None and v.panel.comando.CLAVE == "suprimir"
+    assert len(v.doc.operaciones) == pasos + 1
+    elegidas = [h["ref"]["cuerpo"] for h in v.panel.valores["objetos"]]
+    assert elegidas == ([list(v.doc.estado_final.cuerpos)[-1]] if copia else [PIEZA])
+    v.panel.cancelar()
+    aislado.cerrar_trabajador()
