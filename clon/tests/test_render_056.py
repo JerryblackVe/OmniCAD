@@ -251,3 +251,13 @@ def test_la_ventana_guarda_jpg(ventana, tmp_path, monkeypatch):
     monkeypatch.setattr(ventana, "isVisible", lambda: True)
     ventana.renderizar(64, 48, "cpu", 1, True, str(tmp_path / "t.jpg"), a_galeria=False)
     assert "transparencia" in ventana.avisos[-1] and not (tmp_path / "t.jpg").exists()
+
+
+def test_las_vistas_estandar_de_la_ventana_giran_la_camara_y_la_guardan(ventana):
+    """P-663: la ventana solo dejaba orbitar."""
+    _guardar_en(ventana)
+    for clave, adelante in (("vista_frente", [0, -1, 0]), ("vista_arriba", [0, 0, 1]), ("vista_derecha", [1, 0, 0])):
+        ventana.acciones[clave].trigger()
+        assert np.allclose(ventana.doc.espacios["render"]["camara"]["R"][2], adelante, atol=0.01)
+    ventana.acciones["vista_iso"].trigger()
+    assert min(np.abs(ventana.lienzo.R[2])) > 0.4

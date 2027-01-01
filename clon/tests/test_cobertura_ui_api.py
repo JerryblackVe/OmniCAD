@@ -94,6 +94,8 @@ HERRAMIENTAS = {
     "tabla": "add_drawing_table", "globo": "add_drawing_balloon", "exportar_pdf": "export_drawing",
     "exportar_dxf": "export_drawing", "exportar_svg": "export_drawing", "hoja": "set_drawing_sheet",
     "escena": "set_render_scene", "config_lienzo": "set_render_scene", "renderizar": "render_image",
+    "vista_iso": "set_render_camera", "vista_frente": "set_render_camera", "vista_arriba": "set_render_camera",
+    "vista_derecha": "set_render_camera",
     "galeria": "render_image",             # las imágenes vuelven en la respuesta (o a path); no hay galería de sesión
     "Calcomanía": "set_decal",
     "calcular": "recompute_all",

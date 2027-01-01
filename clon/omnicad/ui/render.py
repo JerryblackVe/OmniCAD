@@ -1917,7 +1917,8 @@ class GaleriaRender(QFrame):
 
 # =============================================================== ventana
 GRUPOS_RENDER = [
-    ("CONFIGURAR", ["aspecto", "escena"], ["aspecto", "escena", SEP, ("Calcomanía",), ("Mapeo de texturas",)]),
+    ("CONFIGURAR", ["aspecto", "escena"], ["aspecto", "escena", SEP, "vista_iso", "vista_frente", "vista_arriba",
+                                           "vista_derecha", SEP, ("Calcomanía",), ("Mapeo de texturas",)]),
     ("RENDERIZAR EN EL LIENZO", ["lienzo", "capturar"], ["lienzo", "config_lienzo", "capturar"]),
     ("RENDERIZAR", ["renderizar"], ["renderizar", "galeria"]),
     ("TERMINAR RENDERIZAR", ["terminar"], ["terminar"]),
@@ -2029,6 +2030,9 @@ class VentanaRender(QMainWindow):
             ("aspecto", "Aspecto", "aspecto", self.mostrar_aspecto, False),
             ("escena", "Configuración de escena", "escena", self.mostrar_escena, False),
             ("lienzo", "Renderizar en el lienzo", "lienzo", self.alternar_lienzo, True),
+            *((f"vista_{clave}", f"Vista {texto}", "lienzo", lambda _=False, c=clave: self.mirar_desde(c), False)
+              for clave, texto in (("iso", "isométrica"), ("frente", "de frente"),
+                                   ("arriba", "de arriba"), ("derecha", "de la derecha"))),
             ("config_lienzo", "Configuración del render en el lienzo…", "configurar", self.configurar_lienzo, False),
             ("capturar", "Capturar imagen…", "captura", self.dialogo_capturar, False),
             ("renderizar", "Renderizar…", "render", self.dialogo_renderizar, False),
@@ -2313,6 +2317,11 @@ class VentanaRender(QMainWindow):
         self.lienzo.set_escena(escena)
         if not self.panel_escena.isHidden():
             self.panel_escena.set_escena(self.lienzo.escena)
+        self.cambiado.emit()
+
+    def mirar_desde(self, vista):
+        """Vista estándar del ViewCube para la foto; queda guardada como cuando se orbita."""
+        self.lienzo.vista(vista)
         self.cambiado.emit()
 
     def alternar_lienzo(self, activo=None):
