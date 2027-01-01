@@ -1634,7 +1634,7 @@ def _motivo_guardado(e):
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
-    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False):
+    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False):
         super().__init__(parent)
         self.setWindowTitle("Capturar imagen" if captura else "Configuración de render")
         self.setFixedWidth(ANCHOS["ancho"])               # los textos de los combos (resolución, renderizador) son largos
@@ -1661,6 +1661,10 @@ class DialogoRenderizar(QDialog):
         self.motor = QComboBox()
         self.motor.addItem("Local — OpenGL (rápido)", "gl")
         self.motor.addItem("Local — CPU (software, sin placa de video)", "cpu")
+        if sin_gl:                                  # B-2530: lo que no anda, en gris con su motivo (regla 16)
+            self.motor.setItemText(0, "Local — OpenGL: No disponible: sin placa de video")
+            self.motor.model().item(0).setEnabled(False)
+            self.motor.setCurrentIndex(1)
         self.calidad = QComboBox()
         for texto, ss in CALIDADES:
             self.calidad.addItem(texto, ss)
@@ -2338,12 +2342,13 @@ class VentanaRender(QMainWindow):
         return max(16, self.lienzo.width()), max(16, self.lienzo.height())
 
     def dialogo_renderizar(self):
-        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto())
+        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(), sin_gl=not self.lienzo.gl_disponible())
         if d.exec() == QDialog.Accepted:
             self.renderizar(**d.valores())
 
     def dialogo_capturar(self):
-        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto("captura"), captura=True)
+        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto("captura"), captura=True,
+                              sin_gl=not self.lienzo.gl_disponible())
         if d.exec() == QDialog.Accepted:
             v = d.valores()
             self.renderizar(**v, a_galeria=False)
