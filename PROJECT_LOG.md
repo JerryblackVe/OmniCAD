@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · Render, auditoría (0.5.6).** B-2523 a B-2530, P-660 y P-664, con P-663 y P-665 en la API (`test_render_056.py`, test_cli.py; 17 archivos de render verdes). Sin Windows ni placa real. Las vistas estándar y el JPG en la ventana esperan el OK de Gerardo.
 - **2027-01-01 · Traspaso Chat maestro OmniCAD.** 0.5.5 = 99ac2af9f (`rel/0.5.5`), probada entera: falta solo el sí de Gerardo; etiqueta y push los hace el Organizador. 0.5.6 = `item/V056`, Linux 1599 en verde; sigue P-731 en Windows (con la 0.5.5 publicada) y después la suite de Windows. Detalle y preguntas abiertas: `~/coordinador/decisiones_14.md`.
 - **2027-01-01 · B-2469.** La tarjeta Rosca dice para qué tornillo es y avisa si el de esa medida no agarra (`crear._para_que_tornillo`, test_b2469_rosca_tornillo.py); muestra aprobada por Gerardo el 1/1.
 - **2027-01-01 · Skills y `omnicad setup`.** Encabezado de omnicad-plugins válido; `setup` conecta también Codex (sin probar con Codex real); los archivos con claves conservan permisos y saltos de línea (`cmd_setup._reemplazar`, test_setup.py).

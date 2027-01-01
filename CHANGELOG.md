@@ -24,6 +24,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Render:** la imagen respeta las piezas ocultas, el corte y la transparencia; la vista elegida se guarda; una imagen demasiado grande avisa el máximo; «Volver a renderizar» repite el motor y guarda una copia nueva.
+- **Agentes de IA, render:** `omnicad render` usa la escena preparada en Render, y la imagen también puede ser JPG.
 - **Conectar agentes (Linux y macOS):** al escribir la configuración de otro programa, un archivo privado sigue siendo privado.
 - **Seleccionar con un recuadro:** si pedís solo bordes, caras o puntos, elige eso y no la pieza entera. Con cientos de bordes responde en 0,18 s en vez de 0,7.
 - **Plugins (Linux):** un plugin que quedó sin cargar por haber tenido dos OmniCAD abiertos a la vez vuelve a cargar solo.
