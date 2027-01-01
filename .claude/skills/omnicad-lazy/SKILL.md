@@ -54,7 +54,7 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
 
 ## 2b. Puerta de parecido (obligatoria)
 1. `set_view` hasta copiar el ángulo de la foto y `manage_named_views` `save` con nombre `referencia`
-   (si ya existe: `delete` primero).
+   (si ya existe: `delete` primero). Sin foto: saltá este paso y compará contra la ficha de forma.
 2. Escribí las **5 diferencias más grandes** entre lo pedido y tu render, de mayor a menor. Prohibido "se parece".
 3. Si tenés herramienta de subagente (`task`): pasale SOLO las dos imágenes y pedile las 5 diferencias. No le cuentes
    qué hiciste.
@@ -86,15 +86,19 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
   "imprimible": true
 }
 ```
-`rasgos`: al menos uno por cuerpo; `visto: true` solo si lo VISTE en una vista. Sin foto, borrá `referencia`,
-`vista_referencia` y `proporciones`. No es para imprimir (máquina de metal, maqueta): `imprimible: false`.
-`movimientos`: obligatorio si algo se mueve (uno por unión, en su extremo: `rotation` o `slide`, qué cuerpo se
-corre, en qué eje y cuánto). Sin uniones, borralo. `cuerpo` de un rasgo: un nombre; un patrón solo para copias iguales.
+`rasgos`: al menos uno por cuerpo; `visto: true` solo si lo VISTE en una vista. Sin foto: `"referencia": null`
+y borrá `vista_referencia` y `proporciones`. No es para imprimir (máquina de metal, maqueta): `imprimible: false`.
+`medidas` (opcional): un cuerpo mide en ese eje lo que vale el parámetro. `angosto_y_ancho`: solo si hay texto
+(`recetas.md`); sin texto, borralo. La impresora no es de 256 mm: `"cama": [x, y, z]`.
+`movimientos`: obligatorio si algo se mueve. Uno por unión que se mueve sola (las rígidas y las que arrastra un
+vínculo no), en su extremo, nunca 0: `rotation` o `slide`, qué cuerpo se corre, en qué eje y cuánto (0 si gira
+sobre su centro). Sin uniones, borralo. `cuerpo` de un rasgo: un nombre; un patrón solo para copias iguales.
 `transmisiones`: obligatorio si hay vínculos de movimiento. Pares [el que empuja, el empujado] (correa: cada polea
 con la correa). Tienen que tocarse (0,5 mm) en reposo y en cada movimiento: un vínculo mueve piezas aunque haya
 aire entre ellas, y eso no es un mecanismo (C14). Sin vínculos, borralo. Si de verdad no se tocan (cable o
 correa que no modelaste), poné el motivo como texto: queda AVISO y va en el reporte.
-`prueba`: TODAS las medidas que el usuario podría cambiar. `pared_exceptuada` acepta `*`: solo para relieves a propósito, y decilo.
+`prueba`: TODAS las medidas que el usuario podría cambiar, cada una con un valor DISTINTO al que tiene.
+`pared_exceptuada` acepta `*`: solo relieves a propósito y maquetas de piezas compradas (no se imprimen), y decilo.
 
 3. Corré `scripts/control.py`, que está en la carpeta de esta skill (trabaja sobre una copia, no toca tu archivo):
 

@@ -5,10 +5,10 @@
 control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de la pieza):
     {"prueba": {"alto": 125, "pared": 5},        parámetros a cambiar, de a uno y acumulados
      "min_pared": 1.2,
-     "pared_exceptuada": ["Marca*"],             cuerpos finos a propósito (acepta * y ?)
-     "choques_permitidos": [["Esfera", "Marca12"]],
-     "medidas": [{"cuerpo": "Marca12", "eje": "z", "parametro": "numero_alto", "tol": 0.5}],
-     "angosto_y_ancho": [["Uno", "Dos"]],        Uno tiene que seguir más angosto que Dos (en un "12": el 1 y el 2)
+     "pared_exceptuada": ["Relieve*"],           cuerpos finos a propósito o maquetas que no se imprimen (acepta * y ?)
+     "choques_permitidos": [["Eje", "Rueda"]],
+     "medidas": [{"cuerpo": "Tapa", "eje": "z", "parametro": "alto_tapa", "tol": 0.5}],
+     "angosto_y_ancho": [["Uno", "Dos"]],        solo texto: la letra Uno sigue más angosta en X que Dos (si no, se dio vuelta)
      "cama": [256, 256, 256],
      "imprimible": false,                        no es para imprimir (máquina, ensamble): se saltean C7, C8, C9 y voladizos
      "referencia": "foto.png",                   imagen pedida por el usuario (ruta relativa a la pieza)
@@ -16,8 +16,9 @@ control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de 
      "rasgos": [{"cuerpo": "Base*", "rasgo": "4 agujeros en las aletas", "visto": true}],   obligatorio, C12
      "proporciones": [{"a": ["Base", "y"], "b": ["*", "z"], "esperado": 0.8, "tol": 0.15}]} C11: lado a / lado b, "*" = todo
      "movimientos": [{"union": "Giro", "rotation": 30, "cuerpo": "Piston", "eje": "z", "recorrido": 10, "tol": 1}]
-                                                 C13, obligatorio si hay uniones: mueve la unión ("rotation" o "slide"),
-                                                 mide cuánto se corre el centro del cuerpo y busca choques en esa posición
+                                                 C13, uno por unión que se mueve sola (las rígidas y las que arrastra un
+                                                 vínculo no): mueve la unión ("rotation" o "slide"), mide cuánto se
+                                                 corre el centro del cuerpo y busca choques en esa posición
      "transmisiones": [["Palanca", "Piston"]]     C14, obligatorio si hay vínculos: [empuja, empujada] se tocan
 
 Salida: una línea por control. Código 1 si hay algún FAIL. Copia en control_resultado.txt.
@@ -79,8 +80,17 @@ def huecos():
     t = CFG.get("transmisiones", [])
     return [pedir("measure_distance", {"a": a, "b": b})["distance"] for a, b in (t if isinstance(t, list) else [])]
 
+def estado():
+    """Por cuerpo: su caja y la posición de su componente (un giro sobre el propio centro no cambia la caja)."""
+    e = {b["name"]: [b["bounding_box"]] for b in pedir("get_scene_info")["bodies"]}
+    for c in pedir("get_assembly")["components"]:
+        for b in c["bodies"]:
+            e.setdefault(b["name"], []).extend([c["translation"], c["rotation_matrix"]])
+    return e
+
 ensamble = pedir("get_assembly")
-salida["uniones"] = len(ensamble.get("joints", []))
+salida["libres"] = [[j["id"], j["name"]] for j in ensamble.get("joints", [])
+                    if j.get("type") != "rigid" and not j.get("driven_by_links")]
 salida["vinculos"] = len(ensamble.get("motion_links", []))
 try:
     salida["huecos"] = huecos()
@@ -93,9 +103,10 @@ for m in CFG.get("movimientos", []):
         mover = {k: m[k] for k in ("rotation", "slide") if k in m}
         if not mover:
             raise RuntimeError("falta «rotation» o «slide»")
-        antes = centro(m["cuerpo"], m["eje"])
+        antes, quieto = centro(m["cuerpo"], m["eje"]), estado()
         pedir("drive_joint", dict(mover, joint=m["union"]))
         paso["recorrido"] = centro(m["cuerpo"], m["eje"]) - antes
+        paso["movidos"] = [n for n, v in estado().items() if v != quieto.get(n)]
         paso["choques"] = pedir("check_interference")["pairs"]
         paso["huecos"] = huecos()
         pedir("drive_joint", dict({k: 0 for k in mover}, joint=m["union"]))
@@ -159,10 +170,10 @@ def geometria(medida, cfg, etiqueta, ver, pasos_malos):
     for a, b in cfg.get("angosto_y_ancho", []):
         ok = a in cajas and b in cajas and cajas[a]["size"][0] < cajas[b]["size"][0]
         anchos = f"{cajas[a]['size'][0]:.2f} < {cajas[b]['size'][0]:.2f}" if a in cajas and b in cajas else "falta un cuerpo"
-        ver("C5 texto al revés", ok, f"{etiqueta}: «{a}» más angosto que «{b}» ({anchos})")
+        ver("C5 angosto y ancho", ok, f"{etiqueta}: «{a}» más angosto que «{b}» ({anchos})")
 
 
-def parecido(medida, cfg, carpeta, ver):
+def parecido(medida, cfg, carpeta, ver, aviso):
     """C11 proporciones y C12 rasgos: que la pieza se parezca a lo pedido, no solo que sea un sólido válido."""
     cajas = {c["nombre"]: c["caja"] for c in medida["cuerpos"]}
     if cajas:
@@ -186,6 +197,8 @@ def parecido(medida, cfg, carpeta, ver):
     fotos = [f.name for f in carpeta.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
     if fotos and "referencia" not in cfg:
         ver("C11 referencia", False, f"hay imágenes junto a la pieza {fotos}: poné «referencia» (la foto, o null si no hubo)")
+    elif fotos and not cfg["referencia"]:
+        aviso(f"C11 sin referencia, según el agente, con imágenes junto a la pieza: {fotos}")
     if cfg.get("referencia"):
         ver("C11 referencia", (carpeta / cfg["referencia"]).is_file(), f"existe «{cfg['referencia']}»")
         ver("C11 referencia", len(cfg.get("proporciones", [])) >= 3, "hay al menos 3 proporciones leídas de la imagen")
@@ -255,12 +268,16 @@ def main():
             sys.exit("FAIL el control no pudo correr:\n" + (r.stdout + r.stderr)[-1500:])
 
         movs, mueve_ok = cfg.get("movimientos", []), True
-        if d["uniones"] and not movs:
-            ver("C13 movimiento", False, f"hay {d['uniones']} uniones y no hay «movimientos»: no se probó que algo se mueva")
+        probadas = {str(m.get("union")).lower() for m in movs}
+        sin_probar = [nombre for ident, nombre in d["libres"] if not {ident.lower(), nombre.lower()} & probadas]
+        if sin_probar:
+            ver("C13 movimiento", False, f"uniones que se mueven y no están en «movimientos»: {sin_probar}")
         for m, r in zip(movs, d["movimientos"], strict=True):
             nombre = f"{m.get('union')} {'rotation' if 'rotation' in m else 'slide'}={m.get('rotation', m.get('slide'))}"
             if r["error"]:
                 ok, detalle = False, r["error"]
+            elif m["cuerpo"] not in r["movidos"]:
+                ok, detalle = False, f"{m['cuerpo']} no se movió (¿valor 0, lo recortó un límite, o la unión no lleva ese cuerpo?)"
             else:
                 malos = choques_malos(r["choques"], cfg)
                 ok = abs(r["recorrido"] - m["recorrido"]) <= m.get("tol", 1) and not malos
@@ -279,7 +296,13 @@ def main():
         if isinstance(d["huecos"], str):
             ver("C14 transmisión", False, d["huecos"])
         else:
+            if trans and len(trans) < d["vinculos"]:
+                aviso(f"C14 hay {d['vinculos']} vínculos y {len(trans)} «transmisiones»: los demás no se probaron")
+            movidos = {n.lower() for r in d["movimientos"] for n in r.get("movidos", [])}
             for i, (a, b) in enumerate(trans):
+                if a == b or not {a.lower(), b.lower()} & movidos:       # dos cuerpos quietos que se tocan no prueban un vínculo
+                    ver("C14 transmisión", False, f"{a} → {b}: son el mismo cuerpo o ninguno se mueve en «movimientos»")
+                    continue
                 # en reposo y en cada extremo probado
                 h = [d["huecos"][i]] + [r["huecos"][i] for r in d["movimientos"] if "huecos" in r]
                 ver("C14 transmisión", max(h) <= 0.5,
@@ -292,6 +315,10 @@ def main():
             if otra:
                 aviso(f"uniones con aviso de otra arista, pero se mueven bien: {[p[0] for p in otra]}")
         geometria(d["base"], cfg, "base", ver, pasos_malos)
+        tolerados = [sorted(n) for n in ({par["a"]["name"], par["b"]["name"]} for par in d["base"]["choques"])
+                     if n in map(set, cfg.get("choques_permitidos", []))]
+        if tolerados:
+            aviso(f"choques permitidos por el agente (decilos en el reporte): {tolerados}")
 
         anterior = d["base"]
         for p in d["pruebas"]:
@@ -300,7 +327,9 @@ def main():
                 ver("C6 paramétrico", False, f"{etiqueta}: {p['error']}")
                 continue
             huella = lambda m: [(c["volumen"], c["caja"]["min"], c["caja"]["size"]) for c in m["cuerpos"]]
-            ver("C6 paramétrico", huella(p) != huella(anterior), f"{etiqueta}: la pieza cambió")
+            igual = p["param"].get(p["parametro"]) == anterior["param"].get(p["parametro"])
+            ver("C6 paramétrico", huella(p) != huella(anterior),
+                f"{etiqueta}: " + ("es el valor que ya tenía: poné uno distinto" if igual else "la pieza cambió"))
             geometria(p, cfg, etiqueta, ver, p["malos"] if p["malos"] != d["base"]["malos"] else None)
             anterior = p
         if not cfg.get("prueba"):
@@ -309,20 +338,25 @@ def main():
         sueltos = [b["nombre"] for b in d["bocetos"] if b["dof"] not in (None, 0) and not b["texto"]]
         if sueltos:
             aviso(f"bocetos sin restringir del todo: {sueltos}")
+        flojas = [e for k in ("medidas", "proporciones", "movimientos") for e in cfg.get(k, [])
+                  if e.get("tol", 0) > (0.15 if k == "proporciones" else 1)]
+        if flojas:
+            aviso(f"tolerancias agrandadas por el agente (decilas en el reporte): {flojas[:5]}")
         if d["literales"]:
             aviso(f"cotas con número suelto (deberían ser parámetros): {d['literales'][:12]}")
 
-        parecido(d["base"], cfg, pieza.parent, ver)
+        parecido(d["base"], cfg, pieza.parent, ver, aviso)
         if cfg.get("prueba") and len(cfg["prueba"]) < d["n_param"]:
             aviso(f"«prueba» cambia {len(cfg['prueba'])} de {d['n_param']} parámetros: los demás no están probados")
 
         cama = cfg.get("cama", [256, 256, 256])
         finos_ok = cfg.get("pared_exceptuada", [])
-        finos, voladizos = [], []
+        finos, exceptuados, voladizos = [], [], []
         for b in d["impresion"]:
             caja = b.get("bounding_box", {}).get("size")
-            if b.get("thin_regions") and not any(fnmatch.fnmatchcase(b["name"], p) for p in finos_ok):
-                finos.append(f"{b['name']} ({b.get('min_thickness_measured')})")
+            if b.get("thin_regions"):
+                exceptuado = any(fnmatch.fnmatchcase(b["name"], p) for p in finos_ok)
+                (exceptuados if exceptuado else finos).append(f"{b['name']} ({b.get('min_thickness_measured')})")
             if caja and any(s > c for s, c in zip(sorted(caja), sorted(cama), strict=True)):
                 ver("C8 cama", False, f"{b['name']}: {caja} no entra en {cama}")
             if b.get("overhang_area", 0) > 50:
@@ -332,6 +366,8 @@ def main():
             ver("C7 pared", not finos, f"{len(d['impresion'])} cuerpos, más finos que el mínimo: {', '.join(finos) or 0}")
         else:
             aviso("C7, C8, C9 y voladizos NO APLICAN: declarado «imprimible»: false")
+        if exceptuados:
+            aviso(f"pared fina exceptuada por el agente (decilo en el reporte): {', '.join(exceptuados)}")
         if voladizos:
             aviso(f"voladizos (decilos en el reporte): {', '.join(voladizos)}")
 
@@ -381,6 +417,6 @@ if __name__ == "__main__":
     try:
         main()
     except (AttributeError, IndexError, KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
-        texto = f"FAIL el control no terminó (¿control.json mal escrito?): {type(e).__name__}: {str(e)[:300]}"
+        texto = f"FAIL el control no terminó (¿control.json mal escrito? TimeoutExpired = tardó más de 15 min: decilo en el reporte): {type(e).__name__}: {str(e)[:300]}"
         (Path(sys.argv[1]).resolve().parent / "control_resultado.txt").write_text(texto, encoding="utf-8")
         sys.exit(texto)

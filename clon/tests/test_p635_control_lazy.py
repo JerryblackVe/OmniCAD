@@ -80,7 +80,7 @@ def _cuerpo(nombre, lados, volumen=None):
 
 def _parecido(cuerpos, cfg, carpeta):
     vistos = []
-    _control_py().parecido({"cuerpos": cuerpos}, cfg, carpeta, lambda c, ok, d: vistos.append((c, ok, d)))
+    _control_py().parecido({"cuerpos": cuerpos}, cfg, carpeta, lambda c, ok, d: vistos.append((c, ok, d)), print)
     return vistos
 
 
@@ -141,6 +141,8 @@ def test_c13_las_uniones_hay_que_declararlas_y_moverlas(cli, tmp_path):
     assert "FAIL C13 movimiento" in _control(cli, ruta).stdout
     _cfg(ruta, {"movimientos": [{"union": "Corredera", "slide": -5, "cuerpo": "porta", "eje": "z", "recorrido": -5}]})
     assert "PASS C13 movimiento" in _control(cli, ruta).stdout
+    _cfg(ruta, {"movimientos": [{"union": "Corredera", "slide": 0, "cuerpo": "porta", "eje": "z", "recorrido": 0}]})
+    assert "FAIL C13 movimiento" in _control(cli, ruta).stdout        # pedir que no se mueva no prueba la unión
 
 
 @pytest.mark.parametrize("x,sale", [(10, "PASS"), (13, "FAIL")])      # pegada a la otra, o con 3 mm de aire
@@ -164,6 +166,8 @@ def test_c14_un_vinculo_exige_que_las_piezas_se_toquen(cli, tmp_path, x, sale):
     assert "FAIL C14 transmisión" in _control(cli, ruta).stdout       # hay un vínculo y no se declaró
     _cfg(ruta, dict(movimiento, transmisiones=[["empuja", "sigue"]]))
     assert f"{sale} C14 transmisión" in _control(cli, ruta).stdout
+    _cfg(ruta, dict(movimiento, transmisiones=[["base", "base"]]))
+    assert "FAIL C14 transmisión" in _control(cli, ruta).stdout       # piezas quietas: no prueban el vínculo
     _cfg(ruta, dict(movimiento, transmisiones="cable sin modelar"))
     salida = _control(cli, ruta).stdout                               # con el motivo escrito avisa, no falla
     assert "C14 vínculos sin contacto, según el agente: cable sin modelar" in salida and "FAIL C14" not in salida

@@ -7,8 +7,7 @@
 - `extrude` con `profile: "text"` y `distance: "relieve"` (parámetro; en XZ, distancia positiva sale hacia el frente, -Y).
 - Ubicalo con `move_body` y `translate` en expresiones: `["X - k*numero_alto", "Y", "Z - kz*numero_alto"]`.
 - `k` y `kz` = centro de la caja del texto dividido por el alto (medilo una vez con `get_scene_info`) y guardalo como parámetro.
-  Medidos con Bahnschrift bold: k de "12" 0.591, "3" 0.355, "6" 0.361, "9" 0.361; kz 0.5.
-- En el control: `medidas` con el alto de un dígito y `angosto_y_ancho` con ["cuerpo del 1", "cuerpo del 2"].
+- En el control: `medidas` con el alto de una letra y `angosto_y_ancho` con [cuerpo de una letra angosta, cuerpo de una ancha].
 
 ## Redondear los bordes de un cuerpo
 - UN solo `fillet`, antes de cualquier corte: `faces_a: [">Z", "<Z"], radius: "r", tangent_chain: true`.
@@ -37,8 +36,8 @@ Un factor va con `kind: "scalar"`: `create_parameter(name="k", expression="0.5",
 Sin eso queda en mm y `k*alto` falla (da mm²).
 
 ## Pieza fundida o carcasa (bastidor, soporte, cuerpo de herramienta)
-1. Un boceto con la silueta lateral completa (líneas y arcos) → `extrude` `symmetric` con el ancho.
-2. Rebajes: `offset_sketch_curves` del mismo contorno → `extrude` `cut` poco profundo de cada lado.
+1. Un boceto con la silueta lateral completa (líneas y arcos) → `extrude` con `direction: "symmetric"` y el ancho.
+2. Rebajes: `offset_sketch_curves` del mismo contorno → `extrude` con `operation: "cut"` poco profundo de cada lado.
 3. Salientes (orejas, bocas): cilindros que se meten 0,2 mm o más en el cuerpo. Apenas tocando = "cuerpo partido".
 4. Empalme, y al final los agujeros.
 

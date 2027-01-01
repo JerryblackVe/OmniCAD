@@ -10,7 +10,8 @@
 4. `create_motion_link` entre uniones. Relación = recorrido de la segunda / recorrido de la primera.
 5. Probá: `drive_joint` en los dos extremos y MEDÍ el recorrido. `motion_study` con `check_interference` y 5 pasos
    (más pasos agotan el tiempo de espera).
-6. Cargá cada unión en `movimientos` del control.json: sin eso `control.py` da FAIL.
+6. Cargá en `movimientos` del control.json cada unión que se mueve sola (no las rígidas ni las que arrastra un
+   vínculo): sin eso `control.py` da FAIL.
 
 ## Guion gráfico (las acciones NO siguen las uniones)
 - Antes: `drive_joint` a 0. Después: `save_document`.
