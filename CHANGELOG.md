@@ -18,12 +18,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
+- **Rosca:** una rosca corta se calcula 10 veces más rápido (de 2,8 a 0,3 s) y la del cuello de un frasco de 95 mm baja de 18,5 a 1,5 s.
 - **Empalme y chaflán:** volver a editar uno con cientos de bordes abre en la mitad de tiempo: de 0,32 a 0,16 s con 225 bordes.
 - **Cortar y unir:** dice cómo apoyar cada parte para imprimirla sin soportes.
 - **Listas de las tarjetas:** ocupan solo los renglones que necesitan.
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
 - **Asistente:** una falla pasajera de OpenCode ya no queda pegada hasta cerrar la app, los otros programas conectados a tu OpenCode o a tu Codex no se meten en el pedido, y el mensaje dice qué pasó.
 - **Render:** la imagen respeta las piezas ocultas, el corte y la transparencia; la vista elegida se guarda; una imagen demasiado grande avisa el máximo; «Volver a renderizar» repite el motor y guarda una copia nueva.
 - **Agentes de IA, render:** `omnicad render` usa la escena preparada en Render, y la imagen también puede ser JPG.
