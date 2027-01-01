@@ -1366,7 +1366,9 @@ class MoverCopiar(Comando):
             return False
         ids = set(p["cuerpos"])
         visores = getattr(getattr(panel.ctx.ventana, "area", None), "visores", None) or [panel.visor]
-        if any(r["cuerpo"] in ids for r in estado.roscas.values()) \
+        # «Separar» o una pose de unión ya corren el dibujo: pisarlo lo perdía al soltar
+        if any(set(v.transformaciones) - set(v._movidos) for v in visores) \
+                or any(r["cuerpo"] in ids for r in estado.roscas.values()) \
                 or any(c[0] in ids for v in visores for c in getattr(v, "caras_pintadas", ())):
             return False
         try:

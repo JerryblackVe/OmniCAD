@@ -115,3 +115,16 @@ def test_aceptar_con_el_asa_agarrada_no_reusa_la_malla_vieja(ventana):
     p.aceptar()
     final = ventana.doc.estado_en(ventana.doc.marcador).cuerpos[cid].forma
     assert np.allclose(_malla_vista(ventana.visor, cid).min(0), geo.caja_envolvente(final)[0], atol=1e-3)
+
+
+def test_con_el_dibujo_ya_corrido_va_el_camino_normal(ventana):
+    """«Separar» y las poses de uniones corren el dibujo: la vía rápida no lo pisa."""
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    cid = next(iter(ventana.doc.estado_final.cuerpos))
+    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}])
+    p.set_valor("dx", "5 mm")
+    p._t_previa.stop()
+    ventana.visor.transformaciones = {cid: np.eye(4)}
+    assert not p.comando.previa_arrastre(p, p.comando.construir(p.valores, p.ctx))
+    ventana.visor.transformaciones = {}
+    assert p.comando.previa_arrastre(p, p.comando.construir(p.valores, p.ctx))
