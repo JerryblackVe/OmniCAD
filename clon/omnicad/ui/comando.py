@@ -1840,6 +1840,9 @@ class PanelComando(QFrame):
 
     def _seccion_alternada(self, abierta):
         (_SECCIONES_ABIERTAS.add if abierta else _SECCIONES_ABIERTAS.discard)(self.comando.CLAVE)
+        if abierta:                          # B-1108: se asienta de nuevo bajo el ViewCube en vez de crecer hacia arriba
+            self.pie_y = None
+            self._t_pie.start()
         self._reubicar()                     # plegar no recalcula la vista previa: solo cambia lo que se ve
         if abierta:
             QTimer.singleShot(0, self, self._mostrar_seccion)

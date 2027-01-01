@@ -1155,6 +1155,10 @@ class MoverCopiar(Comando):
     def al_cambiar(self, panel, clave):
         if clave == "objeto":
             panel._pintar_filas()          # el botón vacío dice qué se elige en ese modo («Elegir componente»)
+        # P-709: con la pieza ya elegida, en «Trasladar» el clic siguiente da la dirección (como el eje en «Rotar»),
+        # no suma otro cuerpo
+        if clave == "tipo" and panel.valores.get("tipo") == "traslacion" and panel.valores.get("cuerpos"):
+            panel._activar(next(c for c in panel.campos if c.clave == "direccion"))
 
     def al_elegir(self, panel, clave):
         """P-709: en «Punto a posición» la posición nace donde está el punto elegido, no en 0, 0, 0 (se iba al origen)."""

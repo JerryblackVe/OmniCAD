@@ -61,3 +61,11 @@ def test_sin_desplazamiento_no_se_acepta(ventana, tipo):
     p._calcular_previa(en_ventana=True)
     assert not p.boton_ok.isEnabled()
     assert "no hay nada que mover" in p.mensaje.text()
+
+
+def test_en_trasladar_el_clic_siguiente_es_la_direccion(ventana):
+    cid = next(iter(ventana.doc.estado_final.cuerpos))
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}])
+    p.set_valor("tipo", "traslacion")
+    assert p.activa.clave == "direccion"

@@ -761,7 +761,9 @@ class Navegador(QFrame):
         # B-540: clic lento (otro clic sobre el mismo nombre, más pausado que un doble clic) renombra, como Fusion
         clave, ahora, intervalo = item.data(0, ROL_CLAVE), time.monotonic(), QApplication.doubleClickInterval()
         previo, self._ultimo_clic = self._ultimo_clic, (clave, ahora)
-        if item.data(0, ROL_TIPO) in RENOMBRABLES and previo[0] == clave and ahora - previo[1] > intervalo / 1000:
+        # Auditoría de Mover X1: un cuerpo o componente ya elegido no (se tocaba para moverlo y la «M» lo rebautizaba)
+        if (item.data(0, ROL_TIPO) in RENOMBRABLES and item.data(0, ROL_TIPO) not in ("cuerpo", "componente")
+                and previo[0] == clave and ahora - previo[1] > intervalo / 1000):
             self._clic_lento = clave
             QTimer.singleShot(intervalo, lambda: self._clic_lento == clave and (it := self.item(clave)) is not None
                               and self.renombrar_en_linea(it))
