@@ -20,7 +20,8 @@ from . import registrar
 
 class MoverFacil(Comando):
     CLAVE, TITULO, ICONO = "mover_facil", "Mover fácil", "mover_facil"
-    AYUDA = ("Arrastrá la pieza, o tocá un lado, un borde, una esquina o un agujero: se ve sobre qué gira. "
+    AYUDA = ("Arrastrá la pieza y escribí cuántos milímetros; en diagonal, la flecha la sube y la baja. Tocá un lado, un "
+             "borde, una esquina o un agujero: se ve sobre qué gira. "
              "«Llevar a…» la pega a otra y Ctrl+Z vuelve un paso. Mayús: giro libre. Alt: de a 0,1 y sin imán.")
     SIN_OP = True            # no recalcula mientras se arrastra: la vista se mueve sola y el paso se crea al aceptar
     ERROR_EN_UN_RENGLON = True
@@ -110,7 +111,8 @@ class MoverFacil(Comando):
             antes = c._foto()
             campo = int(np.argmax(np.abs(pos - c.pos)))
             c.avisar_metida(pos)
-            c.caja_medida.setModified(False)
+            for caja in c.cajas:
+                caja.setModified(False)
             eje = c.giro_cambiado(pos)
             if eje is not None:                         # la medida sigue lo último que se cambió
                 c.parte = None

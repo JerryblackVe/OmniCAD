@@ -1,0 +1,182 @@
+# -*- coding: utf-8 -*-
+# ruff: noqa: F811  (el fixture `abrir` llega importado)
+"""«Mover fácil» sin la flecha de la cara: se arrastra la pieza, la medida sale de donde se la agarró, al soltar queda
+abierto el número y en diagonal hay una flecha para subir y bajar. Con mouse y teclado simulados."""
+import numpy as np
+import pytest
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
+from PySide6.QtGui import QPolygonF
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication
+
+from test_mover_facil import PIEZA, _arrastrar, _iso, _mouse, _toque, abrir  # noqa: F401
+
+
+def _tirar(v, desde, corr, mods=Qt.NoModifier):
+    """Agarra en el punto `desde` del mundo y lo lleva `corr` milímetros."""
+    desde = np.asarray(desde, float)
+    _arrastrar(v, v.visor.proyectar(desde), v.visor.proyectar(desde + corr), mods)
+
+
+def _elegida(abrir, **pieza):
+    v, p, c = abrir(**pieza)
+    c.elegir(PIEZA)
+    return v, p, c
+
+
+def _teclear(texto, tecla=Qt.Key_Return):
+    """Como una persona: a lo que tenga el foco."""
+    if texto:
+        QTest.keyClicks(QApplication.focusWidget(), texto)
+    if tecla is not None:
+        QTest.keyClick(QApplication.focusWidget(), tecla)
+    QApplication.processEvents()
+
+
+def _abiertas(c):
+    return [(k.nombre.text(), k.text()) for k in c.cajas if k.isVisible()]
+
+
+def test_1_tocar_un_lado_no_saca_ninguna_flecha_y_la_pieza_se_arrastra(abrir):
+    v, _p, c = _elegida(abrir)
+    _iso(v)
+    _toque(v, v.visor.proyectar((90, 0, 7)))                       # el costado derecho
+    assert c.parte["tipo"] == "lado" and c.asas["arco"] and "flecha" not in c.asas
+    afuera = v.visor.proyectar((97, 0, 7.5))                       # donde estaba la flecha, ya fuera de la pieza
+    assert c.que_hay(afuera)[0] != "flecha"
+
+
+@pytest.mark.parametrize("y", [-8.0, 0.0, 8.0], ids=["adelante", "medio", "atras"])
+def test_2_la_medida_sale_de_donde_se_toco(abrir, y):
+    v, _p, c = _elegida(abrir)
+    donde = np.array([83.0, y, 15.0])
+    _tirar(v, donde, (0, 25, 0))
+    assert np.allclose(c.pos[:3], (0, 25, 0))
+    for punta, mundo in ((c.linea[0], donde), (c.linea[-1], donde + (0, 25, 0))):
+        d = punta - v.visor.proyectar(mundo)
+        assert np.hypot(d.x(), d.y()) < 2
+    assert _abiertas(c) == [("↔", "25 mm")] and c.fantasma is not None        # las rayitas: donde estaba
+
+
+def test_2_mientras_se_arrastra_ya_dice_los_milimetros(abrir):
+    v, _p, c = _elegida(abrir)
+    a = v.visor.proyectar((83, 3, 15))
+    _mouse(v, QEvent.MouseButtonPress, a)
+    _mouse(v, QEvent.MouseMove, v.visor.proyectar((95, 3, 15)))
+    assert _abiertas(c) == [("↔", "12 mm")] and c.linea
+    _mouse(v, QEvent.MouseButtonRelease, v.visor.proyectar((95, 3, 15)))
+
+
+def test_3_al_soltar_se_escribe_el_total_y_enter_lo_aplica(abrir):
+    v, p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (0, 25, 0))
+    caja = c.caja_medida
+    assert caja.hasFocus() and caja.selectedText() == "25"
+    _teclear("30")
+    assert np.allclose(c.pos[:3], (0, 30, 0)) and v.panel is p and _abiertas(c) == [("↔", "30 mm")]
+    assert v.visor.hasFocus()
+    _tirar(v, (83, 33, 15), (0, 10, 0))                            # otro gesto: el total es desde antes de ESTE
+    _teclear("4")
+    assert np.allclose(c.pos[:3], (0, 34, 0))
+    _teclear("", Qt.Key_Return)                                    # el segundo Enter (ya sobre el dibujo) acepta
+    assert v.panel is None
+
+
+def test_3_la_unidad_escrita_manda_y_un_numero_malo_avisa_sin_mover(abrir):
+    v, _p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    _teclear("1 cm")
+    assert np.allclose(c.pos[:3], (10, 0, 0)), c.cartel
+    for malo, motivo in (("hola", "Escribí un número"), ("1e9", "muy grande"), ("", "Escribí un número")):
+        c.caja_medida.setFocus()
+        QApplication.processEvents()
+        _teclear(malo, None) if malo else _teclear("", Qt.Key_Backspace)      # "": borra el número marcado
+        _teclear("")
+        assert np.allclose(c.pos[:3], (10, 0, 0)) and motivo in c.cartel, (malo, c.cartel)
+        _teclear("", Qt.Key_Escape)
+        _tirar(v, (93, 3, 15), (1, 0, 0))                                      # abre de nuevo la ventanita
+        _tirar(v, (94, 3, 15), (-1, 0, 0))
+        assert np.allclose(c.pos[:3], (10, 0, 0))
+
+
+def test_3_suprimir_recien_soltada_sigue_abriendo_suprimir(abrir):
+    v, p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    v.activateWindow()
+    QTest.keyClick(QApplication.focusWidget(), Qt.Key_Delete)
+    QApplication.processEvents()
+    assert v.panel is not p and len(v.doc.operaciones) == 3                    # lo movido quedó y abre «Suprimir»
+
+
+def test_3_escape_cierra_la_ventanita_y_no_pierde_lo_movido(abrir):
+    v, p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    _teclear("99", Qt.Key_Escape)
+    assert v.panel is p and np.allclose(c.pos[:3], (25, 0, 0)) and not _abiertas(c) and not c.linea
+
+
+def test_3_con_la_ventanita_abierta_siguen_andando_ctrl_z_y_ctrl_flechas(abrir):
+    v, p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    QTest.keyClick(QApplication.focusWidget(), Qt.Key_Up, Qt.ControlModifier)
+    assert c.pos[2] == pytest.approx(1)
+    QTest.keyClick(QApplication.focusWidget(), Qt.Key_Z, Qt.ControlModifier)
+    QTest.keyClick(QApplication.focusWidget(), Qt.Key_Z, Qt.ControlModifier)
+    assert v.panel is p and np.allclose(c.pos, 0) and not c.linea
+
+
+def test_4_casi_derecho_se_endereza_y_queda_una_sola_medida(abrir):
+    v, _p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 2, 0))
+    assert np.allclose(c.pos[:3], (25, 0, 0)) and _abiertas(c) == [("↔", "25 mm")]
+    _tirar(v, (108, 3, 15), (1, 20, 0))
+    assert np.allclose(c.pos[:3], (25, 20, 0)) and _abiertas(c) == [("↔", "20 mm")]
+
+
+def test_4_en_diagonal_hay_dos_ventanitas_y_tab_pasa_a_la_otra(abrir):
+    v, _p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 15, 0))
+    assert _abiertas(c) == [("→ Derecha", "25 mm"), ("↗ Atrás", "15 mm")]
+    una, otra = c.cajas[:2]
+    assert una.hasFocus() and not una.geometry().intersects(otra.geometry())
+    _teclear("40", Qt.Key_Tab)
+    assert otra.hasFocus() and otra.selectedText() == "15" and np.allclose(c.pos[:2], (25, 15))
+    _teclear("5")
+    assert np.allclose(c.pos[:3], (40, 5, 0))
+    assert _abiertas(c) == [("→ Derecha", "40 mm"), ("↗ Atrás", "5 mm")]
+
+
+def test_5_al_tocar_se_ve_el_cero_grados(abrir):
+    v, _p, c = _elegida(abrir)
+    for donde in ((85, 3, 15), (90, 4, 15), (90, 10, 15)):         # lado, borde y esquina
+        _toque(v, v.visor.proyectar(donde))
+        assert _abiertas(c) == [("↻", "0°")], donde
+
+
+def _mirar(v, c, vista):
+    v.visor.vista(vista, encuadrar=False)
+    v.visor.objetivo = np.array([60.0, 0.0, 20.0])
+    v.visor.update()
+    c.refrescar()
+    QApplication.processEvents()
+
+
+def test_6_solo_en_diagonal_hay_flecha_para_subir_y_bajar(abrir):
+    v, _p, c = _elegida(abrir, z=20)
+    for vista in ("arriba", "frente", "derecha"):
+        _mirar(v, c, vista)
+        assert c.flecha is None, vista
+    _mirar(v, c, "iso")
+    base, punta = c.flecha
+    assert punta.y() < base.y() and punta.x() == pytest.approx(base.x(), abs=1)        # vertical
+    assert max(base.y(), punta.y()) < v.visor.proyectar((80, 0, 35)).y()               # arriba de la pieza
+    _toque(v, v.visor.proyectar((90, 10, 35)))                                         # una esquina de arriba
+    base, punta = c.flecha
+    hueco = QRectF(punta, base).normalized().adjusted(-13, -13, 13, 13)
+    assert not QPolygonF(c.asas["arco"]).boundingRect().intersects(hueco)
+    medio = (base + punta) / 2
+    _arrastrar(v, medio, medio + QPointF(0, -c._z_en_pantalla().y() * 6))             # para abajo
+    assert np.allclose(c.pos[:3], (0, 0, -6)), c.pos
+    assert _abiertas(c) == [("↕", "6 mm")] and c.linea
+    _teclear("15")
+    assert np.allclose(c.pos[:3], (0, 0, -15))

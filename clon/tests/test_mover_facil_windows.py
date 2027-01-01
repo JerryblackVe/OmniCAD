@@ -35,7 +35,6 @@ def test_f1_ctrl_z_en_un_documento_recien_abierto(abrir, gesto):
     if gesto == "arrastre":
         _arrastrar_pieza(v, c, 10, 25)
     else:
-        _toque(v, v.visor.proyectar((83, 3, 15)))
         _asa(v, c, "flecha", mm=10)
     assert c.movida() and v.acciones["deshacer"].isEnabled()
     _ctrl_z(v)
@@ -175,7 +174,7 @@ def test_f7_una_malla_no_es_un_disco_y_un_toque_da_un_lado(abrir, tmp_path):
         _tocar(v, centro + corre)
         assert c.parte is None or c.parte["tipo"] == "lado", (corre, c.parte)
     _tocar(v, centro + (0, 0, 10))
-    assert c.parte["tipo"] == "lado" and c.asas["flecha"]
+    assert c.parte["tipo"] == "lado" and c.asas["arco"]
 
 
 def test_f8_en_una_pieza_chica_las_flechas_no_la_tapan(abrir):
@@ -185,7 +184,7 @@ def test_f8_en_una_pieza_chica_las_flechas_no_la_tapan(abrir):
     _toque(v, v.visor.proyectar((80, 0, 2)))
     assert c.parte["tipo"] == "lado"
     pieza = _rect_pieza(v, c).adjusted(-6, -6, 6, 6)
-    assert not QPolygonF(c.asas["flecha"]).boundingRect().intersects(pieza)
+    assert not QPolygonF(list(c.flecha)).boundingRect().adjusted(-13, -13, 13, 13).intersects(pieza)
     assert not any(pieza.contains(q.toPoint()) for q in c.asas["arco"])       # el anillo la rodea, no la cruza
     centro = v.visor.proyectar((80, 0, 1))
     assert c.que_hay(centro)[0] == "pieza"
@@ -365,7 +364,8 @@ def test_nada_queda_suelto_al_soltar_ni_al_tocar_afuera(abrir):
     assert c.olvidar.isActive()
     c.olvidar.stop()
     c.olvidar.timeout.emit()
-    assert not _numero_a_la_vista(c) and not c.cartel and not c.guias and "mover_facil_guias" not in v.visor._capas
+    assert _numero_a_la_vista(c)                              # el número queda abierto; lo dicho y las guías, no
+    assert not c.cartel and not c.guias and "mover_facil_guias" not in v.visor._capas
     _arrastrar_pieza(v, c, 30, 20)
     vacio = QPointF(200, v.visor.height() - 200)
     _toque(v, vacio)
@@ -501,7 +501,7 @@ def test_el_numero_junto_al_arco_no_pasa_de_una_vuelta(abrir, giro):
     c.elegir(PIEZA)
     for _ in range(5):
         c.gesto(c.girar, giro)
-    assert c.valor_medida()[1] == f"{(5 * giro) % 360}°", c.valor_medida()      # de 0 a 360
+    assert c.medidas()[0][2] == f"{(5 * giro) % 360}°", c.medidas()      # de 0 a 360
     assert np.isclose((c.pos[5] - giro + 180) % 360, 180)   # la pieza quedó donde la dejó el último cuarto
     assert c.escribir_medida("100")                         # lo escrito es en cuánto queda, de 0 a 360
     assert np.isclose((c.pos[5] - 100 + 180) % 360, 180), c.pos

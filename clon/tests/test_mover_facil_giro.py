@@ -99,7 +99,6 @@ def test_un_lado_gira_sobre_el_medio_de_ese_lado(abrir):
     c.boton_frenar.setChecked(False)
     _tocar(v, (90, 2, 7))                                  # el lado derecho
     assert c.parte["tipo"] == "lado" and np.allclose(c.eje_de_la_parte()[0], (90, 0, 7.5)), c.eje_de_la_parte()
-    assert c.asas["flecha"]
     _por_todos_los_caminos(v, c)
 
 
@@ -275,21 +274,18 @@ def test_el_disco_de_canto_es_una_raya_y_se_arrastra_a_lo_largo(abrir):
     _mouse(v, QEvent.MouseButtonRelease, donde + QPointF(radio, 80))
 
 
-def test_mientras_se_arrastra_la_flecha_el_disco_queda_con_la_pieza(abrir):
+def test_arrastrando_la_flecha_de_subir_la_pieza_va_con_la_mano_y_el_disco_se_va(abrir):
     v, _p, c = abrir()
-    _vista(v, "arriba")
     c.elegir(PIEZA)
-    _tocar(v, (83, 2, 15))                                 # el lado de arriba
-    c.escribir(np.zeros(6))
     _vista(v, "iso")
-    a, b = c.asas["flecha"]
-    medio, punto = (a + b) / 2, QPointF(c.asas["punto"])
+    _tocar(v, (83, 2, 15))                                 # el lado de arriba
+    a, b = c.flecha
+    medio = (a + b) / 2
     _mouse(v, QEvent.MouseButtonPress, medio)
-    _mouse(v, QEvent.MouseMove, medio + c.asas["direccion"] * (20 * c.asas["ppm"]))
-    assert c.pos[2] > 10 and (QPointF(c.asas["punto"]) - punto).manhattanLength() < 1     # la pieza se ve donde empezó
-    _mouse(v, QEvent.MouseButtonRelease, medio + c.asas["direccion"] * (20 * c.asas["ppm"]))
-    assert (QPointF(c.asas["punto"]) - punto).manhattanLength() > 20
-    assert v.visor.rect().contains(QRect(c.asas["punto"].toPoint(), c.asas["punto"].toPoint()))
+    _mouse(v, QEvent.MouseMove, medio + c._z_en_pantalla() * 20)
+    assert c.pos[2] == 20 and c.parte is None and c.asas is None
+    assert np.allclose(v.visor.transformaciones[PIEZA][:3, 3], (0, 0, 20))
+    _mouse(v, QEvent.MouseButtonRelease, medio + c._z_en_pantalla() * 20)
 
 
 def test_deshacer_devuelve_tambien_la_cuenta_del_giro(abrir):

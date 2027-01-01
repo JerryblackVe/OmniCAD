@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 from omnicad import api
 from omnicad.nucleo import mover_facil as mf
 
-from test_mover_facil import (BASE, PIEZA, _arrastrar_pieza, _asa, _escribir_en_tarjeta, _iso, _tocar, _toque,  # noqa: F401
+from test_mover_facil import (BASE, PIEZA, _arrastrar, _arrastrar_pieza, _escribir_en_tarjeta, _iso, _tocar, _toque,  # noqa: F401
                               abrir)
 
 R = 6.849
@@ -108,15 +108,11 @@ def test_un_agujero_ciego_frena_en_el_fondo(abrir):
     assert mf.caja(c.pieza, c.pos)[0][0] == pytest.approx(-2, abs=0.02), c.cartel
 
 
-def test_con_la_flecha_y_escribiendo_el_numero_entra(abrir):
+def test_arrastrando_y_escribiendo_el_numero_entra(abrir):
     v, p, c = _perno(abrir)
     _iso(v)
-    _toque(v, v.visor.proyectar((63, 2, 10 + np.sqrt(R * R - 4))))       # la punta de afuera
-    _toque(v, v.visor.proyectar((63, 2, 10 + np.sqrt(R * R - 4)))) if c.parte is None else None
-    if c.parte is None or c.parte["tipo"] != "lado":
-        _toque(v, v.visor.proyectar((63, 1, 11)))
-    assert c.parte and c.parte["tipo"] == "lado", c.parte
-    _asa(v, c, "flecha", mm=-48)                    # lejos de donde el imán lo emparejaría
+    agarre = np.array([63.0, 1.0, 11.0])
+    _arrastrar(v, v.visor.proyectar(agarre), v.visor.proyectar(agarre + (-48, 0, 0)))    # lejos de donde el imán lo emparejaría
     assert c.pos[0] == pytest.approx(-48), c.cartel
     assert c.escribir_medida("52") and c.pos[0] == pytest.approx(-52) and c.cartel == ""
     _escribir_en_tarjeta(p, "dx", "33 mm")

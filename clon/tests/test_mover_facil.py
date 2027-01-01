@@ -110,11 +110,11 @@ def _toque(v, pos):
 
 
 def _asa(v, c, clave, mm=0.0, px=None):
-    """Arrastra la flecha `mm` en su dirección, o el arco `px` índices de su dibujo."""
+    """Arrastra la flecha de subir `mm`, o el arco `px` índices de su dibujo."""
     if clave == "flecha":
-        a, b = c.asas["flecha"]
+        a, b = c.flecha
         medio = (a + b) / 2
-        _arrastrar(v, medio, medio + c.asas["direccion"] * (mm * c.asas["ppm"]))
+        _arrastrar(v, medio, medio + c._z_en_pantalla() * mm)
     else:
         _arrastrar(v, c.asas["arco"][px[0]], c.asas["arco"][px[1]])
 
@@ -181,8 +181,8 @@ def test_la_pieza_limpia_no_muestra_nada_hasta_tocarla(abrir):
     assert c.resalte["texto"] == "Esta cara" and c.parte is None        # se resalta lo que se va a tocar
     _toque(v, v.visor.proyectar((85, 3, 15)))
     assert c.parte["tipo"] == "lado" and c.asas["arco"] and np.allclose(c.pos, 0)
-    assert c.asas["flecha"] is None          # desde arriba, el lado de arriba apunta a la cámara: no hay flecha
-    assert c.caja_medida.isVisible() and c.caja_medida.text() == "0 mm"
+    assert c.flecha is None                  # desde arriba, la flecha de subir apuntaría a la cámara
+    assert c.caja_medida.isVisible() and c.caja_medida.text() == "0°"
     assert "Tocá un lado, un borde o una esquina" not in [t for t, _d in c.carteles]
     _toque(v, QPointF(30, v.visor.height() - 30))                       # afuera: se va el asa
     assert c.parte is None and c.asas is None and c.caja_medida.isHidden()
@@ -202,7 +202,7 @@ def test_tocar_un_borde_y_una_esquina_dan_su_asa(abrir):
     c.elegir(PIEZA)
     _toque(v, v.visor.proyectar((90, 4, 45)))                           # el borde derecho de arriba
     punto, u = c.eje_de_la_parte()
-    assert c.parte["tipo"] == "borde" and c.asas["flecha"] is None
+    assert c.parte["tipo"] == "borde" and c.flecha is None
     assert np.allclose(np.abs(u), (0, 1, 0)) and np.allclose(punto[[0, 2]], (90, 45))
     _toque(v, v.visor.proyectar((90, 10, 45)))
     punto, u = c.eje_de_la_parte()
@@ -268,12 +268,12 @@ def test_la_medida_se_escribe_con_valores_raros(abrir):
     assert escribir("1 cm") == [0, 10, 0]
     assert escribir("0") == [0, 0, 0]
     assert escribir("-5") == [0, -5, 0]
-    assert escribir("12,5 mm") in ([0, 12.5, 0], [0, -5, 0])
+    assert escribir("12,5 mm") == [0, -12.5, 0]               # para el lado al que ya iba
     antes = np.round(c.pos[:3], 3).tolist()
     for malo, motivo in (("", "Escribí un número"), ("hola", "Escribí un número"), ("1e9", "muy grande")):
         assert escribir(malo) == antes and motivo in c.cartel, malo
     c.subir(3)
-    assert c.valor_medida() == ("Altura sobre la cama", "3 mm")
+    assert c.medidas() == [("Altura sobre la cama", "↕", "3 mm")]
     assert escribir("-2")[2] == 3 and "debajo de la cama" in c.cartel
 
 
@@ -311,25 +311,10 @@ def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
     v.visor.objetivo = np.array([35.0, 0, 20])
     c.refrescar()
     QApplication.processEvents()
-    _toque(v, v.visor.proyectar((85, 3, 15)))                     # el lado de arriba: la flecha sube
     _asa(v, c, "flecha", mm=20)
     assert c.pos[2] == pytest.approx(20) and p.valores["altura"] == "20 mm" and c.caja_medida.text() == "20 mm"
     assert c.escribir_medida("5") and c.pos[2] == pytest.approx(5)
     assert not c.escribir_medida("-2") and "debajo de la cama" in c.cartel
-
-
-def test_la_flecha_de_un_costado_corre_por_su_perpendicular(abrir):
-    v, _p, c = abrir()
-    v.visor.vista("iso")
-    v.visor.objetivo = np.array([35.0, 0, 0])
-    c.elegir(PIEZA)
-    _toque(v, v.visor.proyectar((90, 0, 7)))                      # el costado derecho
-    assert c.parte["tipo"] == "lado" and np.allclose(c.eje_de_la_parte()[1], (1, 0, 0))
-    _asa(v, c, "flecha", mm=15)
-    assert np.allclose(c.pos, [15, 0, 0, 0, 0, 0]) and c.caja_medida.text() == "15 mm"
-    _asa(v, c, "flecha", mm=-25)                                  # para el otro lado, sin negativos
-    assert np.allclose(c.pos[0], -10) and c.caja_medida.text() == "10 mm"
-    assert c.escribir_medida("4") and c.pos[0] == pytest.approx(-4)
 
 
 def test_apoyar_baja_a_la_cama_o_sobre_lo_que_haya(abrir):
@@ -520,7 +505,7 @@ def test_girar_no_la_sube_ni_la_baja_aunque_pase_la_cama(abrir):
     c.elegir(PIEZA)
     assert _girar(c, 45, 0) and np.allclose(c.pos[:3], 0) and c.altura(c.pos) < -4
     assert c.cartel == "" and c.aviso_cama == "Pasa la cama" and c.boton_apoyar_aviso.isVisible()
-    assert c.valor_medida() == ("Cuánto giró", "45°")
+    assert c.medidas() == [("Cuánto giró", "↻", "45°")]
     assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90) and np.allclose(c.pos[:3], 0)
     _boton(c, c.boton_apoyar_aviso)
     assert c.altura(c.pos) == pytest.approx(0, abs=1e-6) and c.aviso_cama == "" and c.boton_apoyar_aviso.isHidden()
@@ -1105,7 +1090,7 @@ def test_volver_cambiando_de_eje_deja_la_cuenta_en_cero(abrir):
     assert _barra(c) == "15°"
 
 
-# ---------------------------------------------------------------- B-2601: la flecha sigue la perpendicular del lado
+# ---------------------------------------------------------------- B-2601: la flecha sigue a la pieza con la vista rodada
 def _rodar(v, grados):
     a, R = np.radians(grados), v.visor.R.copy()
     v.visor.R = np.array([np.cos(a) * R[0] + np.sin(a) * R[1], np.cos(a) * R[1] - np.sin(a) * R[0], R[2]])
@@ -1114,16 +1099,15 @@ def _rodar(v, grados):
 
 
 @pytest.mark.parametrize("rodado", [0, 40, -90])
-def test_la_flecha_sigue_al_lado_con_la_vista_rodada(abrir, rodado):
+def test_la_flecha_de_subir_sigue_la_altura_con_la_vista_rodada(abrir, rodado):
     v, _p, c = abrir()
     v.visor.vista("iso")
     v.visor.objetivo = np.array([35.0, 0, 20])
     c.elegir(PIEZA)
     _rodar(v, rodado)
-    _toque(v, v.visor.proyectar((85, 3, 15)))
     centro = np.array([80.0, 0, 15])
     z = v.visor.proyectar(centro + (0, 0, 10)) - v.visor.proyectar(centro)
-    base, punta = c.asas["flecha"]
+    base, punta = c.flecha
     u, z = np.array([(punta - base).x(), (punta - base).y()]), np.array([z.x(), z.y()])
     assert u @ z / np.linalg.norm(u) / np.linalg.norm(z) == pytest.approx(1, abs=1e-3)
     assert c.que_hay((base + punta) / 2)[0] == "flecha"
@@ -1197,7 +1181,7 @@ def test_ctrl_z_y_el_boton_deshacen_un_gesto_sin_cerrar(abrir):
 def test_deshacer_un_numero_escrito_la_tarjeta_y_copiar(abrir):
     v, p, c = abrir()
     c.elegir(PIEZA)
-    _toque(v, v.visor.proyectar((85, 3, 15)))
+    c.gesto(c.subir, 1)
     c.caja_medida.setFocus()
     c.caja_medida.setText("12")
     c.caja_medida.setModified(True)
@@ -1211,6 +1195,8 @@ def test_deshacer_un_numero_escrito_la_tarjeta_y_copiar(abrir):
     _ctrl_z(v)
     assert c.pos[0] == 0 and c.pos[2] == pytest.approx(12)
     _ctrl_z(v, c.caja_medida)                           # con el foco en el número
+    assert v.panel is p and c.pos[2] == pytest.approx(1)
+    _ctrl_z(v, c.caja_medida)
     assert v.panel is p and np.allclose(c.pos, 0)
 
 
@@ -1291,7 +1277,7 @@ def test_una_pieza_redonda_siempre_tiene_que_tocar(abrir, tipo, args, toque):
         centro = (mn + mx) / 2
         toque = centro + 10 * np.array([0.35, -0.75, 0.55]) / np.linalg.norm([0.35, -0.75, 0.55])
     _tocar(v, toque)
-    assert c.parte is not None and c.parte["tipo"] == "lado" and c.asas["flecha"] and c.asas["arco"], c.parte
+    assert c.parte is not None and c.parte["tipo"] == "lado" and c.flecha and c.asas["arco"], c.parte
     _asa(v, c, "arco", px=(3, 12))
     assert not np.allclose(c.pos, 0)
 
@@ -1504,7 +1490,7 @@ def test_con_la_camara_girada_se_toca_lo_que_se_ve(abrir, azimut, elevacion):
     centro[k] += np.sign(ojo[k]) * 10
     _tocar(v, tuple(centro + (3 * (k == 1), 3 * (k == 0), 0)))
     assert c.parte["tipo"] == "lado" and np.isclose(c.parte["r"]["d"][k], np.sign(ojo[k]))
-    assert c.asas["flecha"] and c.asas["arco"]
+    assert c.flecha and c.asas["arco"]
 
 
 @pytest.mark.parametrize("ancho,alto", [(1280, 720), (1400, 850)])
@@ -1528,7 +1514,7 @@ def test_en_las_vistas_rectas_el_asa_esta_a_la_vista(abrir, vista, punto):
     v.visor.camara_cambiada.emit()
     QTest.qWait(400)                                                 # la vista llega animada
     _tocar(v, punto)
-    assert c.parte["tipo"] == "lado" and c.asas["flecha"] is None       # apunta a la cámara: no se ofrece
+    assert c.parte["tipo"] == "lado" and c.flecha is None       # de frente, de costado y desde arriba no hay flecha
     pts = c.asas["arco"]
     assert max(np.hypot(q.x() - pts[0].x(), q.y() - pts[0].y()) for q in pts) > 40
 
