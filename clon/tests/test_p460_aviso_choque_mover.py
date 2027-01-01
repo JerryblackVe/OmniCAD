@@ -29,7 +29,10 @@ def _soltar(p, dx):
     g.escribir({"dx": dx})
     p._t_previa.stop()
     p._calcular_previa_ahora(en_ventana=True)       # como si venciera el reloj antes de soltar
+    assert "Choca" not in p.mensaje.text()          # con el asa agarrada no se avisa
     g.soltar()
+    p._t_previa.stop()
+    p._calcular_previa(en_ventana=True)             # al soltar va la forma exacta, y con ella el aviso
 
 
 def test_aviso_de_choque_solo_al_soltar(ventana):

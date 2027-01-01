@@ -488,6 +488,10 @@ class Comando:
         P. ej. lo que quedó de la cara en la rosca modelada (P-145)."""
         return None
 
+    def previa_arrastre(self, panel, op):
+        """Vista previa barata con un asa agarrada, sin calcular el paso. True = ya está a la vista."""
+        return False
+
     def previa_vista(self, ctx, v, op):
         """Dibujo extra de la vista previa ([primitivas] de `visor.set_capa`), p. ej. el agujero en rojo.
         Se calcula junto con la vista previa del modelo (no en cada movimiento del ratón)."""
@@ -1230,6 +1234,7 @@ class PanelComando(QFrame):
         self._t_fina = QTimer(self, singleShot=True, interval=120)
         self._t_fina.timeout.connect(self._pedir_fina)
         self._prisma_previa = None
+        self._previa_rapida = False     # G1: a la vista hay un dibujo movido; al soltar el asa se calcula la forma exacta
         self._prisma_fallo = None       # B-453: firma cuya plantilla barata no se pudo armar (va la previa normal)
         self.confirmar = None       # función(op) de la ventana: aplica y devuelve False si el editor debe seguir abierto
 
@@ -2674,6 +2679,14 @@ class PanelComando(QFrame):
             return
         arrastrando = self.manipuladores is not None and self.manipuladores.arrastrando
         aparte = not en_ventana and (self._hijo_previa is not None or self._previa_pesada(op))
+        # G1 (Mover): con el asa agarrada se mueve el dibujo ya hecho; la forma exacta se calcula al soltar
+        if arrastrando and self.comando.previa_arrastre(self, op):
+            if self._hijo_previa is not None:
+                self._pendiente_hijo = op
+            self._previa_ok = self._previa_rapida = True
+            self._mostrar("")
+            return
+        self._previa_rapida = False
         # FL-2: el prisma se ve al instante al arrastrar y mientras la forma exacta se calcula aparte, que lo reemplaza
         if arrastrando or aparte:
             try:

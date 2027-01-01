@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Comandos de SÓLIDO › MODIFICAR con diálogo al estilo Fusion."""
+import logging
 from itertools import product
 
 from PySide6.QtCore import Qt
@@ -26,6 +27,8 @@ from . import registrar
 from .aspecto import Aspecto  # noqa: F401  (el comando vive en aspecto.py; se sigue pudiendo importar desde acá)
 from .comunes import OPCIONES_OPERACION, evaluar_o_cero
 from .crear import EJE_GIRO, _campo_holgura, _holgura_3d, _holgura_paso
+
+log = logging.getLogger(__name__)
 
 # B-1197: un clic en una cara o arista toma su punto con sentido más cercano («punto_cara»), no la cara entera
 PUNTO_MOVER = {"vertice", "punto", "cara", "arista", "forzado", "punto_cara"}
@@ -1325,6 +1328,36 @@ class MoverCopiar(Comando):
             p["marco_pieza"] = primero
         return self.crear_op(OpMover, v, ctx, **p)
 
+    def _base(self, visor, cid, forma):
+        """La malla del original de `cid`, hecha una sola vez por tarjeta: la sombra y el arrastre la reusan."""
+        bases = self.__dict__.setdefault("_bases", {})
+        datos = bases.get(cid)
+        if datos is None or datos[0] is not forma:
+            datos = bases[cid] = visor._cache.get(id(forma)) or visor.datos_cuerpo(forma)
+        return datos
+
+    def previa_arrastre(self, panel, op):
+        """G1: mover no cambia la forma: con el asa agarrada se corre la malla que ya está. False = no se puede (copia,
+        caras, bocetos, componentes, algo pegado al cuerpo o cualquier falla) y va la vista previa de siempre."""
+        p, estado = op.p, panel.ctx.estado
+        if p.get("copiar") or p.get("caras") or p.get("curvas_boceto") or p.get("bocetos") or p.get("componentes") \
+                or not p.get("cuerpos") or any("ancla" in d for d in estado.lienzos.values()):
+            return False
+        ids = set(p["cuerpos"])
+        visores = getattr(getattr(panel.ctx.ventana, "area", None), "visores", None) or [panel.visor]
+        if any(r["cuerpo"] in ids for r in estado.roscas.values()) \
+                or any(c[0] in ids for v in visores for c in getattr(v, "caras_pintadas", ())):
+            return False
+        try:
+            formas = {i: estado.cuerpos[i].forma for i in p["cuerpos"]}
+            matriz = op.matriz(estado, panel.ctx, list(formas.values()))
+            for visor in visores:
+                visor.mover_dibujo({i: self._base(visor, i, f) for i, f in formas.items()}, matriz)
+        except Exception:  # noqa: BLE001 — vía rápida (B-453): ante cualquier falla va el camino normal, que dice el error
+            log.debug("arrastre rápido de Mover", exc_info=True)
+            return False
+        return True
+
     def manipuladores(self, ctx, v):
         """Las asas de `_asas` más el fantasma del original y la regla en vivo (P-454)."""
         asas = self._asas(ctx, v)
@@ -1358,10 +1391,10 @@ class MoverCopiar(Comando):
             d = np.array([g.valor("dx"), g.valor("dy"), g.valor("dz")]) @ E
             ang = float(np.linalg.norm([g.valor("rx"), g.valor("ry"), g.valor("rz")])) if tipo == "libre" else 0.0
             return d, ang
-        tris = []
+        tris, visor = [], getattr(ctx.ventana, "visor", None)
         for c in ids:
             try:
-                tris.append(geo.teselar(ctx.estado.cuerpos[c].forma)[0])
+                tris.append(self._base(visor, c, ctx.estado.cuerpos[c].forma)[1])
             except Exception:  # noqa: BLE001 — un cuerpo que no se tesela no frena la sombra de los demás
                 continue
         return [*asas, mp.FantasmaMover(caja, valores, np.concatenate(tris) if tris else None)]

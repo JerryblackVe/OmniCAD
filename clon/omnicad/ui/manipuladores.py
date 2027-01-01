@@ -292,6 +292,7 @@ class Manipulador:
     """Base. `ident` identifica al manipulador entre recálculos (hover, arrastre, cajas)."""
     ident = ""
     GRUPO = "flechas"       # P-149: grupo de `estilo_asas` cuyo color, tamaño y opacidad lleva (flechas, anillo, puntos)
+    EN_HUELLA = True        # las cajas de valor no se ponen encima de su dibujo
 
     def esc(self, g, p):
         """Milímetros por píxel en `p` con el tamaño que la persona eligió para el grupo del asa."""
@@ -2026,6 +2027,7 @@ class FantasmaMover(Manipulador):
     no se ve nada. Las medidas van en los campos editables del visor (`Triada.cajas`)."""
     ident = "fantasma_mover"
     GRIS = (0.62, 0.64, 0.68)
+    EN_HUELLA = False      # G1: no es un asa; las cajas de valor esquivaban sus miles de puntos (260 ms por movimiento)
 
     def __init__(self, caja, valores, tris=None):
         self.caja, self.valores = (np.asarray(caja[0], float), np.asarray(caja[1], float)), valores
@@ -2174,7 +2176,8 @@ class GestorManipuladores(QObject):
             fondo, propias_estilo = _con_estilo(propias, m.GRUPO)
             contornos += fondo
             prims += propias_estilo
-            huella += propias
+            if m.EN_HUELLA:
+                huella += propias
         self._firma = self._firma_camara()
         self._huella = _huella(huella)
         self.visor.set_capa(CAPA, (contornos + prims) or None)
@@ -2809,7 +2812,7 @@ class GestorManipuladores(QObject):
         self.panel._choque_pendiente = True        # P-460: el aviso va con la previa exacta de lo soltado
         self.actualizar()          # B-360: rearma las asas con los topes del valor nuevo (el de la conicidad usa la distancia)
         self.enfocar_caja()                       # B-1203: tras soltar la flecha el teclado queda en la caja: Enter acepta
-        if getattr(self.panel, "_prisma_previa", None) is not None:
+        if getattr(self.panel, "_prisma_previa", None) is not None or getattr(self.panel, "_previa_rapida", False):
             self.panel._t_previa.start(0)  # el B-rep exacto reemplaza al estimado incluso sin otro movimiento
         elif not (getattr(self.panel, "_t_previa", None) and self.panel._t_previa.isActive() or getattr(self.panel, "_hijo_previa", None)):
             self.panel.avisar_choque()    # B-2582: con la previa en camino avisa ella (`_previa_lista`)
