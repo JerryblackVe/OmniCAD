@@ -3132,8 +3132,9 @@ class PanelComando(QFrame):
             else:                           # aviso, calculando e instrucción no son fallas (B-332)
                 registrar_aviso(origen="comando", comando=self.comando.CLAVE, mensaje=texto)
         self._uso_error = texto
-        corto = un_renglon(texto) if self.comando.ERROR_EN_UN_RENGLON else texto
-        if corto != texto or self.comando.ERROR_EN_UN_RENGLON:      # y que entre en el ancho del panel: un renglón de verdad
+        en_uno = self.comando.ERROR_EN_UN_RENGLON and tipo != "instruccion"    # lo que hay que hacer se lee entero
+        corto = un_renglon(texto) if en_uno else texto
+        if corto != texto or en_uno:      # y que entre en el ancho del panel: un renglón de verdad
             ancho = self.mensaje.maximumWidth() - 4
             corto = self.mensaje.fontMetrics().elidedText(corto, Qt.ElideRight, ancho) if ancho > 0 else corto
         poner_mensaje(self.icono_mensaje, self.mensaje, corto, tipo)
