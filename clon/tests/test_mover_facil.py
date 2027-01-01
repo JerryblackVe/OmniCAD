@@ -417,7 +417,7 @@ def test_girar_sobre_la_cama_no_la_atraviesa(abrir):
     _v, _p, c = abrir()                                  # 20×20×15 apoyada
     c.elegir(PIEZA)
     assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
-    assert c.cartel == "La subí para que no atraviese la cama"
+    assert c.cartel == "Sigue apoyada"
     assert c.valor_medida() == ("Inclinar", "45°")
     assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90)
 
@@ -797,7 +797,7 @@ def test_inclinar_apoyada_en_otra_sube_lo_justo(abrir):
     c.escribir(np.array([-80.0, 0, 10, 0, 0, 0]))                  # parada sobre la base
     assert c.girar(15, 0)
     assert not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras())
-    assert 10 - 0.01 <= c.altura(c.pos) <= 10.1 and np.isclose(c.altura(c.pos), round(c.altura(c.pos), 2)) and c.cartel == "La subí para que entre el giro"
+    assert c.altura(c.pos) == pytest.approx(10, abs=1e-6) and c.cartel == "Sigue apoyada"
 
 
 def _rect_pieza(v, c):
@@ -930,3 +930,45 @@ def test_centro_de_cara_a_centro_de_cara_apoya_y_centra_sobre_la_cama(abrir):
     assert np.allclose(union[0], (0, 0, 10), atol=0.01) and c.tocando(pos)
     mn, mx = mf.caja(c.pieza, pos)
     assert np.allclose((mn + mx)[:2] / 2, 0, atol=0.01) and np.isclose(mn[2], 10, atol=0.01)
+
+
+# ---------------------------------------------------------------- B-2598: apoyada sigue apoyada
+@pytest.mark.parametrize("apoyo,dx", [(0, 0), (10, -80)])                  # en la cama / parada sobre la base
+@pytest.mark.parametrize("pivote", [False, True])
+def test_la_apoyada_sigue_apoyada_en_todo_el_giro_y_vuelve_igual(abrir, apoyo, dx, pivote):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    c.escribir(np.array([dx, 0.0, apoyo, 0, 0, 0]))
+    if pivote:
+        c.poner_pivote(mf.caja(c.pieza, c.pos)[1])
+    antes = c.pos.copy()
+    for grados in (-15, -15, -15, 15, 15, 15):
+        assert c.girar(grados, 0), c.cartel
+        assert c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6), (grados, c.pos)
+    assert np.allclose(c.pos, antes, atol=1e-5), c.pos
+    assert c.girar(15, 0) and c.girar(15, 1) and c.altura(c.pos) == pytest.approx(apoyo, abs=1e-6)
+
+
+def test_la_apoyada_escrita_en_la_medida_y_en_la_tarjeta_con_pivote(abrir):
+    _v, p, c = abrir()
+    c.elegir(PIEZA)
+    c.poner_pivote(mf.caja(c.pieza, c.pos)[1])
+    c.girar(15, 0)
+    for texto in ("45", "0"):
+        assert c.escribir_medida(texto) and c.altura(c.pos) == pytest.approx(0, abs=1e-6), texto
+    assert np.allclose(c.pos, 0, atol=1e-5)
+    for texto in ("1", "18", "0"):
+        _escribir_en_tarjeta(p, "rx", texto)
+        assert c.altura(c.pos) == pytest.approx(0, abs=1e-6), texto
+    assert np.allclose(c.pos, 0, atol=1e-5)
+
+
+def test_la_que_empezo_en_el_aire_no_se_baja_sola(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    c.escribir(np.array([0.0, 0, 30, 0, 0, 0]))
+    assert c.girar(45, 0) and c.altura(c.pos) > 25 and c.girar(-45, 0)
+    assert np.allclose(c.pos, [0, 0, 30, 0, 0, 0], atol=1e-5)
+    c.escribir(np.array([0.0, 0, 1, 0, 0, 0]))                    # tan baja que el giro la hace tocar la cama
+    assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6) and c.girar(-45, 0)
+    assert np.allclose(c.pos, [0, 0, 1, 0, 0, 0], atol=1e-5)

@@ -134,7 +134,7 @@ class ControlMoverFacil(QObject):
         self.pivote = None                     # punto de giro en coordenadas de la pieza; None = su centro
         self.juntando = self.previa = None     # el paso de «Juntar» y la posición que muestra antes del segundo clic
         self.union = None                      # (punto, eje, clase) de lo último que se juntó
-        self._ancla = None                     # (punto de giro, pose que dio) del último giro escrito
+        self._ancla = None                     # del último giro: (pose que quedó, pose sin ajustar, altura, apoyos)
         self.fija = None                       # al editar un paso, su pieza
         self.resalte = None                    # el rasgo que se va a tocar
         self._rasgos, self._indices = {}, {}
@@ -268,17 +268,35 @@ class ControlMoverFacil(QObject):
         return int(np.argmax(dif)) if dif.max() > 0.006 else None
 
     def con_giro(self, pos):
-        """La pose actual con los giros de `pos`, sin que se mueva el punto de giro; si atraviesa la cama, subida."""
-        if self._ancla is not None and np.allclose(self._ancla[1], self.pos, atol=1e-6):
-            punto = self._ancla[0]     # «1», «18», «180»: cada tecla parte del mismo punto, aunque antes hubo que subirla
-        else:
-            punto = self.centro_giro()
-        meta = np.concatenate([self.pos[:3], pos[3:] % 360])
+        """La pose actual con los giros de `pos`, sin que se mueva el punto de giro (salvo para arriba o abajo)."""
+        libre, altura, apoyos = self._base_giro()
         local = self.pieza.centro if self.pivote is None else self.pivote
-        m = mf.matriz(self.pieza, meta)
-        meta[:3] += punto - (m[:3, :3] @ local + m[:3, 3])
-        meta[2] += max(self.piso() - self.altura(meta), 0.0)
-        self._ancla = (punto, meta.copy())
+        m = mf.matriz(self.pieza, libre)
+        punto = m[:3, :3] @ local + m[:3, 3]
+        libre = np.concatenate([libre[:3], pos[3:] % 360])
+        m = mf.matriz(self.pieza, libre)
+        libre[:3] += punto - (m[:3, :3] @ local + m[:3, 3])
+        meta = self._a_su_altura(libre, altura)
+        self._ancla = (meta.copy(), libre, altura, apoyos)
+        return meta
+
+    def _base_giro(self):
+        """(pose sin ajustar, altura a la que está apoyada o None, ids de las piezas que la sostienen). Vale la misma
+        mientras solo se gire: así volver a 0° la deja exactamente donde estaba, y cada tecla («1», «18») parte igual."""
+        if self._ancla is not None and np.allclose(self._ancla[0], self.pos, atol=1e-6):
+            return self._ancla[1:]
+        abajo = self.pos - (0, 0, 0.05, 0, 0, 0)
+        apoyos = {o.id for o in self.otras()
+                  if mf.chocan(self.pieza, abajo, o) and not mf.chocan(self.pieza, self.pos, o)}
+        altura = self.altura(self.pos)
+        return self.pos.copy(), altura if apoyos or abs(altura - self.piso()) < mf.CERCA else None, apoyos
+
+    def _a_su_altura(self, libre, altura):
+        """La apoyada sigue a su altura; la que estaba en el aire solo sube si atravesaría la cama."""
+        # shortcut: la apoyada en otra pieza guarda la altura; si al girar su punto más bajo cae fuera de esa pieza,
+        # queda al costado a esa altura. Para «caer» hasta tocar habría que bajarla con `frenar` en cada paso.
+        meta = libre.copy()
+        meta[2] += max(self.piso() - self.altura(meta), 0.0) if altura is None else altura - self.altura(meta)
         return meta
 
     def completar(self):
@@ -359,13 +377,15 @@ class ControlMoverFacil(QObject):
         self.modo, self.eje_giro = "giro", eje
         punto, u = union[:2] if union else (self.centro_giro(), EJES[eje])
         self.eje_giro = int(np.argmax(np.abs(u)))       # sobre una unión, la barra muestra el eje que de verdad gira
-        meta = mf.girar_sobre(self.pieza, self.pos, punto, u, grados)
-        subida = self.piso() - self.altura(meta)
-        if subida > 1e-6:
-            meta[2] += subida
+        libre, altura, apoyos = self._base_giro()
+        corrida = (0, 0, self.pos[2] - libre[2])           # cuánto hubo que subirla o bajarla en los pasos de antes
+        libre = mf.girar_sobre(self.pieza, libre, punto - corrida, u, grados)
+        meta = self._a_su_altura(libre, altura)
+        ajuste = meta[2] - libre[2]
         ignorar = self._encimadas() if ignorar is None else ignorar
         otras = [o for o in self.otras() if o.id not in ignorar]
-        otra = mf.giro_libre(self.pieza, self.pos, punto, u, grados, otras)
+        # lo que la sostiene no frena el recorrido: girar parada sobre ello es «cruzarlo», y se compensa con la altura
+        otra = mf.giro_libre(self.pieza, self.pos, punto, u, grados, [o for o in otras if o.id not in apoyos])
         if otra is None:
             otra = next((o for o in otras if mf.chocan(self.pieza, meta, o)), None)
         levantada = False
@@ -380,7 +400,9 @@ class ControlMoverFacil(QObject):
         self.angulo += grados
         self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
                        else "La subí para que entre el giro" if levantada
-                       else "La subí para que no atraviese la cama" if subida > 1e-6 else "")
+                       else "" if abs(ajuste) < 1e-6
+                       else "Sigue apoyada" if altura is not None else "La subí para que no atraviese la cama")
+        self._ancla = (meta.copy(), libre, altura, apoyos)
         self.guias = []
         self.escribir(meta)
         return True
