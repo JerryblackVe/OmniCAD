@@ -2112,3 +2112,54 @@ def test_b2555_un_paso_diminuto_avisa(activar, distancia):
     r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {"objetos": [caja], "cantidad": 3, "distancia": distancia}})
     print(r)
     assert "descartaron" in str(r) or "0,001" in str(r), r
+
+
+def test_b2577_enter_en_la_caja_del_anillo_acepta_sin_errores(ventana, caplog, monkeypatch):
+    """Enter en una caja de valor aplica y acepta en toda la app (B-468); el error interno de la auditoría era del arnés,
+    que le pedía la previa a la tarjeta ya cerrada."""
+    import sys
+
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comando import hit_desde_ref, hits_cuerpos
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.manipuladores import CajaValor
+
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *e: errores.append(e))
+    caja = _primitiva(api.Sesion(ventana.doc), x="30 mm")
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    panel.set_valor("objetos", hits_cuerpos(caja, panel.ctx.estado))
+    panel.set_valor("patron", "circular")
+    panel.set_valor("referencia", [hit_desde_ref({"tipo": "eje", "id": "Z"}, panel.ctx.estado)])
+    panel.set_valor("angulo", "40 deg")
+    ventana.visor.encuadrar()
+    QTest.qWait(600)
+    _esperar_previa(panel)
+    QTest.qWait(600)
+    g = panel.manipuladores                  # la caja del anillo aparece al agarrarlo
+    anillo = next(m for m in g.manips if "Anillo" in type(m).__name__)
+    p = QPointF(*map(float, g.pantalla([anillo.asa(g)])[0][0]))
+    for tipo, q, boton, botones in ((QEvent.MouseButtonPress, p, Qt.LeftButton, Qt.LeftButton),
+                                    (QEvent.MouseMove, p + QPointF(30, 20), Qt.NoButton, Qt.LeftButton),
+                                    (QEvent.MouseButtonRelease, p + QPointF(30, 20), Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(ventana.visor, QMouseEvent(tipo, q, ventana.visor.mapToGlobal(q), boton, botones, Qt.NoModifier))
+        QTest.qWait(100)
+    _esperar_previa(panel)
+    QTest.qWait(600)
+    q = QPointF(*map(float, g.pantalla([anillo.asa(g)])[0][0]))
+    QApplication.sendEvent(ventana.visor, QMouseEvent(QEvent.MouseMove, q, ventana.visor.mapToGlobal(q), Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+    QTest.qWait(600)
+    angulo = next(c for c in ventana.visor.findChildren(CajaValor) if c.isVisible() and "deg" in c.text())
+    angulo.setFocus()
+    angulo.selectAll()
+    QTest.keyClicks(angulo, "72")
+    QTest.keyClick(angulo, Qt.Key_Return)
+    QTest.qWait(600)
+    assert str(ventana.doc.operaciones[-1].p["angulo"]).startswith("72") and len(ventana.doc.estado_final.cuerpos) == 3
+    assert not errores and not [r for r in caplog.records if r.levelname == "ERROR"], (errores, caplog.text)
