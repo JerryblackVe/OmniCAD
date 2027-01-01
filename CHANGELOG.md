@@ -35,7 +35,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Acomodar para imprimir:** ya no falla con «Entre piezas» grande ni con muchas piezas distintas.
 - **Deshacer:** un Aceptar que crea muchas copias se deshace con un solo Ctrl+Z y deja justo las que anunció.
 - **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.
-- **Ensambles:** Extruir, Combinar o Dividir una pieza que ya tiene una unión móvil acompaña a la pieza al moverla; antes le cambiaba la forma. Si no puede acompañar, el paso lo avisa. El patrón y la simetría de un corte o un agujero también se mueven y giran con ella. Y lo dibujado sobre una cara de una pieza que se mueve gira y se corre con ella.
+- **Ensambles:** Extruir, Combinar o Dividir una pieza que ya tiene una unión móvil acompaña a la pieza al moverla; antes le cambiaba la forma. Si no puede acompañar, el paso lo avisa. El patrón y la simetría de un corte o un agujero también se mueven y giran con ella. Y lo dibujado sobre una cara de una pieza que se mueve, o en un plano sacado de ella, gira y se corre con la pieza.
 - **Empalme:** redondear bordes curvos elegidos a mano ya no corta el cálculo: avisa que el radio no entra.
 - **Trazador:** «Solo trazo» sale limpio cuando una diagonal toca otra figura.
 - **Empalme y chaflán:** elegir la arista donde dos partes apenas se tocan da un mensaje en vez de cerrar el programa.

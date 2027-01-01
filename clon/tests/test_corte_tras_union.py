@@ -277,7 +277,7 @@ def _formas_al_accionar(s, clave):
 def _matriz_de_porta(s):
     e = s.doc.estado_final
     comp = next(c for c in e.cuerpos.values() if c.nombre == "porta").componente
-    return np.asarray(e.componentes[comp].get("matriz", np.identity(4))).ravel().tolist()
+    return np.asarray(e.componentes.get(comp, {}).get("matriz", np.identity(4))).ravel().tolist()
 
 
 def _rigida(s, clave):
@@ -627,3 +627,111 @@ def test_un_boceto_que_cambia_de_cara_sigue_desde_donde_esta_la_pieza():
     nueva.p.update(cara=abajo.p["cara"], marco=abajo.p["marco"])
     s.doc.reemplazar(arriba.id, nueva)
     assert nueva.seguir["componente"] and nueva.seguir["pose"] != abajo.seguir["pose"]
+
+
+# ------------------------------------------------------------ B-2609: el boceto en un plano sacado de la pieza movida
+def _plano_de(s, tipo):
+    """Un plano de construcción sacado de «porta»: desfasado 2 mm adentro de su tapa, o en ángulo por una arista
+    vertical. La tapa y la arista se eligen por la Z de la pieza, esté como esté."""
+    eje = _matriz_de_porta_np(s)[:3, 2]
+    if tipo == "desfase":
+        caras = _ok(s, "find_faces", body="porta")["result"]["faces"]
+        tapa = max(caras, key=lambda f: float(np.dot(f["normal"], eje)))["id"]
+        _ok(s, "create_construction_plane", plane=tapa, body="porta", offset="-2 mm")
+    else:
+        aristas = _ok(s, "find_edges", body="porta")["result"]["edges"]
+        arista = next(a["id"] for a in aristas if abs(a["length"] - 50) < 1e-6)
+        _ok(s, "create_construction_plane", type="angle", references=[arista], body="porta", angle="45 deg")
+    return _paso(s).id
+
+
+def _muesca_en_plano(s, plano):
+    """Boceto en `plano` con un círculo donde está «porta», y el corte simétrico."""
+    marco = s.doc.estado_final.planos[plano]
+    u, v = marco.a_uv(_punto_de_porta(s))
+    _ok(s, "sketch_from_spec", plane=plano, entities=[{"type": "circle", "center": [float(u), float(v)], "radius": 1}])
+    assert not _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, distance=4, direction="symmetric", operation="cut",
+                         target=["porta"]))
+    assert _medida(s) < 4999
+
+
+def _punto_de_porta(s):
+    """Un punto cerca de una esquina de «porta», a media altura, donde esté ahora."""
+    return (_matriz_de_porta_np(s) @ [1, 1, 45, 1])[:3]
+
+
+def _matriz_de_porta_np(s):
+    return np.reshape(_matriz_de_porta(s), (4, 4))
+
+
+@pytest.mark.parametrize("tipo, mas, claves", MOVIDAS)
+@pytest.mark.parametrize("plano", ["desfase", "angulo"])
+@pytest.mark.parametrize("accionada", [0, 25])
+def test_boceto_en_un_plano_sacado_de_la_pieza_movida(plano, tipo, mas, claves, accionada):
+    s = _mecanismo()
+    _union_de(s, tipo, **mas)
+    if accionada:
+        _accionada(s, claves, accionada)
+    _muesca_en_plano(s, _plano_de(s, plano))
+    v = _rigida_en(s, claves, (accionada, 40, -70))
+    doc = Documento.desde_dict(json.loads(json.dumps(s.doc.a_dict())))
+    assert geo.volumen(_porta(doc)) == pytest.approx(v[0])
+
+
+def test_un_plano_de_antes_se_recalcula_igual():
+    s = _mecanismo()
+    _union_de(s, "revolucion")
+    plano = _plano_de(s, "desfase")
+    _muesca_en_plano(s, plano)
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("seguir", None)
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    _accionada(s, ["giro"], -70)
+    assert _medida(s) == pytest.approx(5000)            # como antes: el corte se sale de la pieza
+    nueva = next(o for o in s.doc.operaciones if o.id == plano).copia()
+    nueva.p["distancia"] = "-1 mm"                      # editar la medida no le agrega el seguimiento
+    s.doc.reemplazar(plano, nueva)
+    assert next(o for o in s.doc.operaciones if o.id == plano).seguir is None
+
+
+def test_plano_del_plano_de_la_pieza_y_corte_de_la_fija():
+    s = _mecanismo()
+    _union_de(s, "revolucion")
+    primero = _plano_de(s, "desfase")
+    _ok(s, "create_construction_plane", plane=primero, offset="-3 mm")
+    _muesca_en_plano(s, _paso(s).id)
+    _rigida_en(s, ["giro"])
+    boceto = next(o for o in s.doc.operaciones if o.TIPO == "boceto")
+    assert _fijo(_ok(s, "extrude", sketch=boceto.nombre, distance=200, direction="symmetric", operation="cut",
+                     target=["base"]))
+
+
+def test_boceto_en_un_plano_puesto_antes_de_la_union_avisa():
+    s = Sesion()
+    _ok(s, "create_box", length=20, width=20, height=10, name="base")
+    _ok(s, "create_box", length=10, width=10, height=50, z=20, name="porta")
+    plano = _plano_de(s, "desfase")
+    _ok(s, "create_component", bodies=["base"], name="C1", grounded=True)
+    _ok(s, "create_component", bodies=["porta"], name="C2")
+    _ok(s, "create_as_built_joint", origin=[5, 5, 20], component2="C1", joint_type="slider", slide_axis="Z")
+    assert _fijo(_ok(s, "sketch_from_spec", plane=plano, entities=[{"type": "circle", "center": [0, 0], "radius": 1}]))
+
+
+def test_plano_medio_entre_la_pieza_que_se_mueve_y_la_fija_avisa():
+    s = _mecanismo()
+    arriba = _ok(s, "find_faces", body="porta", selector=">Z")["result"]["faces"][0]["id"]
+    abajo = _ok(s, "find_faces", body="base", selector="<Z")["result"]["faces"][0]["id"]
+    r = _ok(s, "create_construction_plane", type="middle", references=[arriba, abajo])
+    assert any("se mueven distinto" in a for a in r["avisos"])
+
+
+def test_un_plano_que_cambia_de_cara_vuelve_a_decidir_a_quien_sigue():
+    s = _mecanismo()
+    plano = _plano_de(s, "desfase")
+    assert next(o for o in s.doc.operaciones if o.id == plano).seguir["componente"]
+    _ok(s, "create_construction_plane", plane=">Z", body="base", offset="1 mm")
+    nueva = next(o for o in s.doc.operaciones if o.id == plano).copia()
+    nueva.p["refs"] = _paso(s).p["refs"]
+    s.doc.reemplazar(plano, nueva)
+    assert next(o for o in s.doc.operaciones if o.id == plano).seguir == {}

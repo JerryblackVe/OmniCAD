@@ -965,7 +965,7 @@ class Operacion:
         if comp in estado.componentes:      # B-2497: el paso sigue a una pieza
             from .ops_ensamblar import _dep_componente
             self._usados = self._usados | (_dep_componente(comp) - {self.id})     # no se la borra por debajo
-        if comp in estado.componentes and not isinstance(self, OpBoceto):   # el boceto solo gira su hoja (B-2607)
+        if comp in estado.componentes and not isinstance(self, (OpBoceto, OpPlano)):   # hoja y plano se mueven solos
             ctx.delta_activo = None
             if (delta := self._delta_activo(estado, comp, seguir["pose"])) is not None:
                 volver = _a_la_pose_de_antes(estado, comp, delta)
@@ -1058,6 +1058,23 @@ class Operacion:
         from .ops_ensamblar import _matriz_de
         delta = _matriz_de(estado, comp) @ np.linalg.inv(np.asarray(pose, float))
         return None if np.allclose(delta, np.identity(4), atol=1e-9) else delta
+
+    def _en_su_pieza(self, estado, calcular):
+        """B-2607 y B-2609: la hoja de un boceto o un plano de construcción. Una cara sola no dice cuánto giró ni se
+        corrió de costado: se calcula con la pieza donde estaba al crear el paso y se mueve con ella. `calcular` da el
+        plano. Devuelve (plano, True si hubo que moverlo)."""
+        seguir = self.seguir or {}
+        comp = seguir.get("componente")
+        delta = self._delta_activo(estado, comp, seguir["pose"]) if comp else None
+        if delta is None:
+            return calcular(), False
+        volver = _a_la_pose_de_antes(estado, comp, delta)
+        try:
+            p = calcular()
+        finally:
+            _volver_a_su_pose(estado, self.id, volver)
+        giro = delta[:3, :3]
+        return geo.Plano.desde_marco(giro @ p.origen + delta[:3, 3], giro @ p.normal, giro @ p.u, p.nombre), True
 
     def _seguir_al_activo(self, estado, ctx):
         """Lo que este paso creó dentro del componente activo depende de él (B-1140: no se borra por debajo) y, si
@@ -1225,11 +1242,16 @@ class OpPlano(Operacion):
         exigir_sin_ciclo(self, self.p["objeto"], self.p["lugar"], self.p["objeto_extension"], self.p.get("refs"))
         if self.p.get("refs"):
             from .ops_construir import calcular_plano, medida_plano
-            entidades = [_resolver(r, estado) for r in self.p["refs"]]
-            plano = calcular_plano(self.p, entidades, ctx, estado)
+
+            def calcular():
+                entidades = [_resolver(r, estado) for r in self.p["refs"]]
+                plano = calcular_plano(self.p, entidades, ctx, estado)
+                estado.medidas[self.id] = medida_plano(self.p, plano, entidades, ctx, estado)
+                return plano
+
+            plano, _ = self._en_su_pieza(estado, calcular)    # B-2609
             plano.nombre = self.nombre
             estado.planos[self.id] = plano
-            estado.medidas[self.id] = medida_plano(self.p, plano, entidades, ctx, estado)
             return
         base = resolver_plano(self.p["base"], self.p["marco"], estado)
         estado.planos[self.id] = base.desplazado(ctx.evaluar(self.p["distancia"]), self.nombre)
@@ -1354,22 +1376,12 @@ class OpBoceto(Operacion):
         return deps
 
     def plano(self, estado, ctx):
-        seguir = self.seguir or {}
-        comp = seguir.get("componente")
-        delta = self._delta_activo(estado, comp, seguir["pose"]) if comp else None
-        # B-2607: la cara sola no dice cuánto giró ni se corrió de costado: la hoja se calcula con la pieza donde estaba
-        # al crear el boceto y se mueve con ella
-        volver = None if delta is None else _a_la_pose_de_antes(estado, comp, delta)
-        try:
-            base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
-        finally:
-            if volver is not None:
-                _volver_a_su_pose(estado, self.id, volver)
-        if delta is not None:
-            giro = delta[:3, :3]
-            base = geo.Plano.desde_marco(giro @ base.origen + delta[:3, 3], giro @ base.normal, giro @ base.u, base.nombre)
-        else:
-            base = base if self.p.get("ancla") else self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
+        def calcular():
+            return resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
+
+        base, movido = self._en_su_pieza(estado, calcular)
+        if not movido and not self.p.get("ancla"):
+            base = self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
         d = ctx.evaluar(self.p["desplazamiento"])
         plano = base.desplazado(d) if d else base
         angulo = ctx.evaluar(self.p.get("angulo_plano", "0 deg"), ANGULO)

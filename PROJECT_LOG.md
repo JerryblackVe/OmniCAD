@@ -1,5 +1,6 @@
 ## Registro
 - **2027-01-01 · Traspaso Chat maestro OmniCAD.** 0.5.5 = 99ac2af9f (`rel/0.5.5`), probada entera: falta solo el sí de Gerardo; etiqueta y push los hace el Organizador. 0.5.6 = `item/V056`, Linux 1599 en verde; sigue B-2609 (ENSAM-056), P-731 en Windows y después la suite de Windows. Detalle y preguntas abiertas: `~/coordinador/decisiones_14.md`.
+- **2027-01-01 · B-2609.** Un plano de construcción sacado de una pieza móvil va con ella, y lo dibujado en él también (`Operacion._en_su_pieza`, test_corte_tras_union.py); si sale de piezas que se mueven distinto, avisa. Sin ventana con mouse ni Windows. Alta B-2612.
 - **2027-01-01 · 0.5.6, suite de Linux.** 59e76683f: 1599 archivos, 0 rojos (`suite_rapida.sh`). Falta Windows.
 - **2027-01-01 · B-2608, B-2610, B-2499 (Parcial).** `PROFILE_NOT_CLOSED` nombra los extremos casi pegados; se limpian los restos vacíos de «.aislamiento» que dejaba la 0.5.0 (`sdk_proceso._quitar_restos`, test_b2295_arranques_a_la_vez.py); avance por MCP. Alta B-2611.
 - **2027-01-01 · P-741, omnicad-lazy.** El control cuenta los rasgos en el documento (`medir`); sin medir, INCOMPLETO y código 2 (test_p635_control_lazy.py). Sin probar con un modelo chico real.

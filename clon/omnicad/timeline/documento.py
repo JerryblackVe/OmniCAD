@@ -44,8 +44,8 @@ from . import congelado
 from .entidades import (ErrorReferencia, cambiar_refs, completar, dependencias_de, entorno_en_componente, es_de_texto,
                         problema_perfil, resolver as resolver_ref)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
-                          OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
-                          propiedades_cuerpo, _deps_objetivo, _mismo_volumen, fijar_cotas_borradas)
+                          OpCongelada, OpPlano, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre,
+                          operacion_desde_dict, propiedades_cuerpo, _deps_objetivo, _mismo_volumen, fijar_cotas_borradas)
 from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
@@ -354,6 +354,12 @@ class ResultadoPaso:
 def _copia_plana(objeto):
     """Atributos de `objeto` con un nivel de copia en listas, dicts y sets (B-331: el cálculo los cambia en el lugar)."""
     return {k: v.copy() if isinstance(v, (list, dict, set)) else v for k, v in vars(objeto).items()}
+
+
+def _redefinido(nueva, vieja):
+    """True si a un boceto le cambiaron la cara, o a un plano de construcción aquello de donde sale."""
+    claves = ("cara", "plano") if isinstance(nueva, OpBoceto) else ("tipo", "refs") if isinstance(nueva, OpPlano) else ()
+    return any(nueva.p.get(k) != vieja.p.get(k) for k in claves)
 
 
 class Documento:
@@ -804,9 +810,9 @@ class Documento:
         if vieja is not None:
             op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
             op.seguir = copy.deepcopy(vieja.seguir)
-            if isinstance(op, OpBoceto) and op.p.get("cara") != vieja.p.get("cara"):  # boceto redefinido: su marco es de ahora
+            if _redefinido(op, vieja):       # B-2607 y B-2609: su marco es de ahora
                 op.seguir = None
-                if op.activo:
+                if isinstance(op, OpBoceto) and op.activo:
                     self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
             return
         op.activo = self.componente_activo()
@@ -888,7 +894,7 @@ class Documento:
 
     def _decidir_seguir(self, op, antes, estado):
         """El `seguir` que le toca a `op` (ver `Operacion.seguir`), con el estado de antes y de después del paso."""
-        if isinstance(op, OpBoceto) and op.seguir is not None:      # B-2607: se decide al crearlo o al cambiarle la cara
+        if isinstance(op, (OpBoceto, OpPlano)) and op.seguir is not None:     # se decide al crearlo o al redefinirlo
             return op.seguir
         movidos = {c for u in antes.uniones.values() for c in u["componentes"]}
 
@@ -901,7 +907,43 @@ class Documento:
                 comp = antes.componentes[comp].get("padre")
             return ""
 
+        def de_cuerpo(ref):     # el componente movido que lleva la cara, arista o vértice `ref`; None si no es de un cuerpo
+            while isinstance(ref, dict) and ref.get("tipo") == "forzado":
+                ref = ref.get("base")
+            cid = ref.get("cuerpo") if isinstance(ref, dict) else None
+            cuerpo = antes.cuerpos.get(cid) if isinstance(cid, str) else None
+            return None if cuerpo is None else lleva(cuerpo.componente)
+
+        pasos = {o.id: o for o in self.operaciones}
+
+        def suelto(pid):        # un plano de una pieza que se mueve pero que no la sigue (p. ej. puesto antes de la unión)
+            plano = pasos.get(str(pid).split("_")[0])
+            if not isinstance(plano, OpPlano) or (plano.seguir or {}).get("componente"):
+                return False
+            refs_plano = plano.p.get("refs") or []
+            return any(de_cuerpo(r) for r in refs_plano) or any(
+                suelto(k) for k in dependencias_de(refs_plano) if k != plano.id)
+
+        if isinstance(op, OpPlano):     # B-2609: un plano sacado de una pieza que se mueve va con ella, como la hoja
+            p = op.p
+            refs_plano = list(p.get("refs") or [])
+            if p.get("tipo") == "tangente":
+                refs_plano = refs_plano[:1]     # el segundo solo marca de dónde se mide el ángulo
+            if p.get("extension") == "objeto" or p.get("tipo_distancia") == "objeto":
+                refs_plano.append(p.get("objeto"))
+            if p.get("tipo") == "perpendicular" and p.get("lugar"):
+                refs_plano.append(p["lugar"])
+            llevan = {de_cuerpo(r) for r in refs_plano}
+            if len(llevan) == 1 and (comp := next(iter(llevan))):
+                return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
+            if any(llevan):
+                return {"aviso": f"«{op.nombre}»: sale de piezas que se mueven distinto; al accionar las uniones lo "
+                                 "dibujado en él puede cambiar."}
+            return {}
+
         if isinstance(op, OpBoceto):
+            if op.p.get("plano") != "cara" and suelto(op.p.get("plano")):
+                return {"aviso": f"«{op.nombre}»: queda fijo en el espacio; al accionar las uniones no va con la pieza."}
             # B-2607: la cara sola no dice cómo giró ni cuánto se corrió de costado: la hoja sigue a su pieza
             cara = antes.cuerpos.get((op.p.get("cara") or {}).get("cuerpo")) if op.p.get("plano") == "cara" else None
             comp = lleva(cara.componente) if cara is not None else ""
@@ -934,8 +976,13 @@ class Documento:
             limite = any(self._nace_de(None, antes, moviles, dependencias_de([p[k]]))
                          for k in usa if usa[k] and p.get(k))
             # B-2607: tampoco la herramienta de un boceto que gira con una pieza que se mueve
-            hoja = any(isinstance(o, OpBoceto) and (o.seguir or {}).get("componente") and o.id in op.dependencias()
-                       for o in self.operaciones)
+            faltan, vistos, hoja = list(op.dependencias()), set(), False
+            while faltan and not hoja:      # sus bocetos y los planos (y planos de planos) donde están
+                o = pasos.get(str(faltan.pop()).split("_")[0])
+                if isinstance(o, (OpBoceto, OpPlano)) and o.id not in vistos:
+                    vistos.add(o.id)
+                    hoja = bool((o.seguir or {}).get("componente"))
+                    faltan += o.dependencias()
             return aviso if tocados and (mueven or limite or hoja) else {}
         if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
             return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
@@ -1148,8 +1195,7 @@ class Documento:
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
         # B-2497: un paso de antes no empieza a seguir por editarlo; un boceto que cambia de cara se decide de nuevo
-        if nueva.seguir is not None or (isinstance(nueva, OpBoceto) and self.estado_en(i).uniones
-                                        and nueva.p.get("cara") != anterior.p.get("cara")):
+        if nueva.seguir is not None or (self.estado_en(i).uniones and _redefinido(nueva, anterior)):
             self._seguir_pieza(i)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
