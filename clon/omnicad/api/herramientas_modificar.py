@@ -233,15 +233,16 @@ def fillet(sesion, edges: Elementos | None = None, radius: Expr | None = None, b
             if any(r in vistas for r in conjunto["aristas"]):
                 raise error("INVALID_ARGUMENTS", "Una arista está en dos conjuntos: dejala en uno solo, cada arista lleva un radio.")
             vistas += conjunto["aristas"]
+    de_conjuntos = [(d, _refs(sesion, d["edges"], "arista", d.get("body", body))[1]) for d in sets or []]
     _avisar_retroceso(sesion, [(elegidos, setback if corner_type == "setback" else None)]
-                      + [(_refs(sesion, d["edges"], "arista", d.get("body", body))[1], d.get("setback"))
-                         for d in sets or [] if d.get("corner_type") == "setback"])
+                      + [(e, d.get("setback")) for d, e in de_conjuntos if d.get("corner_type") == "setback"])
     op = OpEmpalme(doc.nuevo_id(), nombre_nuevo(doc, "Empalme", OpEmpalme), aristas=refs,
                    tipo_radio={"constant": "constante", "chord": "cuerda", "variable": "variable",
                                "asymmetric": "asimetrico"}[radius_type], continuidad=continuity,
                    radio=texto_expr(1 if radius is None else radius), cadena_tangente=bool(tangent_chain),
                    peso_tangencia=texto_expr(tangency_weight), **extra)
-    en_la_cama = any(impresion.apoya_en_la_cama(c.forma, [e.sub]) for c, e in elegidos)     # antes: el paso cambia la pieza
+    todas = [*elegidos, *(par for _d, e in de_conjuntos for par in e)]
+    en_la_cama = any(impresion.apoya_en_la_cama(c.forma, [e.sub]) for c, e in todas)     # antes: el paso cambia la pieza
     res = _informe(_agregar(sesion, op), elegidos, "edges_used")
     if en_la_cama:      # P-733
         sesion.avisar("Un borde elegido apoya en la cama: redondo se imprime mal, mejor un chaflán (chamfer).")
