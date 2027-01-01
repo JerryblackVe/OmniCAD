@@ -74,3 +74,26 @@ def test_p478_las_teclas_se_cambian_en_atajos(ventana, monkeypatch, tmp_path):
     assert _tecla(p, Qt.Key_D) and p.valores["dx"] == "1 mm"
     assert _tecla(p, Qt.Key_A, Qt.ControlModifier) and p.valores["dx"] == "0 mm"      # Ctrl es parte de la combinación: no gira
     assert p.valores["rx"] in (None, "", "0 deg", "0")
+
+
+def test_las_flechas_siguen_moviendo_con_el_foco_en_la_caja(ventana):
+    """Auditoría de Mover M1: tras el primer toque el foco salta a la caja de valor y → ← solo movían el cursor."""
+    p = ventana.ejecutar_comando(CATALOGO["mover_copiar"]())
+    cid = next(iter(ventana.doc.estado_en(ventana.doc.marcador).cuerpos))
+    p.set_valor("cuerpos", [{"ref": {"tipo": "cuerpo", "cuerpo": cid}}])
+    assert _tecla(p, Qt.Key_Right)
+    p._t_previa.stop()
+    p._calcular_previa(en_ventana=True)
+    g = p.manipuladores
+    g.enfocar_caja(forzar=True)
+    caja = g.cajas["dx"]
+    caja.selectAll()
+    for tecla, mod, esperado in ((Qt.Key_Right, Qt.NoModifier, "2 mm"), (Qt.Key_Right, Qt.ShiftModifier, "12 mm"),
+                                 (Qt.Key_Left, Qt.NoModifier, "11 mm")):
+        QApplication.sendEvent(g.cajas["dx"], QKeyEvent(QEvent.KeyPress, tecla, mod))
+        assert p.valores["dx"] == esperado
+    caja = g.cajas["dx"]
+    caja.deselect()                            # la persona puso el cursor en el texto: las flechas lo mueven a él
+    caja.setCursorPosition(1)
+    QApplication.sendEvent(caja, QKeyEvent(QEvent.KeyPress, Qt.Key_Right, Qt.NoModifier))
+    assert p.valores["dx"] == "11 mm" and caja.cursorPosition() == 2

@@ -406,7 +406,7 @@ def _eje_revolucion(sesion, sop, br, axis, body=None):
              "acepta número (grados) o expresión. direction: one_side, two_sides (angle y angle2) o symmetric. to_object "
              "(Extent Type › To Object) gira el perfil hasta un vértice, un plano, una cara plana o un cuerpo en lugar "
              "de un ángulo (con two_sides, to_object2 es el del otro lado; no con symmetric). project_axis lleva el eje al "
-             "plano del perfil (Project Axis).",
+             "plano del perfil (Project Axis). thin=true gira una pared de wall_thickness en vez del perfil macizo.",
              modifica=True)
 def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int | str | dict | None = None,
             angle: Expr = "360 deg", operation: Operacion = "new_body",
@@ -414,7 +414,8 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
             angle2: Expr | None = None, target: Cuerpos | None = None, reverse: bool = False,
             faces: Cuerpos | None = None, body: str | None = None, to_object: str | dict | list[float] | None = None,
             project_axis: bool = True, to_object2: str | dict | list[float] | None = None,
-            name: str | None = None):
+            name: str | None = None, thin: bool = False, wall_thickness: Expr | None = None,
+            wall_location: Literal["side1", "side2", "center"] = "side1"):
     """
     sketch: id o nombre del boceto de los perfiles; vacío si el perfil son solo caras (faces).
     profile: perfil(es): índice, lista de índices, "all", "largest", "text", "text:<id>" o "sketch".
@@ -431,7 +432,13 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
     project_axis: true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
     to_object2: con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
     name: nombre del cuerpo nuevo (vacío = automático).
+    thin: true = revolución delgada (gira una pared de wall_thickness sobre el contorno), no el perfil macizo.
+    wall_thickness: espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de
+        plástico del componente (1 mm sin regla).
+    wall_location: lado del contorno donde va la pared; solo con thin.
     """
+    if thin and wall_thickness is not None:
+        _numero_positivo(wall_thickness, "wall_thickness")
     if sketch is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile) o faces (caras planas).")
     sop = br = None
@@ -466,6 +473,9 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
         p.update(extension="objeto", hasta=_referencia(sesion, to_object, tipos, body))
         if direction == "two_sides":
             p["hasta2"] = _referencia(sesion, to_object2, tipos, body)
+    if thin:
+        p.update(tipo="delgada", espesor=texto_expr(wall_thickness) if wall_thickness is not None else "",
+                 ubicacion={"side1": "lado1", "side2": "lado2", "center": "centro"}[wall_location])
     if direction == "two_sides":
         p.update(direccion="dos_lados", angulo2=texto_expr(angle if angle2 is None else angle2))
     elif direction == "symmetric":

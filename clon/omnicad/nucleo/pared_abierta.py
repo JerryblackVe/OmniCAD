@@ -10,7 +10,6 @@ from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
 from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
                                 BRepBuilderAPI_MakeWire)
-from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
 from OCP.BRepTools import BRepTools_WireExplorer
@@ -322,9 +321,7 @@ def banda_cerrada(alambre, normal, adentro, afuera):
             arreglo = ShapeFix_Shape(_sin_sueltas(banda[0]))       # junto a los cruces queda alguna tolerancia corta
             arreglo.Perform()
             banda = geo.caras(arreglo.Shape())
-            # por malla: la integral exacta de estas curvas erra hasta 20 %
-            malla = geo._por_malla(banda[0], BRepGProp.SurfaceProperties_s, 0.01, False)
-            if len(banda) == 1 and malla is not None and malla.Mass() >= minima and da_prisma(banda[0]):
+            if len(banda) == 1 and geo.area(banda[0]) >= minima and da_prisma(banda[0]):
                 return banda
         except geo.ErrorGeometria:
             if partes == _PARTES[-1]:

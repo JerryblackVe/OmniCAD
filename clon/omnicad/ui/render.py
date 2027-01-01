@@ -65,7 +65,7 @@ from .comando import ContextoComando, PanelComando, hit_desde_ref, preseleccion
 from .comandos.aspecto import Aspecto
 from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
-from .formulario import ANCHOS, armar_cabecera, fila_mensaje, poner_mensaje
+from .formulario import ANCHOS, Seccion, armar_cabecera, fila_mensaje, poner_mensaje, recordar_en_experto
 from .guardar_archivo import con_extension, confirmar_reemplazo, pedir_ruta
 from .iconos import _caja, icono
 from .superposiciones import AreaVisor
@@ -1525,6 +1525,11 @@ class _Deslizador(QWidget):
         self._bloqueo = False
 
 
+_EN_MAS_OPCIONES = (("reflejos", "Reflejos"), ("rugosidad_suelo", "Rugosidad"), ("sombras", "Sombras"),
+                    ("camara", "Cámara"), ("focal", "Distancia focal"), ("exposicion", "Exposición"),
+                    ("oclusion", "Oclusión ambiental"))
+
+
 class PanelEscena(PanelFlotante):
     """CONFIGURAR › Configuración de escena [GUID-5646B2CB]: pestañas Configuración y Biblioteca de entornos."""
     escena_cambiada = Signal(dict)
@@ -1552,13 +1557,11 @@ class PanelEscena(PanelFlotante):
             self.preset.addItem(nombre, clave)
             self.preset.setItemData(self.preset.count() - 1, ayuda, Qt.ToolTipRole)
         f.addRow("Preajuste", self.preset)
-        f.addRow(_seccion("Entorno"))
         f.addRow("Estilo actual", self.lb_entorno)
         self.brillo = _Deslizador(0.0, 4.0, 2, " ×")
         self.rotacion = _Deslizador(-180.0, 180.0, 0, "°")
         f.addRow("Brillo", self.brillo)
         f.addRow("Posición (giro)", self.rotacion)
-        f.addRow(_seccion("Fondo"))
         self.fondo = QComboBox()
         self.fondo.addItem("Entorno", "entorno")
         self.fondo.addItem("Color sólido", "color")
@@ -1569,27 +1572,32 @@ class PanelEscena(PanelFlotante):
         fila.addWidget(self.fondo, 1)
         fila.addWidget(self.boton_color)
         f.addRow("Fondo", fila)
-        f.addRow(_seccion("Efectos de suelo"))
         self.suelo = QCheckBox("Plano de suelo")
         self.reflejos = QCheckBox("Reflejos")
         self.sombras = QCheckBox("Sombras")
         self.rugosidad = _Deslizador(0.0, 1.0, 2)
         f.addRow(self.suelo)
-        f.addRow(self.reflejos)
-        f.addRow("Rugosidad", self.rugosidad)
-        f.addRow(self.sombras)
-        f.addRow(_seccion("Cámara"))
+        self.mas = Seccion("Más opciones")                  # UX-5: a la vista quedan 5 controles (P-661)
+        f.addRow(self.mas)
+        dentro = QWidget()
+        self.mas.grilla.addWidget(dentro, 0, 0, 1, 2)
+        m = QFormLayout(dentro)
+        m.setContentsMargins(0, 0, 0, 0)
+        m.setVerticalSpacing(4)
+        m.setLabelAlignment(Qt.AlignLeft)
+        m.addRow(self.reflejos)
+        m.addRow("Rugosidad", self.rugosidad)
+        m.addRow(self.sombras)
         self.camara = QComboBox()
         self.camara.addItem("Perspectiva", "perspectiva")
         self.camara.addItem("Ortográfica", "ortografica")
         self.focal = _Deslizador(8.0, 300.0, 0, " mm")
         self.exposicion = _Deslizador(-6.0, 6.0, 1, " EV")
-        f.addRow("Cámara", self.camara)
-        f.addRow("Distancia focal", self.focal)
-        f.addRow("Exposición", self.exposicion)
-        f.addRow(_seccion("Efectos"))
+        m.addRow("Cámara", self.camara)
+        m.addRow("Distancia focal", self.focal)
+        m.addRow("Exposición", self.exposicion)
         self.oclusion = QCheckBox("Oclusión ambiental")
-        f.addRow(self.oclusion)
+        m.addRow(self.oclusion)
         pestanas.addTab(conf, "Configuración")
         bib = QWidget()
         vb = QVBoxLayout(bib)
@@ -1672,6 +1680,8 @@ class PanelEscena(PanelFlotante):
             it = self.lista_entornos.item(i)
             it.setSelected(it.data(Qt.UserRole) == e["entorno"])
         self.preset.setCurrentIndex(self.preset.findData(rc.preset_de(e)))
+        cambiado = [nombre for clave, nombre in _EN_MAS_OPCIONES if e[clave] != rc.ESCENA_DEFECTO[clave]]
+        self.mas.set_resumen("Cambiado: " + ", ".join(cambiado).lower() if cambiado else "")
         self._cargando = False
 
     def _cambiar(self, clave, valor):
@@ -1742,7 +1752,7 @@ def _motivo_guardado(e):
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
-    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False, ajustes=None):
+    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False, ajustes=None, elegidos=0):
         super().__init__(parent)
         self.ajustes = ajustes              # QSettings donde se recuerda lo último (P-662); None: no se recuerda
         self.setWindowTitle("Capturar imagen" if captura else "Configuración de render")
@@ -1787,6 +1797,10 @@ class DialogoRenderizar(QDialog):
         f.addRow("Renderizador", self.motor)
         f.addRow("Calidad", self.calidad)
         f.addRow("", self.transparente)
+        self.solo = QCheckBox("Solo el cuerpo elegido" if elegidos == 1 else f"Solo los {elegidos} cuerpos elegidos")
+        self.solo.setToolTip("En la imagen sale solo lo que elegiste en la vista.")
+        if elegidos:                    # sin nada elegido no hay de qué hablar: el diálogo queda como siempre
+            f.addRow("", self.solo)
         self.ruta = QLineEdit(str(ruta_defecto))
         examinar = QToolButton(text="…")
         examinar.clicked.connect(self._examinar)
@@ -2142,6 +2156,9 @@ class VentanaRender(QMainWindow):
         self.setCentralWidget(central)
         self.panel_escena = PanelEscena()
         self.panel_escena.escena_cambiada.connect(self.cambiar_escena)
+        recordar_en_experto(self.panel_escena.mas, self.prefs, "render_escena")
+        self.panel_escena.mas.plegada.connect(           # cuando el layout ya tiene el alto nuevo: si no, no crece
+            lambda _a: QTimer.singleShot(0, self.area, self.area.reubicar))
         self.panel_escena.cerrado.connect(lambda: self._panel_cerrado(self.panel_escena))
         self.panel_escena.hide()
         self._t_miniatura = QTimer(self, singleShot=True, interval=300)    # al soltar el control, no mientras se arrastra
@@ -2560,9 +2577,11 @@ class VentanaRender(QMainWindow):
         ajustes = getattr(self.prefs, "q", None)
         carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
         d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(carpeta=carpeta),
-                              sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes)
+                              sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes, elegidos=len(self.seleccion))
         if d.exec() == QDialog.Accepted:
             v = d.valores()
+            if d.solo.isChecked():
+                v["solo"] = list(self.seleccion)
             ventana_entera = d.preset.currentData()[0] == 0
             self.lienzo.set_marco(None if ventana_entera else v["ancho"] / v["alto"])
             self.renderizar(**v)

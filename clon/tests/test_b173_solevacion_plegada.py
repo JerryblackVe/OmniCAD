@@ -53,7 +53,9 @@ def test_la_solevacion_no_se_pliega_y_no_depende_del_orden(orden):
     r = _llamar(s, "loft", sketches=list(orden), operation="new_body")
 
     volumen = r["bodies_created"][0]["volume"]
-    assert volumen == pytest.approx(3.986e6, rel=0.01)          # antes: 1,87e6 en un orden y negativo en el otro
+    # B-2622: la malla da 4 051 563, 4 057 872 y 4 059 539 mm³ con 0,5, 0,1 y 0,02 mm; el 3,986e6 de antes era el error
+    # de OpenCascade
+    assert volumen == pytest.approx(4.060e6, rel=1e-3)          # antes: 1,87e6 en un orden y negativo en el otro
     g = _llamar(s, "check_geometry", body=r["bodies_created"][0]["id"])["bodies"][0]
     assert g["valid"] and g["self_intersections"] == 0
 

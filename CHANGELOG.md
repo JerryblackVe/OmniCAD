@@ -10,12 +10,14 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Mover fácil:** mové una pieza arrastrándola, o tocá un lado, un borde, una esquina o un agujero para correrla o girarla desde ahí: antes de arrastrar se ve el punto, el eje y el disco, ese punto no se mueve y la pieza no sube ni baja sola (si pasa la cama o queda en el aire, avisa y tiene «Apoyar»). «Llevar a…» la pega a otra, Ctrl+Z vuelve un paso y las piezas de un conjunto se mueven juntas (otro toque, solo una). Esc dentro de la medida no cancela nada, y esquina con esquina solo traslada. La tarjeta no tapa la pieza que movés, Supr no pierde lo movido, «Dar vuelta» mantiene las esquinas juntas un valor que no sirve marca su campo y al girar el eje queda quieto, también en piezas desparejas. «Girar 90°» sin nada tocado gira sobre la cama y, como «Dar vuelta», respeta «Frenar al tocar» apagado; un giro se muestra con ángulos simples, el número junto al arco no pasa de una vuelta, la línea del imán no queda pegada y Supr abre «Suprimir» también en proyectos grandes. «Frenar al tocar» queda como lo dejaste y, después de «Llevar a…», el número que escribís gira la pieza sobre la unión.
+- **Cortar y unir:** si la pieza no tiene caras planas, como una esfera, salen botones para elegir el corte: de arriba, de frente o de costado.
+- **Plugins con flechas:** si al cambiar un valor una flecha queda fuera de la pantalla, la vista se aleja sola hasta mostrarla.
 - **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
 - **Avisos de impresión:** Vaciado avisa si la pared es muy fina y ofrece una que sale; Empalme avisa si el borde redondo apoya en la cama y ofrece un chaflán.
-- **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.
+- **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG. Se puede sacar la imagen de solo los cuerpos elegidos, y la Configuración de escena deja lo principal a la vista y el resto en «Más opciones».
 - **Render, filamentos:** tres aspectos para ver la pieza como sale de la impresora: PLA mate, PLA seda y PETG translúcido.
 - **Render sin placa de video:** la Configuración de escena muestra una vista previa de cómo va a quedar.
-- **Agentes de IA:** Patrones PRO tiene su propia herramienta.
+- **Agentes de IA:** Patrones PRO tiene su propia herramienta; Revolución puede hacer paredes finas.
 - **Exportar 3MF:** el archivo lleva una imagen chica de la pieza, para reconocerlo sin abrirlo.
 - **Rosca:** la tarjeta dice para qué tornillo o tuerca es y avisa si en ese agujero el tornillo de la misma medida no agarra, con el agujero que hace falta.
 - **Agentes de IA:** `omnicad setup` también conecta Codex.
@@ -41,6 +43,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Medidas:** el volumen, el área, el peso y el centro salen bien en piezas hechas con un contorno trazado o una curva muy ondulada; antes podían errar más de un 20 %.
 - **Patrones PRO:** la Cantidad acepta parámetros y cuentas, como «n» o «2*3».
 - **Trazador, imagen sin dibujo:** avisa antes de aceptar si la imagen parece puro ruido.
 - **Extruir con pared fina:** ahora sale también en corazones, elipses y contornos trazados desde una imagen; por ejemplo, un cortador de galletas.
@@ -49,7 +52,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Tarjetas:** con Tab se llega desde la vista hasta «Aceptar».
 - **Patrones PRO:** un paso que creó varios cuerpos se repite cuerpo por cuerpo; «unir» junta las copias con la original; repetir un plano ya no deja una hoja al exportar; el aviso de copias que se tocan cuenta la original.
 - **Plugins:** un aviso que impide aceptar se ve en rojo, y al elegir puntos con la vista previa a la vista ya no aparece «La pieza cambió».
-- **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío.
+- **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío. Arrastrar una pieza con muchos agujeros o una malla grande ya no se traba; las flechas del teclado mueven todas las veces; toma la pieza de la cara o arista ya elegida; las caras y las curvas de boceto también se arrastran con flechas; lo enganchado a un punto queda justo ahí; aceptar sin mover nada no deja un paso vacío.
+- **Bocetos:** «Mover/copiar» del menú del clic derecho ya no sale en gris.
+- **Ventana chica:** al abrir «Más opciones» se ven sus campos sin tener que buscarlos.
 - **Avisos:** el aviso de la operación anterior se va al abrir otra herramienta.
 - **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
 - **Asistente:** una falla pasajera de OpenCode ya no queda pegada hasta cerrar la app, los otros programas conectados a tu OpenCode o a tu Codex no se meten en el pedido, y el mensaje dice qué pasó.

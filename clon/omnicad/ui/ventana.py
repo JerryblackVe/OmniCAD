@@ -3342,6 +3342,9 @@ class VentanaPrincipal(QMainWindow):
         items = [repetir, de_accion("pulsar_tirar"), de_accion("rehacer"), de_accion("agujero"),
                  I("Boceto", None, icono("boceto"), True, sub=self._items_radial_boceto()), de_accion("mover_copiar"),
                  de_accion("deshacer"), I("Suprimir", self._tecla_suprimir, icono("suprimir"))]
+        if self.modo_boceto.activo:                      # B-2379: en el boceto es su «Mover/copiar», como «Repetir»
+            a = self.modo_boceto.acciones["sk_mover"]
+            items[5] = I(a.text().split("\t")[0], a.trigger, a.icon(), a.isEnabled(), motivo=a.toolTip())
         if self.panel is not None:
             panel = self.panel
             items = [None] * 8
@@ -4096,7 +4099,7 @@ class VentanaPrincipal(QMainWindow):
             return None
         if op is None and valores is None and self.seleccion:
             from .comando import preseleccion
-            valores = preseleccion(comando.campos(ctx), self.seleccion) or None
+            valores = preseleccion(comando.campos(ctx), comando.adaptar_seleccion(ctx, self.seleccion)) or None
         if op is None and getattr(comando, "PERFIL_UNICO", False) and not (valores or {}).get("perfiles"):
             unico = self._perfil_unico()
             if unico:                              # B-471: Fusion toma solo el perfil cuando es el único a la vista
@@ -4190,7 +4193,7 @@ class VentanaPrincipal(QMainWindow):
         # solo un paso nuevo al final: al editar o con el marcador atrás, la previa no es el estado final (pasos posteriores)
         # una previa aproximada tampoco sirve: su malla no es la de la forma final
         if (not edicion and not op.PREVIA_APROXIMADA and self.doc.marcador == len(self.doc.operaciones)
-                and panel is not None and previa is not None and panel._previa_ok
+                and panel is not None and previa is not None and panel._previa_ok and not getattr(panel, "_previa_rapida", False)
                 and panel.ultima_op is not None and panel.ultima_op.a_dict() == op.a_dict()):
             # la previa al día de esta operación ya está mallada (en la ventana o aparte); no la gruesa ni la de prismas
             cache, gruesas = self.visor._cache, self.visor._previa_gruesa
@@ -4293,8 +4296,7 @@ class VentanaPrincipal(QMainWindow):
     def _plano_por_nombre(self, ref):
         """P-468: Superior / Frontal / Lateral elegido con su botón: igual que un clic sobre ese plano."""
         if self._eleccion is None and self.panel is not None:        # B-2378: lo pide la tarjeta abierta
-            from .comando import hit_desde_ref
-            self.panel._elegida(hit_desde_ref({"tipo": "plano", "id": ref}, self.panel.ctx.estado))
+            self.panel.elegir_plano_origen(ref)
             return
         self._plano_elegido({"ref": ref, "plano": geo.Plano(ref), "marco": None, "tris": None})
 

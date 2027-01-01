@@ -95,3 +95,22 @@ def test_p490_el_marcador_azul_sobrevive_al_rearmado_de_las_asas(ventana):
     assert nueva is not t and nueva._iman_actual is not None
     anillo = [pr for pr in nueva.dibujar(g, ("esfera", 0)) if pr[0] == "lineas" and tuple(pr[2]) == tuple(mp.AZUL_ASA)]
     assert anillo
+
+
+def test_los_saltos_no_corren_lo_enganchado(ventana):
+    """Auditoría de Mover M5: enganchaba a 2,5 y el salto de 1 mm lo dejaba en 2, con la marca puesta."""
+    p, g, t = _triada(ventana)
+    destino = np.array([52.5, t.centro[1], t.centro[2]])
+    asa = t.centro + t.ejes[0] * t.largo * 0.6 * t.esc(g, t.centro)
+    for fr in np.arange(0.05, 1.5, 0.05):                          # un punto de la pantalla sobre la flecha X
+        asa = t.centro + t.ejes[0] * t.largo * fr * t.esc(g, t.centro)
+        q = QPointF(*g.pantalla([asa])[0][0])
+        if (tocado := g._tocado(q)) and tocado[1] == ("eje", 0):
+            break
+    assert g.empezar_arrastre(q)
+    t = g._arrastre["m"]
+    t.imanes, t.freno = [destino], None
+    s0 = g._arrastre["estado"]["s0"]
+    g.arrastrar(QPointF(*g.pantalla([destino + t.ejes[0] * s0])[0][0]) + QPointF(3.0, 2.0))
+    assert t._iman_actual is not None
+    assert g.valor("dx") == pytest.approx(52.5, abs=1e-6)            # el cubo movido tiene su centro en x = 0

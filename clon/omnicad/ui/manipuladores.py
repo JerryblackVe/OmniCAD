@@ -292,6 +292,7 @@ class Manipulador:
     """Base. `ident` identifica al manipulador entre recálculos (hover, arrastre, cajas)."""
     ident = ""
     GRUPO = "flechas"       # P-149: grupo de `estilo_asas` cuyo color, tamaño y opacidad lleva (flechas, anillo, puntos)
+    EN_HUELLA = True        # las cajas de valor no se ponen encima de su dibujo
 
     def esc(self, g, p):
         """Milímetros por píxel en `p` con el tamaño que la persona eligió para el grupo del asa."""
@@ -1503,7 +1504,7 @@ class Triada(Manipulador):
         self.imanes = [np.asarray(p, float) for p in imanes]      # P-453: puntos de otros cuerpos a los que se engancha el centro
         self._iman_actual = None
         self.freno = None          # P-706: (caja de lo que se mueve sin correr, cajas de los demás); lo pone Mover
-        self.frenados = ()         # campos que quedaron justo en el contacto: los saltos no los redondean
+        self.frenados = ()         # campos que quedaron justo en un contacto o un imán: los saltos no los redondean
         self.compacta = compacta
         # largo, desde dónde arranca la flecha y dónde van los cuadraditos (fracciones del largo), punta, radio de la esfera
         self.largo, self.desde, self.cuadro, self.punta, self.r_esfera = (
@@ -1651,6 +1652,7 @@ class Triada(Manipulador):
             con_iman = np.where(np.isin(np.arange(3), ejes), con_iman, delta)
             if ctrl or self.freno is None or not self._mete(self.ejes.T @ (v0 + con_iman)):
                 self._iman_actual = c + self.ejes.T @ con_iman
+                self.frenados = tuple(self.claves[k] for k in ejes)      # lo enganchado es exacto: sin saltos encima
                 return con_iman
         return delta
 
@@ -1984,6 +1986,12 @@ class CajaValor(QLineEdit):
             self.gestor.cancelar_comando()               # B-468: un solo Esc cancela
             e.accept()
             return
+        # Auditoría de Mover: la caja enfocada sola se quedaba con → ←. Sin nada tecleado y con todo elegido, siguen
+        # siendo del comando; con el cursor puesto en el texto, lo mueven.
+        if e.key() in (Qt.Key_Left, Qt.Key_Right) and not self.isModified() and self.selectedText() == self.text() \
+                and self.gestor.comando.tecla(self.gestor.panel, e):
+            self.selectAll()            # el valor nuevo queda elegido: la flecha siguiente también mueve
+            return
         super().keyPressEvent(e)
 
     def focusInEvent(self, e):
@@ -2026,6 +2034,7 @@ class FantasmaMover(Manipulador):
     no se ve nada. Las medidas van en los campos editables del visor (`Triada.cajas`)."""
     ident = "fantasma_mover"
     GRIS = (0.62, 0.64, 0.68)
+    EN_HUELLA = False      # G1: no es un asa; las cajas de valor esquivaban sus miles de puntos (260 ms por movimiento)
 
     def __init__(self, caja, valores, tris=None):
         self.caja, self.valores = (np.asarray(caja[0], float), np.asarray(caja[1], float)), valores
@@ -2071,6 +2080,7 @@ class GestorManipuladores(QObject):
         self._pila_arrastres, self._pila_rehacer = [], []
         self.trazo = None               # `Trazo` en curso
         self._tragar_soltar = False
+        self._valores_vistos = None     # P-700: con qué valores se miró por última vez (ver `seguir_asas`)
         self._sano = None               # B-345: valores del asa agarrada con la última previa sana
         self._soltado = None            # B-2572: (sano, soltado) a la espera de una previa pesada
         self._freno = {}                # B-345: clave → (valor sano, sentido) que el asa no pasa en este arrastre
@@ -2173,7 +2183,8 @@ class GestorManipuladores(QObject):
             fondo, propias_estilo = _con_estilo(propias, m.GRUPO)
             contornos += fondo
             prims += propias_estilo
-            huella += propias
+            if m.EN_HUELLA:
+                huella += propias
         self._firma = self._firma_camara()
         self._huella = _huella(huella)
         self.visor.set_capa(CAPA, (contornos + prims) or None)
@@ -2695,12 +2706,51 @@ class GestorManipuladores(QObject):
             if (mn is None or s > mn + 1e-9) and (mx is None or s < mx - 1e-9):
                 nuevos[k] = s
 
+    def _puntos_de_asas(self):
+        puntos = {}
+        for m in self.manips:
+            try:
+                if hasattr(m, "_donde"):              # asa propia de un plugin
+                    donde = m._donde(self)
+                    if donde is not None:
+                        puntos[m.ident] = [np.asarray(donde[2], float)]
+                elif isinstance(m, Flecha):
+                    puntos[m.ident] = [np.asarray(p, float) for p in m.puntos(self)]
+            except Exception:  # noqa: BLE001 — un asa que no se puede ubicar no mueve la cámara
+                log.debug("punto de manipulador", exc_info=True)
+        return {k: v for k, v in puntos.items() if all(np.isfinite(p).all() for p in v)}
+
+    def _afuera(self, puntos):
+        s, ok = self.pantalla(puntos)
+        return not ok.all() or bool(((s < 0) | (s > (self.visor.width(), self.visor.height()))).any())
+
+    def seguir_asas(self):
+        """P-697 y P-700: si un cambio de valores deja un asa fuera de la pantalla, la vista se aleja hasta mostrarla.
+        Solo con valores nuevos: acercar o desplazar la vista a mano no la devuelve."""
+        if self._cerrado or self.oculto or self._arrastre is not None:
+            return
+        # de lo elegido solo su referencia: el `repr` de sus mallas es lento
+        firma = repr({k: [h.get("ref", h) if isinstance(h, dict) else h for h in v] if isinstance(v, list) else v
+                      for k, v in self.panel.valores.items()})
+        if firma == self._valores_vistos:
+            return
+        self._valores_vistos = firma
+        for _ in range(3):          # las asas a distancia fija en píxeles se corren al alejarse
+            puntos = [p for v in self._puntos_de_asas().values() for p in v]
+            if not puntos or not self._afuera(puntos):
+                return
+            caja = self.visor._caja_escena()
+            self.visor.encuadrar(np.array(puntos + ([] if caja is None else [np.asarray(c, float) for c in caja])))
+            self.redibujar()
+
     def previa_calculada(self, sana):
         """B-345: el asa frena donde la pieza lo admite. Con el asa agarrada, una previa sana guarda los valores; una que
         falla (rojo) los vuelve al último sano y el asa no pasa de ahí en ese sentido hasta soltarla. Lo tecleado no
         pasa por acá: puede quedar en rojo. El tope exacto que conoce un comando va en el asa (`minimo`/`maximo`)."""
         if not (self._cerrado or self.oculto):
             self._ubicar_cajas()    # la previa ya está en el visor: las cajas esquivan las copias nuevas (B-1257)
+        if getattr(self.comando, "SIGUE_ASAS", False):
+            self.seguir_asas()      # también con la previa en rojo: la flecha es con lo que se arregla
         if self._arrastre is None or self._sano is None:
             soltado, self._soltado = self._soltado, None        # B-2572: la previa de lo soltado llegó tarde y falló
             if soltado and not sana and all(self.valor(k) == v for k, v in soltado[1].items()):
@@ -2769,7 +2819,7 @@ class GestorManipuladores(QObject):
         self.panel._choque_pendiente = True        # P-460: el aviso va con la previa exacta de lo soltado
         self.actualizar()          # B-360: rearma las asas con los topes del valor nuevo (el de la conicidad usa la distancia)
         self.enfocar_caja()                       # B-1203: tras soltar la flecha el teclado queda en la caja: Enter acepta
-        if getattr(self.panel, "_prisma_previa", None) is not None:
+        if getattr(self.panel, "_prisma_previa", None) is not None or getattr(self.panel, "_previa_rapida", False):
             self.panel._t_previa.start(0)  # el B-rep exacto reemplaza al estimado incluso sin otro movimiento
         elif not (getattr(self.panel, "_t_previa", None) and self.panel._t_previa.isActive() or getattr(self.panel, "_hijo_previa", None)):
             self.panel.avisar_choque()    # B-2582: con la previa en camino avisa ella (`_previa_lista`)

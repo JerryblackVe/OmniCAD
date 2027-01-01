@@ -418,6 +418,7 @@ def _referencias(refs, tipo, seleccion, ctx):
 class _ComandoPluginConAsas(_ComandoPlugin):
     """Tarjeta cuyos campos declaran asas (`sdk.Flecha`…): las pone en la vista, sobre lo elegido."""
     ASAS_SDK = ()
+    SIGUE_ASAS = True                      # P-697 y P-700: la vista se aleja si un cambio saca un asa de la pantalla
     _armadas = (None, ())                  # (de qué elección salieron, manipuladores)
     _sobre = (None, {})                    # (elección, {campo: de dónde sale la flecha que va sobre el resultado})
 
@@ -1320,7 +1321,9 @@ def crear_comando(tipo, declaracion):
             "AYUDA": ayuda, "ACCION": clase, "CAMPOS_SDK": campos,
         })
     asas = asas_de(campos)     # solo con asas se arma el gestor de la vista
+    planos = next((partes_campo(c)[0] for c in campos if "plano" in (tipos_seleccion(c[2]) or ((), 0))[0]), None)
     return type(f"Comando_{tipo}", (_ComandoPluginConAsas if asas else _ComandoPlugin,), {
+        **({"OFRECE_PLANOS": True, "CAMPO_PLANO": planos} if planos else {}),       # P-697
         "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
         "AYUDA": ayuda, "CLASE_OP": clase, "CAMPOS_SDK": campos, "ASAS_SDK": asas,
     })

@@ -2369,7 +2369,26 @@ def _recordada(clave, calcular):
     return valor
 
 
+_TRAMOS_TRAZADO = 150      # tramos de una sola spline; los Vaciados de contornos dibujados a mano traen de 20 a 80
+
+
+def _por_tramos(forma, funcion):
+    """B-2622: la medida integrada tramo por tramo si `forma` trae splines que OpenCascade integra mal; si no, None."""
+    def calcular():
+        from . import medida_tramos
+        # Los Vaciados tienen su propia medida afinada con malla (B-2413): las paredes convertidas siguen ahí y las
+        # desfasadas también, salvo con las splines de un trazado, donde esa malla erraba 0,36 %
+        minimo = _TRAMOS_TRAZADO if _tiene_cara_desfasada(forma) else None
+        if _tiene_pared_convertida(forma) or not medida_tramos.hace_falta(
+                forma, minimo, _TOPE_TRAMOS_CARA, _TOPE_TRAMOS):
+            return None, None
+        return medida_tramos.medir(forma)
+    return _recordada((forma, None, "tramos"), calcular)[funcion is not BRepGProp.VolumeProperties_s]
+
+
 def _integrar(forma, funcion, eps):
+    if (tramos := _por_tramos(forma, funcion)) is not None:
+        return tramos
     if eps is not None:
         try:
             p = GProp_GProps()
@@ -2487,7 +2506,9 @@ def _medir(forma, funcion):
     se controla contra una malla rápida; si difieren más de 5 % (un error grosero: la malla se equivoca menos de 1,5 %
     incluso en un alambre de 1 mm), vale una malla fina: 124 718 mm³ en ~1 s. La integración exacta va sobre
     `_partida_en_nudos`, salvo el volumen de una rosca (B-2441): la integral fina da lo mismo sin partir y partir los
-    filetes de una rosca parcial costaba 2 s."""
+    filetes de una rosca parcial costaba 2 s. Con splines de nudos escondidos (`_por_tramos`) no hace falta nada de eso."""
+    if (tramos := _por_tramos(forma, funcion)) is not None:
+        return tramos
     rosca = (funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma, _POLOS_REGLADOS)
              and _solo_helices(forma))
     exacta = forma if rosca else _partida_en_nudos(forma)
@@ -2626,6 +2647,8 @@ def area(forma):
 def propiedades_superficie(forma):
     """GProp del área (masa y centro de superficie) por la integración exacta sobre `_partida_en_nudos`. No modificarlo:
     queda recordado. Para informar el área o el centro de una cara, no `BRepGProp.SurfaceProperties_s` directo (B-1261)."""
+    if (tramos := _por_tramos(forma, BRepGProp.SurfaceProperties_s)) is not None:
+        return tramos
     return _gprop_integral(_partida_en_nudos(forma), BRepGProp.SurfaceProperties_s)
 
 

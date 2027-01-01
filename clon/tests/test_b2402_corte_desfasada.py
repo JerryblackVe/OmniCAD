@@ -315,6 +315,8 @@ def test_en_una_pieza_grande_se_malla_una_sola_vez_en_mm(monkeypatch):
         return por_malla(forma, funcion, deflexion, relativa, *a)
 
     monkeypatch.setattr(geo, "_por_malla", anotar)
+    # B-2622: con splines de 300 tramos esta pieza ya se integra por tramos, sin malla; acá se prueba la vía de la malla
+    monkeypatch.setattr(geo, "_por_tramos", lambda *a: None)
     forma = BRepBuilderAPI_Copy(cuerpo(s).forma).Shape()         # copia: la del vaciado ya está medida y recordada
     geo.volumen(forma)
     assert deflexiones == [pytest.approx(math.dist(*geo.caja_envolvente(forma)) * geo._DEFLEXION_FINA)]

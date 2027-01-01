@@ -183,3 +183,12 @@ def test_b2234_la_simetria_entre_dos_splines_tambien_corta_el_enlace():
     assert resolver(b).ok and (b.curvas[otra].caja_de or b.curvas[a].caja_de)
     b.eliminar(rid)
     assert not b.curvas[otra].caja_de and not b.curvas[a].caja_de
+
+
+def test_b2379_mover_del_radial_abre_el_mover_del_boceto(ventana):
+    import test_boceto_reparacion as rep
+    rep._empezar(ventana)
+    mover = ventana._items_radial()[5]
+    assert mover.texto == "Mover/copiar" and mover.activo, mover.motivo
+    mover.funcion()
+    assert ventana.modo_boceto.lienzo.herramienta == "mover"

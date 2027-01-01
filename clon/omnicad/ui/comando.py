@@ -20,7 +20,7 @@ import logging
 import time
 from contextvars import ContextVar
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QColor, QKeySequence, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea,
@@ -360,6 +360,7 @@ class Comando:
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     OFRECE_PLANOS = False    # B-2378: sin cuerpos, su campo de plano muestra los planos de origen
+    CAMPO_PLANO = "plano"    # la clave de ese campo
     TEXTO_ACEPTAR = "Aceptar"
     ERROR_APAGA_ACEPTAR = True    # P-566, B-1522: si la previa da error con estos valores, Aceptar queda gris (falla igual al aceptar)
     ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
@@ -495,6 +496,14 @@ class Comando:
         """Con `oculta_seleccion`: lo que se resalta de lo elegido sobre la previa ([primitivas]; None = nada).
         P. ej. lo que quedó de la cara en la rosca modelada (P-145)."""
         return None
+
+    def adaptar_seleccion(self, ctx, seleccion):
+        """Lo elegido antes de abrir el comando, antes de repartirlo entre sus campos."""
+        return seleccion
+
+    def previa_arrastre(self, panel, op):
+        """Vista previa barata con un asa agarrada, sin calcular el paso. True = ya está a la vista."""
+        return False
 
     def previa_vista(self, ctx, v, op):
         """Dibujo extra de la vista previa ([primitivas] de `visor.set_capa`), p. ej. el agujero en rojo.
@@ -1218,6 +1227,7 @@ class PanelComando(QFrame):
         self.activa = None
         self.ultima_op = None
         self._previa_ok = False
+        self._hay_caras_planas = None      # P-697: ver `_ofrecer_planos`
         self._seleccion_invalida = None
         self._previa_aislada = False    # la primera previa con éxito pasó el ensayo aislado (B-48): las siguientes van en vivo
         self._hijo_previa = self._op_hijo = self._pendiente_hijo = None
@@ -1237,6 +1247,7 @@ class PanelComando(QFrame):
         self._t_fina = QTimer(self, singleShot=True, interval=120)
         self._t_fina.timeout.connect(self._pedir_fina)
         self._prisma_previa = None
+        self._previa_rapida = False     # G1: a la vista hay un dibujo movido; al soltar el asa se calcula la forma exacta
         self._prisma_fallo = None       # B-453: firma cuya plantilla barata no se pudo armar (va la previa normal)
         self.confirmar = None       # función(op) de la ventana: aplica y devuelve False si el editor debe seguir abierto
 
@@ -1830,6 +1841,13 @@ class PanelComando(QFrame):
     def _seccion_alternada(self, abierta):
         (_SECCIONES_ABIERTAS.add if abierta else _SECCIONES_ABIERTAS.discard)(self.comando.CLAVE)
         self._reubicar()                     # plegar no recalcula la vista previa: solo cambia lo que se ve
+        if abierta:
+            QTimer.singleShot(0, self, self._mostrar_seccion)
+
+    def _mostrar_seccion(self):
+        """Auditoría de Mover M4: en una ventana chica lo que se acaba de abrir quedaba abajo, sin verse."""
+        y = self.seccion.mapTo(self.desplazador.widget(), QPoint(0, 0)).y()
+        self.desplazador.verticalScrollBar().setValue(y)
 
     def _texto_valor(self, campo, valor):
         if isinstance(campo, Opciones):
@@ -2463,11 +2481,26 @@ class PanelComando(QFrame):
                 return
             w = w.nextInFocusChain()
 
+    def elegir_plano_origen(self, ref):
+        """El botón «Superior (XY)» y compañía: el plano va a su campo aunque el activo sea otro (P-697)."""
+        campo = next((c for c in self.campos if c.clave == self.comando.CAMPO_PLANO), None)
+        if campo is not None and campo is not self.activa:
+            self._activar(campo)
+        self._elegida(hit_desde_ref({"tipo": "plano", "id": ref}, self.ctx.estado))
+
     def _ofrecer_planos(self, activo=True):
         """B-2378: sin cuerpos ni plano elegido no hay nada que tocar: se ofrecen los planos de origen como en Crear
-        boceto (dibujados aunque estén ocultos, y con su botón por nombre). Con cuerpos no: taparían las caras (B-626)."""
-        pide = (activo and self.comando.OFRECE_PLANOS and self.ctx.op is None and not self.ctx.estado.cuerpos
-                and not self.valores.get("plano"))
+        boceto (dibujados aunque estén ocultos, y con su botón por nombre). Con caras planas no: las taparían (B-626).
+        P-697: una pieza toda curva (una esfera) tampoco tiene qué tocar."""
+        pide = (activo and self.comando.OFRECE_PLANOS and self.ctx.op is None
+                and not self.valores.get(self.comando.CAMPO_PLANO))
+        if pide:
+            from ..nucleo import geometria as geo
+            from ..nucleo import referencias as refs
+            if self._hay_caras_planas is None:        # una vez por tarjeta: recorre las caras de los cuerpos
+                self._hay_caras_planas = any(geo.plano_de_cara(cara) is not None for c in self.ctx.estado.cuerpos.values()
+                                             if c.tipo != "malla" for cara in refs.subformas(c.forma, "cara"))
+            pide = not self._hay_caras_planas
         if pide == self.visor.pide_plano:
             return
         self.visor.pide_plano = pide
@@ -2669,6 +2702,14 @@ class PanelComando(QFrame):
             return
         arrastrando = self.manipuladores is not None and self.manipuladores.arrastrando
         aparte = not en_ventana and (self._hijo_previa is not None or self._previa_pesada(op))
+        # G1 (Mover): con el asa agarrada se mueve el dibujo ya hecho; la forma exacta se calcula al soltar
+        if arrastrando and self.comando.previa_arrastre(self, op):
+            if self._hijo_previa is not None:
+                self._pendiente_hijo = op
+            self._previa_ok = self._previa_rapida = True
+            self._mostrar("")
+            return
+        self._previa_rapida = False
         # FL-2: el prisma se ve al instante al arrastrar y mientras la forma exacta se calcula aparte, que lo reemplaza
         if arrastrando or aparte:
             try:
@@ -2806,7 +2847,8 @@ class PanelComando(QFrame):
                     p.get("tipo") != "solida" or p.get("inicio") != "plano" or p.get("extension") != "distancia"
                     or p.get("extension2") != "distancia" or abs(self.ctx.evaluar(p["conicidad"], ANGULO)) > 1e-9
                     or abs(self.ctx.evaluar(p["conicidad2"], ANGULO)) > 1e-9))
-                or (op.TIPO == "revolucion" and p.get("extension") not in ("angulo", "completa"))):
+                or (op.TIPO == "revolucion" and (p.get("extension") not in ("angulo", "completa")
+                                                 or p.get("tipo") == "delgada"))):       # la pared la arma el kernel
             self._prisma_previa = None
             return False
         from ..nucleo import geometria as geo, render_cpu as rc
@@ -3102,8 +3144,9 @@ class PanelComando(QFrame):
             else:                           # aviso, calculando e instrucción no son fallas (B-332)
                 registrar_aviso(origen="comando", comando=self.comando.CLAVE, mensaje=texto)
         self._uso_error = texto
-        corto = un_renglon(texto) if self.comando.ERROR_EN_UN_RENGLON else texto
-        if corto != texto or self.comando.ERROR_EN_UN_RENGLON:      # y que entre en el ancho del panel: un renglón de verdad
+        en_uno = self.comando.ERROR_EN_UN_RENGLON and tipo != "instruccion"    # lo que hay que hacer se lee entero
+        corto = un_renglon(texto) if en_uno else texto
+        if corto != texto or en_uno:      # y que entre en el ancho del panel: un renglón de verdad
             ancho = self.mensaje.maximumWidth() - 4
             corto = self.mensaje.fontMetrics().elidedText(corto, Qt.ElideRight, ancho) if ancho > 0 else corto
         poner_mensaje(self.icono_mensaje, self.mensaje, corto, tipo)

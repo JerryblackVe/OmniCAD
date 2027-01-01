@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Comandos de SÓLIDO › MODIFICAR con diálogo al estilo Fusion."""
+import logging
 from itertools import product
 
 from PySide6.QtCore import Qt
@@ -26,6 +27,8 @@ from . import registrar
 from .aspecto import Aspecto  # noqa: F401  (el comando vive en aspecto.py; se sigue pudiendo importar desde acá)
 from .comunes import OPCIONES_OPERACION, evaluar_o_cero
 from .crear import EJE_GIRO, _campo_holgura, _holgura_3d, _holgura_paso
+
+log = logging.getLogger(__name__)
 
 # B-1197: un clic en una cara o arista toma su punto con sentido más cercano («punto_cara»), no la cara entera
 PUNTO_MOVER = {"vertice", "punto", "cara", "arista", "forzado", "punto_cara"}
@@ -1141,6 +1144,18 @@ class MoverCopiar(Comando):
     TARJETA_SIN_TAPAR = True     # B-1200: en una ventana chica la tarjeta no nace sobre la pieza que se mueve
     verificar = staticmethod(_con_cuerpos)
 
+    def adaptar_seleccion(self, ctx, seleccion):
+        """Auditoría de Mover M2: una cara, arista o vértice ya elegido vale por su pieza, como al tocarla con la
+        tarjeta abierta."""
+        piezas = [h["ref"].get("cuerpo") for h in seleccion if h.get("tipo") in ("cara", "arista", "vertice")]
+        ya = {h["ref"].get("cuerpo") for h in seleccion if h.get("tipo") == "cuerpo"}
+        resto = [h for h in seleccion if h.get("tipo") not in ("cara", "arista", "vertice")]
+        return resto + _hits_cuerpos([c for c in dict.fromkeys(piezas) if c in ctx.estado.cuerpos and c not in ya], ctx.estado)
+
+    def al_cambiar(self, panel, clave):
+        if clave == "objeto":
+            panel._pintar_filas()          # el botón vacío dice qué se elige en ese modo («Elegir componente»)
+
     def al_elegir(self, panel, clave):
         """P-709: en «Punto a posición» la posición nace donde está el punto elegido, no en 0, 0, 0 (se iba al origen)."""
         v = panel.valores
@@ -1323,7 +1338,48 @@ class MoverCopiar(Comando):
             if getattr(ctx.estado.cuerpos[primero], "tipo", "solido") != "solido":
                 raise ErrorComando("Los ejes piden un sólido, no una malla.")
             p["marco_pieza"] = primero
-        return self.crear_op(OpMover, v, ctx, **p)
+        op = self.crear_op(OpMover, v, ctx, **p)
+        if v.get("tipo") in ("punto_a_punto", "punto_a_posicion") and not v.get("copiar"):
+            import numpy as np
+            try:
+                quieto = abs(op.matriz(ctx.estado, ctx, []) - np.identity(4)).max() < 1e-3
+            except Exception:  # noqa: BLE001 — una referencia o un valor malo lo dice el paso al calcularse
+                quieto = False
+            if quieto:
+                raise ErrorComando("El punto ya está ahí: no hay nada que mover.")
+        return op
+
+    def _base(self, visor, cid, forma):
+        """La malla del original de `cid`, hecha una sola vez por tarjeta: la sombra y el arrastre la reusan."""
+        bases = self.__dict__.setdefault("_bases", {})
+        datos = bases.get(cid)
+        if datos is None or datos[0] is not forma:
+            datos = bases[cid] = visor._cache.get(id(forma)) or visor.datos_cuerpo(forma)
+        return datos
+
+    def previa_arrastre(self, panel, op):
+        """G1: mover no cambia la forma: con el asa agarrada se corre la malla que ya está. False = no se puede (copia,
+        caras, bocetos, componentes, algo pegado al cuerpo o cualquier falla) y va la vista previa de siempre."""
+        p, estado = op.p, panel.ctx.estado
+        if p.get("copiar") or p.get("caras") or p.get("curvas_boceto") or p.get("bocetos") or p.get("componentes") \
+                or not p.get("cuerpos") or any("ancla" in d for d in estado.lienzos.values()):
+            return False
+        ids = set(p["cuerpos"])
+        visores = getattr(getattr(panel.ctx.ventana, "area", None), "visores", None) or [panel.visor]
+        # «Separar» o una pose de unión ya corren el dibujo: pisarlo lo perdía al soltar
+        if any(set(v.transformaciones) - set(v._movidos) for v in visores) \
+                or any(r["cuerpo"] in ids for r in estado.roscas.values()) \
+                or any(c[0] in ids for v in visores for c in getattr(v, "caras_pintadas", ())):
+            return False
+        try:
+            formas = {i: estado.cuerpos[i].forma for i in p["cuerpos"]}
+            matriz = op.matriz(estado, panel.ctx, list(formas.values()))
+            for visor in visores:
+                visor.mover_dibujo({i: self._base(visor, i, f) for i, f in formas.items()}, matriz)
+        except Exception:  # noqa: BLE001 — vía rápida (B-453): ante cualquier falla va el camino normal, que dice el error
+            log.debug("arrastre rápido de Mover", exc_info=True)
+            return False
+        return True
 
     def manipuladores(self, ctx, v):
         """Las asas de `_asas` más el fantasma del original y la regla en vivo (P-454)."""
@@ -1358,10 +1414,10 @@ class MoverCopiar(Comando):
             d = np.array([g.valor("dx"), g.valor("dy"), g.valor("dz")]) @ E
             ang = float(np.linalg.norm([g.valor("rx"), g.valor("ry"), g.valor("rz")])) if tipo == "libre" else 0.0
             return d, ang
-        tris = []
+        tris, visor = [], getattr(ctx.ventana, "visor", None)
         for c in ids:
             try:
-                tris.append(geo.teselar(ctx.estado.cuerpos[c].forma)[0])
+                tris.append(self._base(visor, c, ctx.estado.cuerpos[c].forma)[1])
             except Exception:  # noqa: BLE001 — un cuerpo que no se tesela no frena la sombra de los demás
                 continue
         return [*asas, mp.FantasmaMover(caja, valores, np.concatenate(tris) if tris else None)]
@@ -1369,6 +1425,8 @@ class MoverCopiar(Comando):
     @staticmethod
     def _ids_objetivo(ctx, v):
         """Cuerpos que se mueven: los elegidos o, con «Componentes» (SOL-39), todos los del componente y sus subcomponentes."""
+        if v.get("objeto") in ("caras", "bocetos"):      # no se mueve ningún cuerpo entero (lo que hubiera quedado elegido)
+            return []
         if v.get("objeto") == "componentes":
             from ...timeline.ops_ensamblar import familia
             comps = set().union(*(familia(ctx.estado, d) for d in _duenos(ctx.estado, v) if d in ctx.estado.componentes))
@@ -1406,13 +1464,16 @@ class MoverCopiar(Comando):
         from ...timeline import entidades as ent
         from .. import manipuladores as mp
         ids = self._ids_objetivo(ctx, v)
-        if not ids:
+        # Auditoría de Mover M3: caras y curvas de boceto también tienen asas, en el centro de lo elegido
+        sueltas = [h["forma"] for h in v.get(v.get("objeto")) or [] if h.get("forma") is not None] \
+            if v.get("objeto") in ("caras", "bocetos") else []
+        if not ids and not sueltas:
             return []
         L = lambda k: evaluar_o_cero(ctx, v.get(k))  # noqa: E731
         cajas = []
-        for c in ids:
+        for forma in [ctx.estado.cuerpos[c].forma for c in ids] + sueltas:
             try:
-                caja = geo.caja_envolvente(ctx.estado.cuerpos[c].forma)
+                caja = geo.caja_envolvente(forma)
             except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta
                 caja = None
             if caja:
@@ -1422,7 +1483,8 @@ class MoverCopiar(Comando):
         if (arrastrado := _punto_clic(v)) is not None:        # P-459: el punto de giro arrastrado
             centro = np.asarray(arrastrado, float)
         tipo = v.get("tipo")
-        imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if tipo in ("libre", "traslacion") else []
+        # sin imán ni freno para caras y curvas: engancharían contra el cuerpo del que salen
+        imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if ids and tipo in ("libre", "traslacion") else []
         E = np.identity(3)                  # P-458: ejes de la selección (plano o cara plana), como la tríada de Fusion
         if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
             try:

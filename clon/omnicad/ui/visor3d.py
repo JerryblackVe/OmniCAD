@@ -890,6 +890,7 @@ class Visor3D(QOpenGLWidget):
         self.cortes_de = []                # por cada uno, los cuerpos que recorta (None = todos, B-2344)
         self._recorte_gl = []              # lo mismo por plano de recorte de OpenGL, solo mientras se dibujan los cuerpos
         self.transformaciones = {}         # id_cuerpo → matriz 4x4 solo de dibujo (animar uniones)
+        self._movidos = ()                 # G1: los que puso ahí `mover_dibujo`
         self.separado = False              # P-645: «Separar» encendido
         self.arrastre = None               # lo pone la ventana: arrastrar componentes (ui/arrastre_componente.py)
         self._arrastrando = False
@@ -1008,10 +1009,27 @@ class Visor3D(QOpenGLWidget):
         return efectos
 
     # ------------------------------------------------------------ datos de la escena
+    def mover_dibujo(self, bases, matriz):
+        """G1: dibuja los cuerpos de `bases` ({id: `datos_cuerpo` del original}) movidos por `matriz` 4×4, sin teselar
+        nada. Lo deshace la próxima `set_modelo`."""
+        for m in self._mallas:
+            datos = bases.get(m["id"])
+            if datos is None:
+                continue
+            if m["v"] is not datos[1]:
+                m.update(v=datos[1], n=datos[2], seg=datos[3], forma=None, caja=None)
+                m.pop("bvh", None)
+            self.transformaciones[m["id"]] = matriz
+        self._movidos = tuple(bases)
+        self.update()
+
     def set_modelo(self, estado, ocultos=frozenset(), excluir_bocetos=(), apariencias=None):
         """Muestra un estado del modelo. `apariencias`: id de cuerpo → color que pisa el del cuerpo
         (Aspecto y Material físico del documento)."""
         nuevas, cache, formas, lod = [], {}, {}, []
+        for cid in self._movidos:
+            self.transformaciones.pop(cid, None)
+        self._movidos = ()
         self._caja_base_prisma = None
         apariencias = apariencias or {}
         propiedades, previa = self._propiedades_aspecto()

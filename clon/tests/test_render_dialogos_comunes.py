@@ -139,6 +139,9 @@ def test_los_paneles_escena_y_aspecto_entran_en_el_lienzo_y_se_desplazan_si_no_c
         getattr(v, mostrar)()
         qapp.processEvents()
         p = getattr(v, panel)
+        if panel == "panel_escena":              # P-661: con todo desplegado es cuando puede no entrar
+            p.mas.boton.setChecked(True)
+            qapp.processEvents()
         assert v.area.rect().contains(p.geometry()), (panel, p.geometry(), v.area.rect())
         barra = p.desplazador.verticalScrollBar()
         if panel == "panel_aspecto":

@@ -1768,3 +1768,54 @@ def test_b1189_punto_a_posicion_tambien_nace_en_el_centro(app_qt):
     (x0, y0, z0), (x1, y1, z1) = g.caja_envolvente(_cuerpo(doc.estado_final).forma)
     panel, _visor, _ = _panel(MoverCopiar(), doc, {"cuerpos": [_hit_cuerpo(doc)], "tipo": "punto_a_posicion"})
     assert _manip(panel, "triada").centro == pytest.approx(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+
+
+def test_p700_una_asa_que_queda_fuera_de_la_pantalla_se_vuelve_a_ver(app_qt):
+    """P-697 y P-700: un valor que lleva el asa fuera de la pantalla aleja la vista; mover la cámara a mano, no."""
+    from omnicad.ui.comandos.modificar import Empalme
+    doc = _doc_caja()
+    panel, visor, _estados = _panel(Empalme(), doc, {"aristas": [_arista_de_arriba(doc)], "radio": "2 mm"})
+    panel._calcular_previa()
+    gestor = panel.manipuladores
+    gestor.seguir_asas()
+    visor.objetivo = visor.objetivo + np.array((5000.0, 0, 0))       # la persona se fue a otro lado: se respeta
+    antes = visor.distancia, visor.objetivo.copy()
+    gestor.seguir_asas()
+    assert visor.distancia == antes[0] and np.allclose(visor.objetivo, antes[1])
+    panel.set_valor("radio", "3 mm")                              # el asa se movió y no se ve
+    gestor.seguir_asas()
+    puntos = [p for v in gestor._puntos_de_asas().values() for p in v]
+    assert puntos and not gestor._afuera(puntos)
+    panel.cancelar()
+
+
+def test_p697_una_esfera_ofrece_los_planos_de_origen_y_una_caja_no(app_qt):
+    """P-697: sin una sola cara plana no hay qué tocar para elegir el corte."""
+    from omnicad.ui.comandos.insertar import Lienzo
+    for forma, ofrece in (("esfera", True), ("caja", False)):
+        doc = Documento()
+        doc.agregar(OpPrimitiva(doc.nuevo_id(), forma=forma, ancho="20", largo="20", alto="20", diametro="20"))
+        panel, visor, _estados = _panel(Lienzo(), doc, {})
+        assert visor.pide_plano is ofrece
+        panel.cancelar()
+        assert visor.pide_plano is False
+
+
+def test_p697_el_boton_del_plano_de_origen_entra_en_el_campo_de_plano(app_qt):
+    """P-697: en Cortar y unir el campo activo al abrir es «Pieza»; el botón «Superior (XY)» va al del corte."""
+    from omnicad.ui.comando import Comando, Seleccion
+
+    class _Dos(Comando):
+        CLAVE, TITULO, OFRECE_PLANOS, CAMPO_PLANO, PREVIA = "prueba_dos", "Dos", True, "corte", False
+
+        def campos(self, ctx):
+            return [Seleccion("pieza", "Pieza", filtros={"cuerpo"}), Seleccion("corte", "Corte", filtros={"plano"})]
+
+        def construir(self, v, ctx):
+            return None
+
+    panel, _visor, _estados = _panel(_Dos(), Documento(), {})
+    panel.show()
+    panel.elegir_plano_origen("XY")
+    assert not panel.valores.get("pieza") and panel.valores["corte"][0]["ref"] == {"tipo": "plano", "id": "XY"}
+    panel.cancelar()
