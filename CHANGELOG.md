@@ -24,6 +24,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Asistente:** una falla pasajera de OpenCode ya no queda pegada hasta cerrar la app, los otros programas conectados a tu OpenCode o a tu Codex no se meten en el pedido, y el mensaje dice qué pasó.
 - **Render:** la imagen respeta las piezas ocultas, el corte y la transparencia; la vista elegida se guarda; una imagen demasiado grande avisa el máximo; «Volver a renderizar» repite el motor y guarda una copia nueva.
 - **Agentes de IA, render:** `omnicad render` usa la escena preparada en Render, y la imagen también puede ser JPG.
 - **Conectar agentes (Linux y macOS):** al escribir la configuración de otro programa, un archivo privado sigue siendo privado.
