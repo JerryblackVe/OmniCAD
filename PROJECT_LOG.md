@@ -1,4 +1,5 @@
 ## Registro
+- **2026-12-31 · 0.5.6, Vaciado.** B-2587: con el espesor justo en la mitad de la pared de un agujero se calcula un millonésimo menos (`test_b2587_vaciado_pared_doble.py`; 225 agujeros a 1,5 mm: de fallar a 12 s en Linux). B-2590 y B-2259: mensajes de un renglón (`test_b2590_vaciado_mensajes.py`).
 - **2026-12-31 · P-635, omnicad-lazy.** C14 (con vínculos, las piezas de `transmisiones` se tocan; un motivo escrito queda en aviso) y paso final del visor 3D; `test_p635_control_lazy.py` (10 passed). De la copia nueva se pasó solo lo nuevo: venía de una base vieja.
 - **2026-12-31 · 0.5.6, Cortar y unir 2.1.7.** B-2557 (secciones redondas), B-2558 (pared de 1,2 mm medida contra el sólido) y B-2561 (texto de soportes); pruebas en `plugins_de_fabrica/cortar_unir/tests` (215 passed). Un diseño guardado con pared menor cambia al recalcular.
 - **2026-12-31 · 0.5.6, Empalme.** B-2596: la caída del kernel por regla se prueba en un proceso aparte (`_rechazar_caida`). B-2588 Parcial: menos costo por clic (`_firma_elegidas`). B-2585 no era falla: el volumen es el exacto del empalme que desborda, aceptado en B-460 (`test_b460_empalme_desborda.py`).

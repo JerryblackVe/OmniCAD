@@ -16,13 +16,13 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Empalme | 2 | B-2486, B-2482, B-2485 | Uno por vez, para la 0.5.6 |
 | Mover fácil | 2 | P-705, P-706, B-2582 a B-2584 | Rama `item/MOVER-FACIL`; no entra hasta el sí de Gerardo |
 | Auditor | 2 | Mover fácil | Video de Gerardo y auditoría con Fable |
-| Agentes | 2 | B-2587, B-2590 (Vaciado) · B-2586, B-2589, B-2591, B-2592 (Combinar y Dividir) | Ramas `item/*-056` |
+| Agentes | 2 | B-2586, B-2589, B-2591, B-2592 (Combinar y Dividir) · segundo reporte de la perforadora (uniones, empalme al cambiar medidas) | Ramas `item/*-056` |
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
-| 0.5.6, en este orden | P-731 (falta Windows); **Auditoría de Modificar:** B-2586, B-2587, B-2588, B-2589 a B-2593; B-2469, B-2483, B-2480; B-2513 (corte que no corta); B-2564 (Trazador); B-2498 a B-2500, B-2504, B-2506, B-2510, MCP-91; P-658 (espera el OK) |
+| 0.5.6, en este orden | P-731 (falta Windows); **Auditoría de Modificar:** B-2586, B-2588, B-2589, B-2591 a B-2593; B-2469, B-2483, B-2480; B-2513 (corte que no corta); B-2564 (Trazador); B-2498 a B-2500, B-2504, B-2506, B-2510, MCP-91; P-658 (espera el OK) |
 | 0.5.7 | **Nivel 3** de las auditorías del 31/12: B-2493 a B-2495, B-2551 a B-2581 (plugins), B-2522 a B-2530 (Render), B-2466, B-2467, B-2488, B-2489 |
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
 | Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |

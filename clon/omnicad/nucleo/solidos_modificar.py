@@ -1777,7 +1777,7 @@ def _demasiado_grueso(forma, espesor, hueco=False):
     limite = medida / 2 if hueco else medida
     if abs(espesor) < limite - 1e-9:
         return None
-    return f"Vaciado: {abs(espesor):g} no entra. Usá menos de {limite:g} mm."
+    return f"{abs(espesor):g} no entra: usá menos de {limite:g} mm."
 
 
 def _pared_de_agujero_doble(forma, espesor):
@@ -2720,7 +2720,7 @@ def _cascara_intento(forma, caras, espesor, union, interseccion):
             or any(_cara_sigue_puesta(resultado, c, abs(espesor)) for c in caras)):
         # B-2590: con la medida entera o la mitad, la causa es el espesor, no la forma
         raise geo.ErrorGeometria(_demasiado_grueso(forma, espesor) or _media_pieza(forma, espesor)
-                                 or "No sale: vaciá antes de hacer los cortes.")
+                                 or "No sale: vaciá antes de cortar.")
     return resultado
 
 
@@ -4398,7 +4398,7 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
                 raise
             except geo.ErrorGeometria as e:        # B-2590: el mensaje es del Vaciado, no de Cortar
                 raise geo.ErrorGeometria(ti and _demasiado_grueso(forma, ti, hueco=True)
-                                         or "No sale: vaciá antes de agregar detalles.") from e
+                                         or "No sale: vaciá antes de los detalles.") from e
             if _ahuecado(forma, resultado, te, True):
                 if u != union:
                     _avisar_cambio(avisos)

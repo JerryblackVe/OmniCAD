@@ -53,14 +53,14 @@ def test_vaciado_mas_grueso_que_la_pieza_falla_y_lo_dice(espesor):
     """Caja de 40 × 40 × 10 sin la tapa: con 25 o 30 mm salía un «vaciado» MÁS ALTO que la caja (z hasta 25) y con
     más volumen (18.227 mm³ contra 16.000); con 20 o 100 el mensaje culpaba a «cortes que cruzan la cara»."""
     caja = geo.caja(40, 40, 10)
-    with pytest.raises(geo.ErrorGeometria, match=rf"Vaciado: {espesor} no entra. Usá menos de 10 mm"):
+    with pytest.raises(geo.ErrorGeometria, match=rf"{espesor} no entra: usá menos de 10 mm"):
         sm.vaciado(caja, [_tapa(caja)], espesor_interior=espesor)
 
 
 def test_vaciado_en_ambos_sentidos_con_un_lado_imposible_falla():
     """«Ambos» con 25 mm unía la parte de adentro rota con la de afuera: 1.500 mm³ y «ok»."""
     caja = geo.caja(40, 40, 10)
-    with pytest.raises(geo.ErrorGeometria, match="25 no entra. Usá menos de 10"):
+    with pytest.raises(geo.ErrorGeometria, match="25 no entra: usá menos de 10"):
         sm.vaciado(caja, [_tapa(caja)], espesor_interior=25, espesor_exterior=25, direccion="ambos")
 
 
@@ -69,7 +69,7 @@ def test_hueco_cerrado_mas_grueso_que_la_mitad_falla_y_lo_dice(espesor):
     """Sin caras quitadas (hueco cerrado) en una caja de 10 mm de alto: 25 mm devolvía la caja intacta («ok», sin
     hueco); 5 mm, «el resultado no es un sólido válido»; 6 mm, «La operación 'cortar' falló en el kernel»."""
     caja = geo.caja(40, 40, 10)
-    with pytest.raises(geo.ErrorGeometria, match=rf"Vaciado: {espesor} no entra. Usá menos de 5 mm"):
+    with pytest.raises(geo.ErrorGeometria, match=rf"{espesor} no entra: usá menos de 5 mm"):
         sm.vaciado(caja, [], espesor_interior=espesor)
 
 
@@ -261,5 +261,5 @@ def test_shell_por_la_api_con_resultado_imposible_no_cambia_el_documento():
     antes = json.dumps(s.doc.a_dict(), sort_keys=True)
     r = api.llamar(s, "shell", {"body": cid, "faces": ">Z", "thickness": 25})
     assert not r["ok"] and r["error_kind"] == "OPERATION_FAILED", r
-    assert "25 no entra. Usá menos de 10" in r["mensaje"]
+    assert "25 no entra: usá menos de 10" in r["mensaje"]
     assert json.dumps(s.doc.a_dict(), sort_keys=True) == antes
