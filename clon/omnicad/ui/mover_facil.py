@@ -627,7 +627,7 @@ class ControlMoverFacil(QObject):
             lo_justo = self._subir_para_girar(punto, u, grados, meta, otras)
             if lo_justo is not None:
                 meta, otra, levantada = lo_justo, None, True
-        if otra is not None and frenar:
+        if otra is not None and frenar and self.boton_frenar.isChecked():
             self.cartel = f"No hay lugar para girar: chocaría con {otra.nombre}. Correla un poco."
             self.refrescar()
             return False
@@ -1157,12 +1157,13 @@ class ControlMoverFacil(QObject):
             meta, union = self._subir(meta, union)
         ignorar = self._encimadas()
         otra = self.choca_con(meta, ignorar)
-        if otra is not None or self.altura(meta) < self.piso() - 1e-3:
+        if otra is not None and self.boton_frenar.isChecked() or self.altura(meta) < self.piso() - 1e-3:
             self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra else 'la cama'}"
             self.refrescar()
             return
         self.union, self.modo = union, "plano"
-        self.cartel = "La subí para que no atraviese la cama" if len(union) > 3 and union[3] > 1e-3 else ""
+        self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
+                       else "La subí para que no atraviese la cama" if len(union) > 3 and union[3] > 1e-3 else "")
         self.escribir(meta)
 
     # ------------------------------------------------------------ medida y barra

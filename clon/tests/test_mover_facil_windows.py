@@ -456,3 +456,31 @@ def test_girar_90_sin_nada_tocado_gira_sobre_la_cama(abrir):
     c.boton_girar.click()
     vertical = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
     assert np.allclose(mf.matriz(c.pieza, c.pos)[:3, :3], vertical @ antes, atol=1e-6), c.pos
+
+
+@pytest.mark.parametrize("frena", [True, False])
+def test_girar_90_respeta_frenar_al_tocar(abrir, frena):
+    """V2: con el freno apagado el botón seguía contestando «No hay lugar»."""
+    v, _p, c = abrir(x=30, length=10, width=60)      # una barra al lado de la base: girada, la cruza
+    c.elegir(PIEZA)
+    c.boton_frenar.setChecked(frena)
+    c.boton_girar.click()
+    if frena:
+        assert not c.movida() and "No hay lugar" in c.cartel, c.cartel
+    else:
+        assert np.isclose(c.pos[5], 90) and "Quedó metida" in c.cartel, (c.pos, c.cartel)
+
+
+@pytest.mark.parametrize("frena", [True, False])
+def test_dar_vuelta_respeta_frenar_al_tocar(abrir, frena):
+    otro = lambda s: api.llamar(s, "create_box", {"length": 20, "width": 20, "height": 10, "x": 80, "y": 50})
+    v, _p, c = abrir(otro, length=10, width=60)
+    c.elegir(PIEZA)
+    # una unión cerca de una punta de la barra: darla vuelta la lleva encima de la otra caja
+    c.union = (np.array([80.0, 20.0, 0.0]), np.array([0.0, 0.0, 1.0]), "plano")
+    c.boton_frenar.setChecked(frena)
+    c.dar_vuelta()
+    if frena:
+        assert not c.movida() and "No hay lugar" in c.cartel, c.cartel
+    else:
+        assert c.movida() and "Quedó metida" in c.cartel, (c.pos, c.cartel)
