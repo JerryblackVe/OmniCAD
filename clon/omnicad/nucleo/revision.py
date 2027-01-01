@@ -77,6 +77,8 @@ VENCE_AGOTADA = 300.0         # s: pasado este tiempo se vuelve a intentar (el t
 MAX_PROBLEMAS = 200           # problemas que se devuelven con su ubicación (los conteos son siempre completos)
 MUESTRAS_ESPESOR = 2000       # rayos para medir el espesor (triángulos elegidos al azar, pesados por área)
 _COS_ENFRENTADAS = math.cos(math.radians(45))   # caras de una pared: normales a menos de 45° de opuestas
+_COS_PARALELAS = math.cos(math.radians(10))     # …y a menos de 10°: pared pareja, no un filo ni una cresta de rosca
+_AREA_FINA = 40.0               # mm² de pared fina que ya se notan aunque las caras no sean paralelas
 _PARES_POR_TANDA = 1_000_000  # rayos × triángulos por tanda en el cálculo del espesor (8 MB por arreglo)
 _PARES_TOTALES = 400_000_000  # tope de rayos × triángulos: con mallas enormes se usan menos rayos
 _RAYOS_POR_TANDA = 16         # rayos vecinos (orden de Morton) que comparten la caja de búsqueda
@@ -865,10 +867,16 @@ def espesores(m, *, muestras=MUESTRAS_ESPESOR, semilla=0):
     return puntos, np.where(np.isfinite(distancia), distancia, np.nan), origen, opuesto
 
 
+def pared_con_area(cuantas, muestras, area):
+    """¿`cuantas` muestras finas, de `muestras` repartidas en `area` mm², son algo más que un filo o una cresta de
+    rosca? Unas pocas sueltas no son una pared: hace falta un área que se note. Lo usan la revisión y el visor 3D."""
+    return cuantas > 3 and cuantas / muestras * area >= _AREA_FINA
+
+
 def _zonas_finas(puntos, espesor, umbral, lado):
     """Zonas de pared más fina que `umbral`: las muestras finas a menos de `lado` mm unas de otras forman una
     zona (enlace simple: una pared fina grande queda en una sola, las dos caras de la pared también). [(índice de
-    la muestra más fina, cantidad de muestras)], de la más fina a la más gruesa."""
+    la muestra más fina, índices de las muestras)], de la más fina a la más gruesa."""
     finas = np.flatnonzero(np.nan_to_num(espesor, nan=np.inf) < umbral)
     if not len(finas):
         return []
@@ -882,7 +890,7 @@ def _zonas_finas(puntos, espesor, umbral, lado):
     salida = []
     for z in np.unique(zona):
         k = finas[zona == z]
-        salida.append((int(k[np.argmin(espesor[k])]), len(k)))
+        salida.append((int(k[np.argmin(espesor[k])]), k))
     return sorted(salida, key=lambda x: espesor[x[0]])
 
 
@@ -957,7 +965,8 @@ def revisar_impresion(forma, *, espesor_minimo=0.8, angulo_voladizo=45.0, angulo
     """Revisión de impresión 3D (Blender 3D Print Toolbox; Rhino ThicknessAnalysis) de una forma OCC o una Malla.
 
     - Espesor: rayos hacia adentro desde `muestras` puntos de la malla (la del cuerpo o su teselado); "espesor_minimo"
-      es el menor medido y cada zona más fina que `espesor_minimo` (mm) es un problema "espesor_fino".
+      es el menor medido y cada zona más fina que `espesor_minimo` (mm) es un problema "espesor_fino". Una zona sin
+      ninguna muestra entre caras paralelas y sin área que se note (filo, cresta de rosca) no cuenta ni como mínimo.
     - Voladizos: zonas que miran hacia abajo más allá de `angulo_voladizo` (grados desde la vertical; 45° es lo
       habitual sin soportes), sin contar la cara apoyada en la cama: "area_voladizo" (mm²) y un problema
       "voladizo" (aviso) por zona.
@@ -1014,11 +1023,20 @@ def revisar_impresion(forma, *, espesor_minimo=0.8, angulo_voladizo=45.0, angulo
     de_frente = np.ones(len(espesor), bool)
     de_frente[con] = np.einsum("ij,ij->i", normales[origen[con]], normales[opuesto[con]]) < -_COS_ENFRENTADAS
     espesor = np.where(de_frente, espesor, np.nan)
+    diag = _diagonal_caja(caja) or 1.0
+    # B-2483: un filo o una cresta de rosca dan 0 mm entre caras en ángulo. Una pared fina de verdad tiene alguna
+    # muestra entre caras paralelas (a menos de 10°) o, si es en cuña, un área que se nota.
+    paralelas = np.zeros(len(espesor), bool)
+    paralelas[con] = np.einsum("ij,ij->i", normales[origen[con]], normales[opuesto[con]]) < -_COS_PARALELAS
+    zonas_finas = []
+    for k, cuales in _zonas_finas(puntos, espesor, espesor_minimo, max(2.0 * espesor_minimo, diag / 50.0, 1e-6)):
+        if paralelas[cuales].any() or pared_con_area(len(cuales), len(puntos), area):
+            zonas_finas.append(k)
+        else:
+            espesor[cuales] = np.nan
     medidos = np.isfinite(espesor)
     minimo = float(np.nanmin(espesor)) if medidos.any() else None
-    diag = _diagonal_caja(caja) or 1.0
-    zonas_finas = _zonas_finas(puntos, espesor, espesor_minimo, max(2.0 * espesor_minimo, diag / 50.0, 1e-6))
-    for k, _cuantas in zonas_finas:
+    for k in zonas_finas:
         medio = puntos[k] - normales[origen[k]] * espesor[k] / 2          # el centro de la pared
         problemas.append(_problema("espesor_fino", "error", f"Pared de {_n(espesor[k])} mm (mínimo {_n(espesor_minimo)}"
                                    " mm).", medio, valor=espesor[k]))
