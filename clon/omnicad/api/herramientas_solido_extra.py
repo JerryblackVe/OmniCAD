@@ -668,7 +668,7 @@ def thicken(sesion, faces: Elementos, thickness: Expr = "", direction: Literal["
              modifica=True)
 def align_bodies(sesion, bodies: Cuerpos, source: Referencia, destination: Referencia,
                  flip: bool = False, copy: bool = False, source_body: str | None = None,
-                 destination_body: str | None = None, angle: float = 0.0):
+                 destination_body: str | None = None, angle: float = 0.0, center: bool = True):
     """
     bodies: nombres/ids de los cuerpos a mover o copiar; un componente (id o nombre) mueve todos sus cuerpos.
     source: plano/eje/punto de origen, nombre/id de construcción, selector/id de cara o arista; {"sketch": nombre, "point": id} o {"body": nombre, "vertex": índice}.
@@ -678,12 +678,13 @@ def align_bodies(sesion, bodies: Cuerpos, source: Referencia, destination: Refer
     source_body: cuerpo donde se evalúa el selector de source.
     destination_body: cuerpo donde se evalúa el selector de destination.
     angle: giro extra en grados alrededor de la normal o del eje del destino, después de alinear (0 = sin giro).
+    center: true centra el origen sobre el destino; false, de cara a cara, solo arrima: corre por la normal del destino hasta tocarlo.
     """
     if not -360.0 <= angle <= 360.0:
         raise error("INVALID_ARGUMENTS", f"angle va de -360 a 360 grados (llegó {angle!r}).")
     return _crear(sesion, OpAlinear, cuerpos=_cuerpos(sesion, _con_componentes(sesion, bodies)),
                   origen=_referencia(sesion, source, _CUALQUIERA, source_body),
-                  destino=_referencia(sesion, destination, _CUALQUIERA, destination_body), voltear=flip, copiar=copy, angulo=angle)
+                  destino=_referencia(sesion, destination, _CUALQUIERA, destination_body), voltear=flip, copiar=copy, angulo=angle, centrar=center)
 
 
 @herramienta("move_faces", "solido", "Mueve o copia caras planas de un cuerpo (SÓLIDO › MODIFICAR › Mover/copiar › Caras): "

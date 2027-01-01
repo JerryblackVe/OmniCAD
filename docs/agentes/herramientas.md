@@ -4186,6 +4186,7 @@ Alinea puntos, planos enfrentados o ejes de los cuerpos, con copia opcional (Fus
   - `source_body` (texto; opcional, por defecto `null`): cuerpo donde se evalúa el selector de source.
   - `destination_body` (texto; opcional, por defecto `null`): cuerpo donde se evalúa el selector de destination.
   - `angle` (número; opcional, por defecto `0.0`): giro extra en grados alrededor de la normal o del eje del destino, después de alinear (0 = sin giro).
+  - `center` (true/false; opcional, por defecto `true`): true centra el origen sobre el destino; false, de cara a cara, solo arrima: corre por la normal del destino hasta tocarlo.
 - CLI: `omnicad call align_bodies --doc pieza.omnicad bodies=… source=… destination=…`
 
 ### `move_faces`

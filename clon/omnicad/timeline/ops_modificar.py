@@ -909,7 +909,7 @@ class OpAlinear(Operacion):
     otra; planos enfrentados, ejes coincidentes; «Voltear» gira 180° y «Ángulo» gira de a 90° (o lo que se pida)."""
     TIPO, ETIQUETA, ICONO = "alinear", "Alinear", "⇶"
     PARAMS = {"cuerpos": [], "componentes": [], "origen": None, "destino": None, "voltear": False, "copiar": False, "angulo": 0,
-              "version_centro": 2, "otros_cuerpos": None}  # selección explícita del panel; None en recetas anteriores y en la API
+              "version_centro": 2, "otros_cuerpos": None, "centrar": True}  # selección explícita del panel; None en recetas anteriores y en la API
     migrar_receta = _migrador("version_centro")      # B-560: las recetas viejas toman la cara por el origen de su plano
 
     def giro(self, evaluar):
@@ -943,7 +943,7 @@ class OpAlinear(Operacion):
         centro = _version_de(p, "version_centro") == 2
         _, m = _sm().alinear(None, self._dato(_resolver(p["origen"], estado), centro),
                              self._dato(_resolver(p["destino"], estado), centro), voltear=p["voltear"],
-                             angulo=float(p.get("angulo") or 0))
+                             angulo=float(p.get("angulo") or 0), centrar=bool(p.get("centrar", True)))
         if p.get("componentes"):
             from .ops_ensamblar import _comp_o_error, _mover_componentes, copiar_componente, familia
             elegidos = list(dict.fromkeys(_comp_o_error(estado, c) for c in p["componentes"]))

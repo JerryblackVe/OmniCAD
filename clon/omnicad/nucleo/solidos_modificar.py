@@ -4735,7 +4735,7 @@ def _datos_alineacion(ref):
     raise geo.ErrorGeometria(f"Referencia de alineación desconocida: {tipo}")
 
 
-def alinear(forma, origen, destino, *, voltear=False, angulo=0.0):
+def alinear(forma, origen, destino, *, voltear=False, angulo=0.0, centrar=True):
     """Align: devuelve (forma alineada o None si forma es None, matriz 4x4) que lleva origen sobre destino.
 
     origen/destino: {"tipo": "punto", "punto"} | {"tipo": "plano", "origen", "normal"} (o "plano": geo.Plano)
@@ -4744,6 +4744,8 @@ def alinear(forma, origen, destino, *, voltear=False, angulo=0.0):
     y eje, la normal del plano hace de eje. `voltear` invierte el resultado 180° (Flip).
     `angulo` (grados; Fusion: botón Angle, de a 90°) gira el resultado
     alrededor de la normal o del eje del destino. Un punto puede ir a cualquier destino (se usa su punto/origen).
+    Con `centrar=False` y plano sobre plano solo se arrima (P-709): la pieza gira en su lugar y se corre por la normal
+    del destino hasta tocarlo, sin centrarse sobre él.
     """
     t_o, p_o, d_o = _datos_alineacion(origen)
     t_d, p_d, d_d = _datos_alineacion(destino)
@@ -4756,6 +4758,9 @@ def alinear(forma, origen, destino, *, voltear=False, angulo=0.0):
     m = np.eye(4)
     m[:3, :3] = r
     m[:3, 3] = p_d - r @ p_o
+    if not centrar and t_o == t_d == "plano":
+        m[:3, 3] = p_o - r @ p_o + d_d * float((p_d - p_o) @ d_d)
+        p_d = p_o + d_d * float((p_d - p_o) @ d_d)      # el giro extra, en el lugar de la pieza
     if angulo % 360.0:
         if d_d is None:
             raise geo.ErrorGeometria("⚠ El giro necesita un destino plano o eje")
