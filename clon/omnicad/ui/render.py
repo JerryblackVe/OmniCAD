@@ -1519,7 +1519,7 @@ class PanelEscena(PanelFlotante):
         bib = QWidget()
         vb = QVBoxLayout(bib)
         vb.setContentsMargins(4, 4, 4, 4)
-        vb.addWidget(QLabel("Doble clic en un entorno para usarlo:"))
+        vb.addWidget(QLabel("Hacé clic en un entorno para usarlo:"))
         self.lista_entornos = QListWidget()
         self.lista_entornos.setIconSize(QSize(40, 40))
         for clave, (nombre, *_r) in ENTORNOS.items():
@@ -1546,6 +1546,21 @@ class PanelEscena(PanelFlotante):
                 w.setFocusPolicy(Qt.StrongFocus)
                 w.installEventFilter(self)
         QShortcut(Qt.Key_Escape, self, activated=self.cerrar)
+        for w, ayuda in (
+                (self.preset, "Un conjunto de valores ya armado."),
+                (self.brillo, "Cuánta luz da el entorno."),
+                (self.rotacion, "Gira las luces alrededor de la pieza."),
+                (self.fondo, "Qué se ve detrás de la pieza: el entorno o un color."),
+                (self.boton_color, "Elegir el color de fondo."),
+                (self.suelo, "Un piso debajo de la pieza."),
+                (self.reflejos, "La pieza se refleja en el piso."),
+                (self.rugosidad, "Cuánto se borronean los reflejos."),
+                (self.sombras, "La pieza proyecta sombra en el piso."),
+                (self.camara, "Perspectiva: como una foto. Ortográfica: sin deformar las medidas."),
+                (self.focal, "Como el zoom de una cámara: más mm acercan y deforman menos."),
+                (self.exposicion, "Aclara u oscurece toda la imagen."),
+                (self.oclusion, "Oscurece un poco los rincones.")):
+            w.setToolTip(ayuda)
 
     def eventFilter(self, w, e):
         if e.type() == QEvent.Wheel and not w.hasFocus():
