@@ -233,6 +233,12 @@ def de_punta_a_punta(carpeta):
         dibujos = [d for d in dibujos if d not in piezas]
         placas = int(org.resumen(valores_vista, sesion.doc.estado_final).split(" en ")[1].split()[0])
         assert len(dibujos) == 2 * placas, (cantidad, placas, len(dibujos))
+    # P-692: al llenar con otra pieza en la placa, se avisa que saca lugar.
+    otra_sesion = api.Sesion()
+    primera = pedir(otra_sesion, "create_box", length=40, width=40, height=5)["bodies_created"][0]["id"]
+    pedir(otra_sesion, "create_box", length=40, width=40, height=5, x=100)
+    hecho = api.llamar(otra_sesion, "plugin_organizador_3d__organizar", {"values": {"modo": "llenar", "cuerpos": [primera]}})
+    assert "Las otras piezas le sacan lugar en la placa." in str(hecho), hecho
     # Con un aviso en vez de plan (Llenar sin pieza, más del máximo) la vista no deja las placas de antes.
     for aviso in ({"modo": "llenar"}, {"cantidad": org.LIMITE + 1}):
         org.vista({**org.VALORES, "cantidad": 60}, sesion.doc.estado_final)          # antes: 3 placas

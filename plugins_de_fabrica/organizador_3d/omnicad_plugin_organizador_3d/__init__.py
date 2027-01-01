@@ -858,9 +858,6 @@ def aplicar(sesion, valores):
                   "v": reales[c].get("volume")} for c, o in nuevas.items()}
     otras = {c: e for c, e in _anotadas(escena["bodies"], registro).items() if c not in viejas}
     cambiadas = [por_id[c]["name"] for c, o in copias_cambiadas(escena["bodies"], registro).items() if o in ids]
-    if cambiadas:
-        cuales = f"«{cambiadas[0]}»" + (f" y {len(cambiadas) - 1} más" if len(cambiadas) > 1 else "")
-        sesion.avisar(f"No toqué {cuales} porque cambió: queda donde está" + (" y no va en el 3MF." if ruta else "."))
     plugin.guardar_datos(sesion, {"v": 1, "copias": {**otras, **nuevas}})
     _ANOTADO[0] = {**otras, **nuevas}
     dibujar_placas(sesion, total, ancho_placa, fondo_placa)
@@ -873,5 +870,15 @@ def aplicar(sesion, valores):
             marcar_placas(resultado["file"], [puesto["placa"] for _, puesto in salidas], ajustes)
         except (OSError, ValueError, KeyError) as e:
             raise error("INVALID_ARGUMENTS", f"No se pudieron guardar las placas en el 3MF: {e}") from None
-        sesion.avisar(f"Guardado: {Path(resultado['file']).name}")
+    # Los avisos van al final: en la tarjeta, cada `llamar` empieza la lista de nuevo y lo dicho antes se pierde.
+    if cambiadas:
+        cuales = f"«{cambiadas[0]}»" + (f" y {len(cambiadas) - 1} más" if len(cambiadas) > 1 else "")
+        sesion.avisar(f"No toqué {cuales} porque cambió: queda donde está" + (" y no va en el 3MF." if ruta else "."))
+    if valores.get("modo") == "llenar":      # P-692: por qué no entran más
+        if len(plan) == LIMITE:
+            sesion.avisar(f"Llegué al tope de {LIMITE} piezas.")
+        elif fijas:
+            sesion.avisar("Las otras piezas le sacan lugar en la placa.")
+    if ruta:
+        sesion.avisar(f"Guardado: {Path(ruta).name}")
     return resultado
