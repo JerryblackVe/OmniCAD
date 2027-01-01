@@ -3337,6 +3337,9 @@ class VentanaPrincipal(QMainWindow):
         items = [repetir, de_accion("pulsar_tirar"), de_accion("rehacer"), de_accion("agujero"),
                  I("Boceto", None, icono("boceto"), True, sub=self._items_radial_boceto()), de_accion("mover_copiar"),
                  de_accion("deshacer"), I("Suprimir", self._tecla_suprimir, icono("suprimir"))]
+        if self.modo_boceto.activo:                      # B-2379: en el boceto es su «Mover/copiar», como «Repetir»
+            a = self.modo_boceto.acciones["sk_mover"]
+            items[5] = I(a.text().split("\t")[0], a.trigger, a.icon(), a.isEnabled(), motivo=a.toolTip())
         if self.panel is not None:
             panel = self.panel
             items = [None] * 8
