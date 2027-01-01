@@ -1762,13 +1762,8 @@ class VisorImagen(QDialog):
         self.resize(min(pm.width() + 40, 1240), min(pm.height() + 90, 860))
 
     def _guardar(self):
-        ruta, _f = QFileDialog.getSaveFileName(self, "Guardar imagen", self.render.get("ruta") or
-                                               f"{self.render['nombre']}.png", "Imagen PNG (*.png)")
-        if ruta:
-            try:
-                rc.guardar_png(self.render["imagen"], ruta)
-            except ErrorGeometria as e:
-                QMessageBox.warning(self, "Guardar imagen", str(e))
+        ventana = self.parent()                     # un solo camino de guardado para la galería (B-2525)
+        ventana.guardar_render(next(i for i, r in enumerate(ventana.renders) if r is self.render))
 
 
 class GaleriaRender(QFrame):
@@ -2298,9 +2293,9 @@ class VentanaRender(QMainWindow):
     def guardar_render(self, i, ruta=None):
         r = self.renders[i]
         if ruta is None:
-            ruta, _f = QFileDialog.getSaveFileName(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png",
-                                                   "Imagen PNG (*.png)")
+            ruta, _f = pedir_ruta(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png", FILTRO_PNG)
         if ruta:
+            ruta = con_extension(ruta, FILTRO_PNG)
             try:
                 rc.guardar_png(r["imagen"], ruta)
             except (ErrorGeometria, OSError) as e:
