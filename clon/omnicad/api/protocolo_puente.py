@@ -12,6 +12,9 @@ Transporte: TCP SOLO en 127.0.0.1, líneas JSON en UTF-8 (un objeto por línea, 
   - La respuesta es la de `api.llamar` más el `id` del pedido. Cada `api.Imagen` viaja como
     {"png_base64": "...", "width": W, "height": H}.
   - Pedidos especiales (no son herramientas del catálogo): "ping" y "status".
+  - Avance (B-2611): un pedido con "progress": true puede recibir, antes de la respuesta, líneas
+    {"id": 1, "progress": [hecho, total, texto]} (sin "ok"). Es opcional de los dos lados y no cambia PROTOCOLO:
+    una app de antes ignora la clave y contesta su única línea, y a un cliente que no la manda no le llega ninguna.
   - Token incorrecto → error UNAUTHORIZED y la app cierra la conexión.
 
 Descubrimiento: al escuchar, la app escribe `puente.json` ({port, token, pid, version, protocol}) en
