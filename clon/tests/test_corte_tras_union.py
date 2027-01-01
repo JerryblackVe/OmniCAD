@@ -2,6 +2,7 @@
 """B-2497: un corte o una unión hechos después de una unión móvil siguen a la pieza que cortan."""
 import json
 
+import numpy as np
 import pytest
 
 from omnicad import api
@@ -248,22 +249,120 @@ def test_pasa_por_el_archivo(tmp_path):
     assert _medidas(otra) == pytest.approx([4500] * 3)
 
 
-@pytest.mark.parametrize("patron, args", [("circular_pattern", {"count": 2, "axis": "z"}), ("mirror", {"plane": "YZ"})])
-def test_copias_que_no_acompanian_avisan(patron, args):
-    s = _mecanismo()
-    _cortar(s, length=3, width=30, height=4, z=60, x=-3)
-    assert _fijo(_ok(s, patron, features=[_paso(s).id], **args))
-
-
-def test_patron_sobre_una_pieza_que_gira_avisa():
-    s = _mecanismo()
-    union = _union(s)
-    nueva = union.copia()
+# ------------------------------------------------------------ B-2504: las copias de un corte también van con la pieza
+def _gira(s):
+    nueva = _union(s).copia()
     nueva.p.update(tipo="revolucion")
-    s.doc.reemplazar(union.id, nueva)
-    _cortar(s, length=3, width=30, height=4, z=60, x=-3)
-    assert not _paso(s).seguir.get("aviso")
-    assert _fijo(_ok(s, "rectangular_pattern", features=[_paso(s).id], x_count=2, x_spacing="6 mm"))
+    s.doc.reemplazar(nueva.id, nueva)
+
+
+def _forma_en_la_pieza(s):
+    """[volumen, centro de masa] de «porta» visto desde su componente: si no cambia al accionar, la pieza es la misma."""
+    c = next(c for c in s.doc.estado_final.cuerpos.values() if c.nombre == "porta")
+    m = np.linalg.inv(np.asarray(s.doc.estado_final.componentes[c.componente].get("matriz", np.identity(4)), float))
+    return [geo.volumen(c.forma), *(m[:3, :3] @ np.asarray(geo.centro_masa(c.forma)) + m[:3, 3])]
+
+
+def _formas_al_accionar(s, clave):
+    salida = []
+    for valor in ("0", "40", "-70"):
+        union = _union(s)
+        nueva = union.copia()
+        nueva.p[clave] = f"{valor} {'deg' if clave == 'giro' else 'mm'}"
+        s.doc.reemplazar(union.id, nueva)
+        salida.append(_forma_en_la_pieza(s))
+    return salida
+
+
+def _matriz_de_porta(s):
+    e = s.doc.estado_final
+    comp = next(c for c in e.cuerpos.values() if c.nombre == "porta").componente
+    return np.asarray(e.componentes[comp].get("matriz", np.identity(4))).ravel().tolist()
+
+
+def _rigida(s, clave):
+    medidas = _formas_al_accionar(s, clave)
+    for m in medidas[1:]:
+        assert m == pytest.approx(medidas[0], abs=1e-6)
+    assert _matriz_de_porta(s) != pytest.approx(np.identity(4).ravel().tolist())
+    return medidas[0]
+
+
+def _muesca(s):
+    _cortar(s, length=2, width=2, height=4, z=66, x=3, y=1)
+    return _paso(s).id
+
+
+PATRONES = [("circular_pattern", {"count": 2, "axis": "z"}), ("mirror", {"plane": "YZ"}),
+            ("rectangular_pattern", {"x_count": 2, "x_spacing": "-6 mm"})]
+
+
+@pytest.mark.parametrize("gira", [False, True])
+@pytest.mark.parametrize("patron, args", PATRONES)
+def test_las_copias_van_con_la_pieza(patron, args, gira):
+    s = _mecanismo()
+    if gira:
+        _gira(s)
+    paso = _muesca(s)
+    antes = _medida(s)
+    assert not _fijo(_ok(s, patron, features=[paso], **args))
+    assert _medida(s) < antes - 1                                   # la copia cortó
+    assert _rigida(s, "giro" if gira else "desliz")[0] == pytest.approx(_medida(s))
+    doc = Documento.desde_dict(json.loads(json.dumps(s.doc.a_dict())))
+    assert geo.volumen(_porta(doc)) == pytest.approx(_medida(s))
+
+
+@pytest.mark.parametrize("patron, args", PATRONES)
+def test_copias_de_un_agujero_de_una_cara_que_gira(patron, args):
+    s = _mecanismo()
+    _gira(s)
+    cara = _ok(s, "find_faces", body="porta", selector=">Z")["result"]["faces"][0]["id"]
+    _ok(s, "create_hole", face=cara, body="porta", points=[[3, 1]], diameter=2, depth=4)
+    antes = _medida(s)
+    assert antes < 5000
+    assert not _fijo(_ok(s, patron, features=[_paso(s).id], **args))
+    assert _medida(s) < antes - 1
+    _rigida(s, "giro")
+
+
+def test_copias_alrededor_de_una_arista_de_la_pieza_que_gira():
+    s = _mecanismo()
+    _gira(s)
+    paso = _muesca(s)
+    arista = _ok(s, "find_edges", body="porta", selector="|Z")["result"]["edges"][0]["id"]
+    assert not _fijo(_ok(s, "circular_pattern", features=[paso], count=2, axis=arista, body="porta", total_angle=30,
+                         distribution="spacing"))
+    _rigida(s, "giro")
+
+
+def test_copias_de_un_corte_anterior_a_la_union_avisan():
+    s = Sesion()
+    _ok(s, "create_box", length=20, width=20, height=10, name="base")
+    _ok(s, "create_box", length=10, width=10, height=50, z=20, name="porta")
+    paso = _muesca(s)
+    _ok(s, "create_component", bodies=["base"], name="C1", grounded=True)
+    _ok(s, "create_component", bodies=["porta"], name="C2")
+    _ok(s, "create_as_built_joint", origin=[5, 5, 20], component2="C1", joint_type="slider", slide_axis="Z")
+    assert _fijo(_ok(s, "circular_pattern", features=[paso], count=2, axis="z"))
+
+
+# ------------------------------------------------------------ B-2506: cortar una pieza quieta «hasta» una que se mueve
+@pytest.mark.parametrize("clave", ["hasta", "hasta2"])
+def test_cortar_una_pieza_fija_hasta_una_cara_que_se_mueve_avisa(clave):
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [6, 6], "corner2": [9, 9]}])
+    cara = _ok(s, "find_faces", body="porta", selector="<Z")["result"]["faces"][0]["id"]
+    args = dict(extent="to_object", to=cara) if clave == "hasta" else dict(
+        distance=2, direction="two_sides", side2_extent="to_object", side2_to=cara)
+    assert _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, operation="cut", target=["base"], **args))
+
+
+def test_cortar_una_pieza_fija_hasta_su_propia_cara_no_avisa():
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [6, 6], "corner2": [9, 9]}])
+    cara = _ok(s, "find_faces", body="base", selector=">Z")["result"]["faces"][0]["id"]
+    assert not _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, extent="to_object", to=cara, operation="cut",
+                         target=["base"]))
 
 
 # ------------------------------------------------------------ B-2501 a B-2503: lo que no pasa por `aplicar_resultado`
