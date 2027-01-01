@@ -204,6 +204,16 @@ class MoverFacil(Comando):
             panel.aceptado.connect(lambda _: v.abrir_suprimir(movidas()))
         return None        # o un valor que no sirve: ya lo dice la tarjeta
 
+    def antes_de_cambiar(self, panel):
+        """Se pide otra herramienta: lo movido (o escrito) se acepta, queda en el historial. False si todavía no se pudo:
+        un valor que no sirve (ya lo dice la tarjeta) o un cálculo aparte (se pide de nuevo al terminar)."""
+        c = self.control
+        if c is None or c.pieza is None or not (c.pendiente() or any(k.isModified() for k in c.cajas)):
+            return True
+        v = panel.ctx.ventana
+        panel.aceptar()
+        return v.panel is not panel
+
     def al_cerrar(self, ctx):
         if self.control is not None:
             self.control.cerrar()

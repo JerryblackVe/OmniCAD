@@ -299,3 +299,28 @@ def test_8_en_ventana_chica_la_tarjeta_que_se_corre_no_tapa_la_otra_pieza(abrir,
     base = _rect(v.visor.proyectar((x, y, z)) for x in (-20, 20) for y in (-15, 15) for z in (0, 10))
     tarjeta = QRectF(v.visor.mapFromGlobal(p.mapToGlobal(QPoint(0, 0))).toPointF(), QSizeF(p.size()))
     assert not tarjeta.intersects(base), (tarjeta, base)
+
+
+def test_9_otra_herramienta_no_descarta_lo_movido(abrir):
+    v, p, _c = _elegida(abrir)
+    v.activateWindow()
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    _teclear("", Qt.Key_Escape)
+    v.acciones["mover_copiar"].trigger()                       # su atajo es M
+    QApplication.processEvents()
+    assert v.panel is not p and v.panel.comando.CLAVE == "mover_copiar"
+    assert len(v.doc.operaciones) == 3 and v.doc.operaciones[-1].p["dx"] == "25 mm"
+
+
+def test_9_sin_nada_movido_no_deja_ningun_paso(abrir):
+    v, p, _c = _elegida(abrir)
+    v.acciones["mover_copiar"].trigger()
+    QApplication.processEvents()
+    assert v.panel is not p and len(v.doc.operaciones) == 2
+
+
+def test_9_con_un_numero_malo_avisa_y_no_cambia_de_herramienta(abrir):
+    v, p, _c = _soltada_y_escrita(abrir, "hola")
+    v.acciones["mover_copiar"].trigger()
+    QApplication.processEvents()
+    assert v.panel is p and "Escribí un número" in p.mensaje.text() and len(v.doc.operaciones) == 2

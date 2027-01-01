@@ -4081,6 +4081,10 @@ class VentanaPrincipal(QMainWindow):
             from .comandos.insertar_en_boceto import InsertarEnBoceto, admite
             if admite(comando):                # Insertar SVG / DXF / imagen: al boceto abierto, sin cambiar de plano
                 return self._comando_en_boceto(InsertarEnBoceto(comando, self.modo_boceto.lienzo), valores)
+        # Mover fácil: pedir otra herramienta no descarta lo movido (se acepta antes, como con Supr)
+        antes_de_otra = getattr(self.panel.comando, "antes_de_cambiar", None) if self.panel is not None else None
+        if antes_de_otra is not None and not antes_de_otra(self.panel):
+            return None
         if not self._salir_de_boceto():
             return None
         ctx = ContextoComando(self.doc, self, op)
