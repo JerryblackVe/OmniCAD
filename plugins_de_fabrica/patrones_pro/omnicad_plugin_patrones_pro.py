@@ -701,6 +701,21 @@ def _forma_origen(ent, estado):
 
 
 # ------------------------------------------------------------------ motor
+def _antes_de_4(num):
+    """¿Es un paso guardado con la versión 3 o una anterior? Se calcula como entonces. Sin la clave (la tarjeta, las
+    pruebas del motor) vale la de ahora."""
+    return num.get("version_repetir") in (1, 2, 3)
+
+
+def _por_cuerpo(ent, estado):
+    """B-2551: un paso elegido que creó varios cuerpos se repite cuerpo por cuerpo, no como un solo bloque."""
+    if getattr(ent, "tipo", None) == "operacion":
+        suyos = [c.id for c in estado.cuerpos.values() if c.op_id == ent.cuerpo]
+        if len(suyos) > 1:
+            return _resolver(suyos, estado, TIPO_OBJETOS, "objetos")
+    return [ent]
+
+
 def _mat_matvec(m, v):
     return tuple(sum(m[i][k] * v[k] for k in range(3)) for i in range(3))
 
@@ -947,6 +962,8 @@ def _calcular(num, estado):
     if not entidades:
         raise ErrorOperacion("Elegí al menos un cuerpo, una cara o un elemento de construcción para repetir.",
                              campo="objetos")
+    if not _antes_de_4(num):
+        entidades = [s for e in entidades for s in _por_cuerpo(e, estado)]
     formas = [_forma_origen(e, estado) for e in entidades]
     # Operaciones elegidas: en «ejecutar» la operación se aplica en sitio sobre los objetos que ya están
     # en cada posición (sin crear cuerpos nuevos); esta es la fuente que no se toca.
@@ -1221,7 +1238,7 @@ _DEFECTOS_TXT = {"patron": "rectangular", "en": "auto", "modo": "espaciado",
                  "orientacion": "seguir", "bordes": "dentro", "suprimidas": "",
                  "completo": True, "simetrico": False, "invertir": False, "unir": False,
                  "patron_b": "ninguno", "modo_b": "espaciado", "orientacion_b": "seguir",
-                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 3}
+                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 4}
 
 
 def _evaluar_valores(valores, evaluar):
@@ -1315,7 +1332,8 @@ class PatronPro(Operacion):
         "simetrico_b": False, "invertir_b": False, "inicio_b": "0 mm", "orientacion_b": "seguir",
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
         # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza, y en un cilindro la fila da la vuelta
-        "version_repetir": 3,
+        # 4: un paso con varios cuerpos se copia cuerpo por cuerpo (B-2551)
+        "version_repetir": 4,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
     EXPRESIONES = ("distancia", "angulo", "inicio", "distancia2", "distancia3", "distancia4",

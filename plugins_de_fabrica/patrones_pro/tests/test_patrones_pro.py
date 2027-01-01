@@ -1967,3 +1967,27 @@ def test_en_cara_cilindrica_la_fila_da_la_vuelta_entera(activar):
     assert len(_cuerpos_del(sesion, op)) == 11
     _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 12, "version_repetir": 2})
     assert len(_cuerpos_del(sesion, op)) == 5
+
+
+# ------------------------------------------------------------------ 0.5.6: lo que quedó de la auditoría del 31/12
+def _paso_viejo(sesion, **cambios):
+    """El último paso, recalculado como uno guardado antes (`version_repetir` 3)."""
+    op = sesion.doc.operaciones[-1].id
+    _llamar(sesion, "edit_feature", feature=op, params={"version_repetir": 3, **cambios})
+    return op
+
+
+def test_b2551_repetir_un_paso_con_varios_cuerpos(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm")      # este paso deja 2 cuerpos
+    paso = sesion.doc.operaciones[-1].id
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": paso}], cantidad=2, distancia="100 mm")
+    copias = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert [len(geo.solidos(c.forma)) for c in copias] == [1, 1]
+    assert [geo.volumen(c.forma) for c in copias] == pytest.approx([1000, 1000])
+    op = _paso_viejo(sesion)
+    assert [len(geo.solidos(c.forma)) for c in _cuerpos_del(sesion, op)] == [2]
