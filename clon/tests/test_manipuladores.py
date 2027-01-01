@@ -1787,3 +1787,35 @@ def test_p700_una_asa_que_queda_fuera_de_la_pantalla_se_vuelve_a_ver(app_qt):
     puntos = [p for v in gestor._puntos_de_asas().values() for p in v]
     assert puntos and not gestor._afuera(puntos)
     panel.cancelar()
+
+
+def test_p697_una_esfera_ofrece_los_planos_de_origen_y_una_caja_no(app_qt):
+    """P-697: sin una sola cara plana no hay qué tocar para elegir el corte."""
+    from omnicad.ui.comandos.insertar import Lienzo
+    for forma, ofrece in (("esfera", True), ("caja", False)):
+        doc = Documento()
+        doc.agregar(OpPrimitiva(doc.nuevo_id(), forma=forma, ancho="20", largo="20", alto="20", diametro="20"))
+        panel, visor, _estados = _panel(Lienzo(), doc, {})
+        assert visor.pide_plano is ofrece
+        panel.cancelar()
+        assert visor.pide_plano is False
+
+
+def test_p697_el_boton_del_plano_de_origen_entra_en_el_campo_de_plano(app_qt):
+    """P-697: en Cortar y unir el campo activo al abrir es «Pieza»; el botón «Superior (XY)» va al del corte."""
+    from omnicad.ui.comando import Comando, Seleccion
+
+    class _Dos(Comando):
+        CLAVE, TITULO, OFRECE_PLANOS, CAMPO_PLANO, PREVIA = "prueba_dos", "Dos", True, "corte", False
+
+        def campos(self, ctx):
+            return [Seleccion("pieza", "Pieza", filtros={"cuerpo"}), Seleccion("corte", "Corte", filtros={"plano"})]
+
+        def construir(self, v, ctx):
+            return None
+
+    panel, _visor, _estados = _panel(_Dos(), Documento(), {})
+    panel.show()
+    panel.elegir_plano_origen("XY")
+    assert not panel.valores.get("pieza") and panel.valores["corte"][0]["ref"] == {"tipo": "plano", "id": "XY"}
+    panel.cancelar()

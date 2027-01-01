@@ -1321,7 +1321,9 @@ def crear_comando(tipo, declaracion):
             "AYUDA": ayuda, "ACCION": clase, "CAMPOS_SDK": campos,
         })
     asas = asas_de(campos)     # solo con asas se arma el gestor de la vista
+    planos = next((partes_campo(c)[0] for c in campos if "plano" in (tipos_seleccion(c[2]) or ((), 0))[0]), None)
     return type(f"Comando_{tipo}", (_ComandoPluginConAsas if asas else _ComandoPlugin,), {
+        **({"OFRECE_PLANOS": True, "CAMPO_PLANO": planos} if planos else {}),       # P-697
         "CLAVE": tipo, "TITULO": clase.ETIQUETA, "ICONO": _icono_comando(tipo, icono),
         "AYUDA": ayuda, "CLASE_OP": clase, "CAMPOS_SDK": campos, "ASAS_SDK": asas,
     })

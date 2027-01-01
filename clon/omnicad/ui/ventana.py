@@ -4260,8 +4260,7 @@ class VentanaPrincipal(QMainWindow):
     def _plano_por_nombre(self, ref):
         """P-468: Superior / Frontal / Lateral elegido con su botón: igual que un clic sobre ese plano."""
         if self._eleccion is None and self.panel is not None:        # B-2378: lo pide la tarjeta abierta
-            from .comando import hit_desde_ref
-            self.panel._elegida(hit_desde_ref({"tipo": "plano", "id": ref}, self.panel.ctx.estado))
+            self.panel.elegir_plano_origen(ref)
             return
         self._plano_elegido({"ref": ref, "plano": geo.Plano(ref), "marco": None, "tris": None})
 

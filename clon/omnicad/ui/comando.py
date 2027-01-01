@@ -351,6 +351,7 @@ class Comando:
     PREVIA = True            # mostrar la vista previa del resultado
     PREVIA_SOBRE = ()        # claves de campos de selección que muestran la previa al pasar el cursor (Preview On Hover)
     OFRECE_PLANOS = False    # B-2378: sin cuerpos, su campo de plano muestra los planos de origen
+    CAMPO_PLANO = "plano"    # la clave de ese campo
     TEXTO_ACEPTAR = "Aceptar"
     ERROR_APAGA_ACEPTAR = True    # P-566, B-1522: si la previa da error con estos valores, Aceptar queda gris (falla igual al aceptar)
     ERROR_EN_UN_RENGLON = False   # UX-9: el error del panel se acorta a 1 renglón y el texto entero queda en el tooltip
@@ -1209,6 +1210,7 @@ class PanelComando(QFrame):
         self.activa = None
         self.ultima_op = None
         self._previa_ok = False
+        self._hay_caras_planas = None      # P-697: ver `_ofrecer_planos`
         self._seleccion_invalida = None
         self._previa_aislada = False    # la primera previa con éxito pasó el ensayo aislado (B-48): las siguientes van en vivo
         self._hijo_previa = self._op_hijo = self._pendiente_hijo = None
@@ -2453,11 +2455,26 @@ class PanelComando(QFrame):
                 return
             w = w.nextInFocusChain()
 
+    def elegir_plano_origen(self, ref):
+        """El botón «Superior (XY)» y compañía: el plano va a su campo aunque el activo sea otro (P-697)."""
+        campo = next((c for c in self.campos if c.clave == self.comando.CAMPO_PLANO), None)
+        if campo is not None and campo is not self.activa:
+            self._activar(campo)
+        self._elegida(hit_desde_ref({"tipo": "plano", "id": ref}, self.ctx.estado))
+
     def _ofrecer_planos(self, activo=True):
         """B-2378: sin cuerpos ni plano elegido no hay nada que tocar: se ofrecen los planos de origen como en Crear
-        boceto (dibujados aunque estén ocultos, y con su botón por nombre). Con cuerpos no: taparían las caras (B-626)."""
-        pide = (activo and self.comando.OFRECE_PLANOS and self.ctx.op is None and not self.ctx.estado.cuerpos
-                and not self.valores.get("plano"))
+        boceto (dibujados aunque estén ocultos, y con su botón por nombre). Con caras planas no: las taparían (B-626).
+        P-697: una pieza toda curva (una esfera) tampoco tiene qué tocar."""
+        pide = (activo and self.comando.OFRECE_PLANOS and self.ctx.op is None
+                and not self.valores.get(self.comando.CAMPO_PLANO))
+        if pide:
+            from ..nucleo import geometria as geo
+            from ..nucleo import referencias as refs
+            if self._hay_caras_planas is None:        # una vez por tarjeta: recorre las caras de los cuerpos
+                self._hay_caras_planas = any(geo.plano_de_cara(cara) is not None for c in self.ctx.estado.cuerpos.values()
+                                             if c.tipo != "malla" for cara in refs.subformas(c.forma, "cara"))
+            pide = not self._hay_caras_planas
         if pide == self.visor.pide_plano:
             return
         self.visor.pide_plano = pide
