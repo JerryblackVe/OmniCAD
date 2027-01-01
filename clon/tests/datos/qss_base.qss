@@ -162,7 +162,8 @@ QTabBar#pestanas_docs::tab:disabled { color: #68737e; }
 #barra_facil QToolButton#boton_que:hover { background: #34d399; }
 #barra_facil QToolButton#boton_juntar:checked { background: #10b981; color: #0f231e; }
 #numero_facil { background: #222830; color: #e7ebf0; border: 2px solid #f59e0b; border-radius: 8px;
-                font-weight: 600; padding: 2px 6px; }
+                font-weight: 600; padding: 2px 6px; selection-background-color: #10b981;
+                selection-color: #0f231e; }
 #boton_otro_eje { background: #222830; color: #e7ebf0; border: 1px solid #f59e0b; border-radius: 8px;
                   padding: 2px 8px; font-weight: 600; }
 #boton_apoyar_aviso { background: #10b981; color: #0f231e; border: 0;
