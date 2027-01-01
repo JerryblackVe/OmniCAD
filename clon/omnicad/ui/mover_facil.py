@@ -1398,7 +1398,8 @@ class ControlMoverFacil(QObject):
         self._correr_tarjeta(dibujo)
 
     def _correr_tarjeta(self, dibujo):
-        """Si la tarjeta quedó encima de la pieza (ventana chica), vuelve a elegir lado. Nunca a mitad de un arrastre."""
+        """Si la tarjeta quedó encima de la pieza (ventana chica), vuelve a elegir lado, aunque estuviera en el lugar que
+        la persona le había dado otra vez (recordado, no se pisa). Nunca a mitad de un arrastre."""
         area = self.panel.parentWidget()
         if self._drag is not None or not hasattr(area, "reubicar") or not self.panel.isVisible():
             return
@@ -1406,6 +1407,8 @@ class ControlMoverFacil(QObject):
         tarjeta = QRect(self.visor.mapFromGlobal(self.panel.mapToGlobal(QPoint(0, 0))), self.panel.size())
         if clave != self._tarjeta_vista and tarjeta.intersects(dibujo):
             self._tarjeta_vista = clave          # una vez por pose: reubicar vuelve a entrar acá
+            if not getattr(self.panel, "puesta_a_mano", False):      # recién puesta ahí por la persona: manda ella
+                self.panel.se_corrio = True
             self.panel._lado_libre = None
             area.reubicar()
 

@@ -211,6 +211,35 @@ def test_f9_en_una_ventana_chica_la_tarjeta_no_tapa_la_pieza(abrir):
     c.elegir(PIEZA)
 
 
+def test_f9_una_tarjeta_con_lugar_recordado_tambien_deja_ver_la_pieza(abrir):
+    """Lo que pasaba en Windows: la persona había corrido antes una tarjeta, y con ese lugar recordado no se corría."""
+    v, p, c = abrir()
+    v.resize(1100, 720)
+    QTest.qWait(60)
+    v.visor.vista("arriba")
+    v.visor.objetivo, v.visor.distancia = np.array([35.0, 0.0, 0.0]), 250.0
+    v.visor.camara_cambiada.emit()
+    v.area.posicion_panel = (4, 248)
+    v.area.reubicar()
+    c.elegir(PIEZA)
+    QApplication.processEvents()
+    recordada = _tarjeta(v, p)
+    o, d = v.visor.rayo(QPointF(recordada.center()))
+    x = o + d * (-o[2] / d[2])
+    _arrastrar_pieza(v, c, x[0] - 80, x[1])
+    QTest.qWait(60)
+    assert not _tarjeta(v, p).intersects(_rect_pieza(v, c)), (_tarjeta(v, p), _rect_pieza(v, c))
+    assert v.area.posicion_panel == (4, 248)              # lo recordado no se toca
+    v.area.reubicar()                                     # y no vuelve encima con el próximo reacomodo
+    assert not _tarjeta(v, p).intersects(_rect_pieza(v, c))
+    p.posicion_usuario = recordada.topLeft() + v.visor.pos()      # la persona la vuelve a poner ahí: manda ella
+    p.move(p.posicion_usuario)
+    v.area.posicion_cambiada(p)
+    v.area.reubicar()
+    c.refrescar()
+    assert _tarjeta(v, p).intersects(_rect_pieza(v, c))
+
+
 def test_f10_esquina_con_esquina_no_gira(abrir):
     v, _p, c = abrir()
     _iso(v)

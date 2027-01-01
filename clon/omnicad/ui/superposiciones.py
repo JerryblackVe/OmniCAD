@@ -825,8 +825,8 @@ class AreaVisor(QWidget):
         if self.panel is None or not self.panel.isVisible() or not hasattr(self.panel, "posicion_usuario"):
             return None                       # los paneles de render no tienen cabecera movible: no heredan el lugar de los de comando
         viva = self.panel.posicion_usuario
-        if viva is not None or self.posicion_panel is None:
-            return viva
+        if viva is not None or self.posicion_panel is None or getattr(self.panel, "se_corrio", False):
+            return viva                        # `se_corrio`: en el lugar recordado tapaba la pieza que se mueve
         derecha, arriba = self.posicion_panel
         return QPoint(g.right() - derecha - self.panel.width(), g.top() + arriba)
 
@@ -944,6 +944,7 @@ class AreaVisor(QWidget):
             self.posicion_panel = (g.right() - (tarjeta.x() + tarjeta.width()), tarjeta.y() - g.top())
             tarjeta.posicion_usuario = None            # en adelante manda la recordada, anclada al borde derecho
             tarjeta.puesta_a_mano = True               # B-2001: la que la persona acaba de poner no se corre sola
+        tarjeta.se_corrio = False
         if self.al_mover_panel is not None:
             self.al_mover_panel(self.posicion_panel)
 
