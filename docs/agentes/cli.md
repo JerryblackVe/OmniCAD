@@ -203,15 +203,15 @@ OK export
 
 ### render
 
-Dibuja el modelo y escribe un PNG (`get_viewport_image`, render por software, sin abrir la ventana). Siempre un archivo: nunca base64.
+Renderiza con la escena del espacio Render y escribe un PNG (`render_image`, por procesador, sin abrir la ventana). Siempre un archivo: nunca base64.
 
 ```
 $ omnicad render pieza.omnicad vista.png --view front --size 400x300
-OK get_viewport_image
-{"image":{"path":"…\\vista.png","format":"png","width":400,"height":300,"size_bytes":11548},"view":"front","bodies":["op1.c1"],"seconds":1.52}
+OK render_image
+{"image":{"path":"…\\vista.png","format":"png","width":400,"height":300,"size_bytes":11548},"width":400,"height":300,"seconds":1.52,"path":null}
 ```
 
-- `--view V` (`-v`): `iso` (por defecto), `front`, `back`, `top`, `bottom`, `left` o `right`.
+- `--view V` (`-v`): `iso`, `front`, `back`, `top`, `bottom`, `left` o `right`; sin `--view`, la cámara de Render guardada o `iso`. Con el nombre de una vista guardada dibuja como `get_viewport_image`.
 - `--size ANCHOxALTO` (`-s`): por defecto `800x600`.
 - La salida tiene que terminar en `.png`. Para una dirección propia de cámara, usá `omnicad call get_viewport_image direction="[1,1.5,1]" --image-out vista.png`.
 - Después de renderizar, **mirá la imagen**: es la forma de comprobar que el modelo es lo que se pidió.

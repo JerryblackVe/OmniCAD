@@ -14,6 +14,9 @@ def correr(nombre, args, doc, como_json, guardar=True, image_out=None):
     r = util.api().llamar(sesion, nombre, args)
     guardado = None
     if r["ok"]:
+        if nombre == "render_image" and image_out is None and r["result"]["path"]:      # P-664: ya está en disco
+            imagen, ruta = r["result"]["image"], r["result"]["path"]
+            r["result"]["image"] = {"path": ruta, "width": imagen.ancho, "height": imagen.alto}
         r["result"] = util.sacar_imagenes(r["result"], image_out)
         if h["modifica"] and guardar and util.puede_guardar(sesion, abierto):
             falla, guardado = util.guardar(sesion)

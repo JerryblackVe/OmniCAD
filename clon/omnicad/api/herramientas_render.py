@@ -324,4 +324,4 @@ def render_image(sesion, width: int = 1280, height: int = 720,
         with ruta.open("wb" if overwrite else "xb") as archivo:
             archivo.write(png)
     return {"image": Imagen(png, width, height), "width": width, "height": height,
-            "seconds": round(time.perf_counter() - t0, 3), "path": str(ruta) if ruta is not None else None}
+            "seconds": round(time.perf_counter() - t0, 3), "path": str(ruta.resolve()) if ruta is not None else None}

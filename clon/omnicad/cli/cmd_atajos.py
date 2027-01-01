@@ -21,6 +21,9 @@ def nuevo(ns):
     return util.codigo(r)
 
 
+VISTAS = ("iso", "front", "back", "top", "bottom", "left", "right")
+
+
 # ---------------------------------------------------------------- info / export / render
 def info(ns):
     return correr("get_scene_info", {}, ns.archivo, ns.json, guardar=False)
@@ -37,8 +40,10 @@ def render(ns):
     ancho, alto = util.tamano(ns.size)
     if Path(ns.salida).suffix.lower() != ".png":
         raise util.UsoError(f"La salida de render tiene que ser un .png, no '{ns.salida}'.")
-    return correr("get_viewport_image", {"view": ns.view, "width": ancho, "height": alto},
-                  ns.archivo, ns.json, guardar=False, image_out=ns.salida)
+    args = {"width": ancho, "height": alto} | ({"view": ns.view} if ns.view else {})
+    # La escena del espacio Render (P-664); una vista guardada con nombre solo la sabe dibujar el visor.
+    nombre = "get_viewport_image" if ns.view and ns.view not in VISTAS else "render_image"
+    return correr(nombre, args, ns.archivo, ns.json, guardar=False, image_out=ns.salida)
 
 
 # ---------------------------------------------------------------- run
@@ -146,11 +151,12 @@ def registrar(sub, comun):
     p.add_argument("--overwrite", action="store_true", help="reemplazar la salida si ya existe")
     p.set_defaults(func=exportar)
 
-    p = sub.add_parser("render", parents=[comun], help="renderiza una vista a PNG (get_viewport_image)",
+    p = sub.add_parser("render", parents=[comun], help="renderiza a PNG con la escena de Render (render_image)",
                        description="Dibuja el modelo y escribe un PNG (nunca base64 por consola).")
     p.add_argument("archivo", metavar="archivo.omnicad")
     p.add_argument("salida", metavar="salida.png")
-    p.add_argument("--view", "-v", default="iso", metavar="V", help="iso, front, back, top, bottom, left, right o el nombre de una vista guardada (defecto iso)")
+    p.add_argument("--view", "-v", metavar="V", help="iso, front, back, top, bottom, left, right o el nombre de una vista "
+                   "guardada (defecto: la cámara de Render guardada o iso)")
     p.add_argument("--size", "-s", default="800x600", metavar="ANCHOxALTO", help="tamaño en píxeles (defecto 800x600)")
     p.set_defaults(func=render)
 
