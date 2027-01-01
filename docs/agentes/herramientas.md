@@ -2939,6 +2939,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `side2_to` (texto; opcional, por defecto `null`): cara (selector o id), plano o cuerpo límite del lado 2; obligatorio con side2_extent=to_object. Usa to_mode y to_offset.
   - `profiles` (lista de objeto o null; opcional, por defecto `null`): lista de perfiles coplanares, p. ej. [{"sketch": "A", "profile": 0}, {"sketch": "B", "profile": "all"}]. sketch es id o nombre y profile usa las opciones de profile (0 por defecto). Sin sketch, profile ni open_curves externos.
   - `face_shape` ("curved" | "flat"; opcional, por defecto `"curved"`): sobre cara curva: "curved" (envuelve el perfil) o "flat" (frente plano y lados paralelos; join o cut, una distancia).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
 - CLI: `omnicad call extrude --doc pieza.omnicad`
 
 ### `revolve`
@@ -2961,6 +2962,7 @@ Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketc
   - `to_object` (texto o objeto o lista de número o null; opcional, por defecto `null`): vértice ([x, y, z] o selector), plano (XY/XZ/YZ o de construcción), cara plana (selector o id) o cuerpo (id o nombre) hasta donde gira el perfil; reemplaza a angle.
   - `project_axis` (true/false; opcional, por defecto `true`): true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
   - `to_object2` (texto o objeto o lista de número o null; opcional, por defecto `null`): con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
 - CLI: `omnicad call revolve --doc pieza.omnicad`
 
 ### `sweep`
@@ -2991,6 +2993,7 @@ Barre un perfil a lo largo de una ruta de otro boceto (o del mismo). La ruta es 
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de path_edges y a cada curva de path_sketch las que le siguen tangentemente (Chain Selection).
   - `extent` ("perpendicular" | "full"; opcional, por defecto `"perpendicular"`): con rail_sketch: perpendicular (termina en un plano perpendicular a la ruta) o full (path_distance sobre la ruta y rail_distance sobre el carril); sin carril se ignora.
   - `rail_distance` (número o expresión; opcional, por defecto `1`): con extent=full, fracción del carril que se usa, de 0 (sin incluir) a 1; sin carril se ignora.
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
 - CLI: `omnicad call sweep --doc pieza.omnicad`
 
 ### `loft`
@@ -3014,6 +3017,7 @@ Solevación: un sólido que pasa por los perfiles de varios bocetos, en el orden
   - `merge_tangent_edges` (true/false; opcional, por defecto `false`): true une las caras tangentes (Tangent Edges › Merge), también las de aristas tangentes de los perfiles (misma cantidad en cada uno; con center_line, proporcionales).
   - `section_conditions` (objeto; opcional, por defecto `null`): condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
 - CLI: `omnicad call loft --doc pieza.omnicad`
 
 ### `create_box`
