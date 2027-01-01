@@ -35,8 +35,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Trazador:** el boceto mide justo el ancho que pedís, también con curvas, y acepta «60 MM».
+- **Anotaciones:** al volver a abrir Anotar podés deshacer lo último, y la separación acepta «2,5» o «1 cm».
+- **Tarjetas:** con Tab se llega desde la vista hasta «Aceptar».
 - **Patrones PRO:** un paso que creó varios cuerpos se repite cuerpo por cuerpo; «unir» junta las copias con la original; repetir un plano ya no deja una hoja al exportar; el aviso de copias que se tocan cuenta la original.
-- **Plugins:** un aviso que impide aceptar se ve en rojo.
+- **Plugins:** un aviso que impide aceptar se ve en rojo, y al elegir puntos con la vista previa a la vista ya no aparece «La pieza cambió».
 - **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío.
 - **Avisos:** el aviso de la operación anterior se va al abrir otra herramienta.
 - **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
@@ -55,7 +58,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Combinar y Dividir:** se pueden partir piezas vaciadas que antes daban error. Si la herramienta no cortó nada o se lleva toda la pieza, lo dice; la que no cortó no desaparece.
 - **Vaciado:** ya sale cuando el espesor es justo la mitad de la pared entre un agujero y el borde, y los mensajes de error entran en un renglón y dicen qué hacer.
 - **Empalme por regla en bordes curvos:** si el radio no entra, lo dice en pocos segundos en vez de cortar el cálculo.
-- **Cortar y unir:** en piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.
+- **Cortar y unir:** los conectores quedan centrados, buscan otro lugar o sentido si el primero no entra, y respetan la holgura pedida también con un cuerpo tuyo; los avisos dicen qué campo está mal. En piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.
 - **Acomodar para imprimir:** ya no falla con «Entre piezas» grande ni con muchas piezas distintas.
 - **Deshacer:** un Aceptar que crea muchas copias se deshace con un solo Ctrl+Z y deja justo las que anunció.
 - **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.

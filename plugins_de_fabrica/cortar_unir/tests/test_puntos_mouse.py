@@ -19,7 +19,7 @@ def test_p697_el_mouse_no_elige_vertices_que_solo_estan_en_la_previa(activo, mon
     from omnicad.ui.preferencias import Preferencias
     from omnicad.ui.ventana import VentanaPrincipal
 
-    app = QApplication.instance() or QApplication([])
+    assert QApplication.instance() or QApplication([])
     TIPO = "plugin_cortar_unir__cortar_unir_v1"
     monkeypatch.setitem(CATALOGO, TIPO, crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO]))
     s = api.Sesion()
