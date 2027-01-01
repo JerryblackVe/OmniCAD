@@ -55,6 +55,7 @@ BORDE_ESFERA = (0.35, 0.35, 0.37)
 ROJO_PREVIA = estilo_asas.fabrica("previa_corte")       # vista previa de lo que se corta (agujero), el de fábrica
 
 TOL_PX = 9.0                           # distancia del cursor a un asa para tomarla
+MARGEN_TRIADA_PX = 3.0                 # P-708: lo que la tríada perdona de más
 ENGANCHE_PX = 14.0                     # distancia del cursor a un punto de enganche (snap) para engancharse
 LARGO_FLECHA, LARGO_PUNTA, RADIO_PUNTA = 70.0, 18.0, 6.5     # píxeles
 LARGO_TRIADA = 120.0
@@ -1493,19 +1494,20 @@ def asas_imagen(pl, dx, dy, escala=True, volteo=("voltear", "voltear_v")):
 class Triada(Manipulador):
     """Tríada de Mover/copiar en `centro`, alineada con los ejes del diseño. `claves`: campos de
     traslación X/Y/Z; `giros`: campos de giro alrededor de X/Y/Z (None = sin arcos). `compacta`: la de Mover/copiar de
-    Fusion (P-151): flechas chicas y grises, para que los anillos de giro queden por afuera."""
+    Fusion (P-151): flechas chicas, para que los anillos de giro queden por afuera; con color por eje (P-708)."""
     ident = "triada"
-    GRIS = (0.84, 0.85, 0.87)
 
     def __init__(self, centro, claves=("dx", "dy", "dz"), giros=("rx", "ry", "rz"), planos=True, esfera=True, ejes=None, solo_giros=False,
                  compacta=False, imanes=()):
         self.centro, self.claves, self.giros = np.asarray(centro, float), tuple(claves), giros
         self.imanes = [np.asarray(p, float) for p in imanes]      # P-453: puntos de otros cuerpos a los que se engancha el centro
         self._iman_actual = None
+        self.freno = None          # P-706: (caja de lo que se mueve sin correr, cajas de los demás); lo pone Mover
+        self.frenados = ()         # campos que quedaron justo en el contacto: los saltos no los redondean
         self.compacta = compacta
         # largo, desde dónde arranca la flecha y dónde van los cuadraditos (fracciones del largo), punta, radio de la esfera
         self.largo, self.desde, self.cuadro, self.punta, self.r_esfera = (
-            (55.0, 0.55, (0.22, 0.48), (11.0, 5.0), 4.0) if compacta else
+            (64.0, 0.55, (0.22, 0.48), (15.0, 7.0), 6.0) if compacta else
             (LARGO_TRIADA, 0.2, (0.24, 0.40), (LARGO_PUNTA, RADIO_PUNTA), 7.0))
         self.planos, self.esfera, self.solo_giros = planos and not solo_giros, esfera, solo_giros
         self.ejes = np.identity(3) if ejes is None else np.asarray(ejes, float)      # filas: X, Y, Z de la tríada
@@ -1561,9 +1563,9 @@ class Triada(Manipulador):
         prims = []
         for sub, poli in partes:
             tipo, i = sub
-            color = self.GRIS if self.compacta else colores_boceto.rgb(("triada_x", "triada_y", "triada_z")[i])
+            color = colores_boceto.rgb(("triada_x", "triada_y", "triada_z")[i])      # P-708: un color por eje
             if activo == sub:
-                color = AnilloAngulo.AZUL_ASA if self.compacta else _aclarar(color, 0.5)
+                color = _aclarar(color, 0.5)
             if tipo == "eje":
                 e = self._dir(g, i)
                 cuello = c + e * (L - largo_punta * k)
@@ -1603,6 +1605,55 @@ class Triada(Manipulador):
         ctrl = bool(QApplication.keyboardModifiers() & Qt.ControlModifier)
         return self.imanes[i] if d[i] <= (math.inf if ctrl else ENGANCHE_PX) and math.isfinite(d[i]) else None
 
+    def _mete(self, corrido):
+        """¿La caja de lo que se mueve, corrida `corrido` (mm), se mete en la de otro cuerpo? Tocarse no cuenta."""
+        (lo, hi), otras = self.freno
+        return any(np.all(np.minimum(hi + corrido, b[1]) - np.maximum(lo + corrido, b[0]) > 1e-6) for b in otras)
+
+    def _contacto(self, g, c, antes, corrido, ejes):
+        """P-706: `corrido` con cada eje de `ejes` frenado donde las cajas se tocan. Se frena al llegar y sigue frenado
+        3 enganches más; tirando más allá, pasa (para encimar a propósito). shortcut: cajas envolventes; con piezas
+        curvas o en L el contacto es el de su caja, distancia exacta entre formas si no alcanza."""
+        (lo, hi), otras = self.freno
+        tol = ENGANCHE_PX * self.esc(g, c)
+        corrido, frenados = corrido.copy(), []
+        for k in ejes:
+            lados = [j for j in range(3) if j != k]
+            cerca = []
+            for b in otras:
+                if not all(min(hi[j] + corrido[j], b[1][j]) - max(lo[j] + corrido[j], b[0][j]) > 1e-6 for j in lados):
+                    continue
+                for t, signo in ((b[0][k] - hi[k], 1.0), (b[1][k] - lo[k], -1.0)):
+                    pasa = (corrido[k] - t) * signo                    # > 0: ya se metió por ese lado
+                    venia_de_afuera = (antes[k] - t) * signo <= 1e-6
+                    if -tol <= pasa <= (3 * tol if venia_de_afuera else tol):
+                        cerca.append(t)
+            if cerca:
+                corrido[k] = min(cerca, key=lambda t: abs(t - corrido[k]))
+                frenados.append(k)
+        return corrido, frenados
+
+    def _enganchar(self, g, c, v0, delta, ejes):
+        """El movimiento del arrastre con sus imanes: contacto entre piezas (P-706), después puntos de otros cuerpos
+        (P-453) siempre que no entierren la pieza. Con Ctrl, el punto más cercano, entierre o no."""
+        self._iman_actual, self.frenados = None, ()
+        ctrl = bool(QApplication.keyboardModifiers() & Qt.ControlModifier)
+        if self.freno is not None and not ctrl:
+            antes = self.ejes.T @ v0
+            corrido, frenados = self._contacto(g, c, antes, self.ejes.T @ (v0 + delta), ejes)
+            if frenados:
+                self.frenados = tuple(self.claves[k] for k in frenados)
+                delta = self.ejes @ corrido - v0
+                self._iman_actual = c + self.ejes.T @ delta
+                return delta
+        if self.imanes and (cerca := self._iman(g, c + self.ejes.T @ delta)) is not None:
+            con_iman = self.ejes @ (cerca - c)
+            con_iman = np.where(np.isin(np.arange(3), ejes), con_iman, delta)
+            if ctrl or self.freno is None or not self._mete(self.ejes.T @ (v0 + con_iman)):
+                self._iman_actual = c + self.ejes.T @ con_iman
+                return con_iman
+        return delta
+
     def tocar(self, g, q):
         partes, k = self._partes(g)
         mejor = (math.inf, None)
@@ -1628,7 +1679,15 @@ class Triada(Manipulador):
                 d = float(np.linalg.norm(s[0] - q)) - self.r_esfera
                 if d < mejor[0] or d <= 0:
                     mejor = (max(d, 0.0), ("esfera", 0))
-        return mejor
+        return max(mejor[0] - MARGEN_TRIADA_PX, 0.0), mejor[1]      # P-708: se agarra sin tanta puntería
+
+    def etiqueta(self, g):
+        """P-708: arrastrando un cuadradito o la bolita, cuánto se movió (las flechas y los aros ya tienen su caja)."""
+        a = g._arrastre
+        if a is None or a["m"].ident != self.ident or (a.get("sub") or ("",))[0] not in ("plano", "esfera"):
+            return None
+        movidos = [f"{n} {g.valor(k):g} mm" for n, k in zip("XYZ", self.claves, strict=True) if k and abs(g.valor(k)) > 1e-9]
+        return (" · ".join(movidos), self.centro) if movidos else None
 
     def _valores(self, g, claves):
         return np.array([g.valor(k) for k in claves], float)
@@ -1643,7 +1702,7 @@ class Triada(Manipulador):
                 est = _empezar_en_pantalla(g, pos, c, self._dir(g, i))
                 return None if est is None else {**est, "sub": sub, "c": c, "v0": v0, "signo": self._signo(g, i)}
             s0 = recta_rayo(o, r, c, self.ejes[i])
-            return None if s0 is None else {"sub": sub, "c": c, "s0": s0, "v0": v0}
+            return None if s0 is None else {"sub": sub, "c": c, "s0": s0, "v0": v0, "todos": self._valores(g, self.claves)}
         if tipo == "giro":
             _, a, b = self._base(i)
             p = plano_rayo(o, r, c, self.ejes[i])
@@ -1673,11 +1732,10 @@ class Triada(Manipulador):
             s = recta_rayo(o, r, c, self.ejes[i])
             if s is None:
                 return {}
-            self._iman_actual = None
-            if self.imanes and (cerca := self._iman(g, c + self.ejes[i] * (s - estado["s0"]))) is not None:
-                s = float((cerca - c) @ self.ejes[i]) + estado["s0"]     # B7: la flecha también se engancha (solo su eje)
-                self._iman_actual = c + self.ejes[i] * (s - estado["s0"])
-            return {self.claves[i]: estado["v0"] + s - estado["s0"]}
+            delta = np.zeros(3)
+            delta[i] = s - estado["s0"]
+            delta = self._enganchar(g, c, estado["todos"], delta, (i,))     # B7: la flecha también se engancha (solo su eje)
+            return {self.claves[i]: estado["v0"] + float(delta[i])}
         if tipo == "giro":
             if estado.get("pantalla"):
                 return {self.giros[i]: estado["v0"] + math.degrees(_mover_arco_pantalla(estado, pos))}
@@ -1695,20 +1753,13 @@ class Triada(Manipulador):
         delta = self.ejes @ (p - estado["p0"])
         if tipo == "plano":
             delta[i] = 0.0
-        self._iman_actual = None
-        if self.imanes:                    # P-453: el centro se engancha a vértices y centros de otros cuerpos
-            cerca = self._iman(g, c + self.ejes.T @ delta)
-            if cerca is not None:
-                delta = self.ejes @ (cerca - c)
-                if tipo == "plano":
-                    delta[i] = 0.0
-                self._iman_actual = c + self.ejes.T @ delta
+        delta = self._enganchar(g, c, estado["v0"], delta, tuple(k for k in range(3) if tipo != "plano" or k != i))
         nuevos = estado["v0"] + delta
         return {k: float(v) for k, v in zip(self.claves, nuevos, strict=True)}
 
     def cajas(self, g, arrastre):
         k = self.esc(g, self.centro)
-        if self.compacta and (arrastre is None or arrastre[0] == "eje") and any(
+        if self.compacta and arrastre is None and any(      # P-708: arrastrando, solo el número de lo que se agarró
                 abs(g.valor(c)) > 1e-9 for c in self.claves if c is not None):
             # P-489: como Fusion, los 3 campos (X, Y, Z) pegados a sus flechas mientras hay un movimiento
             frente = self._eje_de_frente(g)
@@ -1742,7 +1793,8 @@ def _con_estilo(prims, grupo):
         if grupo == "anillo":
             cambia = {AnilloAngulo.AZUL: c, AnilloAngulo.AZUL_EN_OSCURO: c, AnilloAngulo.AZUL_ASA: c}
         else:
-            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c), Triada.GRIS: c}      # B-1191: la tríada compacta también
+            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c),       # B-1191: la tríada compacta también
+                      **{tuple(colores_boceto.rgb(f"triada_{n}")): c for n in "xyz"}}
         prims = [p if p[2] is None else (p[0], p[1], cambia.get(tuple(p[2]), p[2]), *p[3:]) for p in prims]
     if op < 1.0:
         prims = [_con_alfa(p, op) for p in prims]
@@ -2159,21 +2211,22 @@ class GestorManipuladores(QObject):
     def _etiqueta_saltos(self):
         """P-456: con el desplazamiento incremental prendido, «Salto 5 mm · 15°» chico debajo de la tríada (Fusion lo
         guarda en un menú; acá se ve). Sin tríada o sin incremento no hay etiqueta."""
-        cfg = getattr(self.visor, "config", None)
+        saltos = self._saltos_vigentes()
         tri = next((m for m in self.manips if isinstance(m, Triada)), None)
-        if tri is None or not getattr(cfg, "incremental", False):
+        if tri is None or saltos is None:
             if self._saltos is not None:
                 self._saltos.hide()
             return
-        lineal, angular = cfg.incrementos
-        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}°")
+        lineal, angular = saltos
+        fino = " · Ctrl: fino" if hasattr(self.comando, "SALTOS") else ""
+        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}°{fino}")
         self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
                                 "Se cambia en Rejilla › Mover las flechas de a saltos.")
         q = self.visor.proyectar(tri.centro)
         if q is None:
             self._saltos.hide()
             return
-        self._saltos.move(round(q.x() - self._saltos.width() / 2), round(q.y()) + 30)
+        self._saltos.move(round(q.x() - self._saltos.width() / 2), round(q.y() + tri.largo) + 16)      # P-708: bajo las flechas
         self._saltos.show()
 
     def mostrar_previa(self, prims):
@@ -2610,18 +2663,26 @@ class GestorManipuladores(QObject):
                     self._sano[k] = self.valor(k)        # el valor con que se agarró el asa tenía la previa sana
         self.escribir(nuevos)
 
+    def _saltos_vigentes(self):
+        """(mm, grados) que salta un asa, o None: el ajuste general si está prendido; si no, los propios del comando
+        (P-707: Mover/copiar salta de fábrica)."""
+        cfg = getattr(self.visor, "config", None)
+        return cfg.incrementos if getattr(cfg, "incremental", False) else getattr(self.comando, "SALTOS", None)
+
     def _a_incrementos(self, m, nuevos):
         """P-202, Fusion «Incremental Move» (barra de navegación › Rejilla y forzados): con «Desplazamiento incremental»
         el asa salta de a un incremento fijo, el lineal en medidas y el angular en ángulos («Definir incrementos»). El
         valor queda en un múltiplo del incremento; si ese múltiplo toca o pasa un tope del asa, queda el valor acotado."""
-        cfg = getattr(self.visor, "config", None)
-        if not getattr(cfg, "incremental", False):
-            return
+        saltos = self._saltos_vigentes()
+        if saltos is None or hasattr(self.comando, "SALTOS") and QApplication.keyboardModifiers() & Qt.ControlModifier:
+            return                                  # P-707: en Mover, con Ctrl apretado se mueve fino
         from .comando import Entero
-        lineal, angular = cfg.incrementos
+        lineal, angular = saltos
         for k, v in nuevos.items():
             paso = {LONGITUD: lineal, ANGULO: angular}.get(self.tipo(k))
             if not paso or isinstance(v, bool) or not isinstance(v, (int, float)) or isinstance(self.campo(k), Entero):
+                continue
+            if k in getattr(m, "frenados", ()):       # P-706: quedó justo en el contacto
                 continue
             s = round(v / paso) * paso
             mn, mx = getattr(m, "minimo", None), getattr(m, "maximo", None)

@@ -7,8 +7,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QTab
                                QToolButton, QVBoxLayout, QWidget)
 
 from ...nucleo.analisis import TABLA_MATERIALES as MATERIALES
+from ...nucleo import impresion
 from ...nucleo import solidos_modificar as sm
-from ...timeline import enganche
+from ...timeline import enganche, entidades as ent
 from ...timeline.operaciones import OPERACIONES_COMBINAR, OpCombinar, espesor_plastico
 from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, _por_cuerpo, OpAlinear, OpApoyar, OpBorrarCaras, OpChaflan, OpDesfaseAristas,
                                        OpDesfaseCara, OpEliminarOperaciones,
@@ -212,6 +213,25 @@ class Empalme(Comando):
                              caras_b=refs(v, "caras_b"), regla=v["regla"], redondeos=v["redondeos"],
                              puntos_radio=puntos, conjuntos=conjuntos)
 
+    def previa_lista(self, panel, estado):
+        v = panel.valores
+        if v.get("tipo") != "empalme" or panel.mensaje.text():
+            return
+        conjuntos = v.get("_conjuntos") or []
+        elegidas = [v.get("aristas"), *(c.get("aristas") for c in conjuntos), v.get("c_aristas") if conjuntos else None]
+        try:
+            en_la_cama = any(
+                impresion.apoya_en_la_cama(panel.ctx.estado.cuerpos[h["ref"]["cuerpo"]].forma,
+                                           [ent.resolver(h["ref"], panel.ctx.estado).forma])
+                for lista in elegidas for h in lista or [])
+        except ent.ErrorReferencia:      # editando: la arista ya no está en la pieza de antes
+            return
+        if en_la_cama:      # P-733
+            # con más conjuntos no se ofrece el cambio: el chaflán llevaría solo las aristas del primero
+            cambiar = (lambda: _pasar_a_chaflan(panel)) if panel.ctx.op is None and not conjuntos else None
+            panel.avisar_con_detalle("Apoya en la cama: redondo se imprime mal.",
+                                     "Cambiar a chaflán" if cambiar else "Mejor un chaflán en ese borde", cambiar)
+
     def manipuladores(self, ctx, v):
         if v.get("tipo") == "reglas":
             return []
@@ -368,6 +388,17 @@ class Empalme(Comando):
         return conjuntos
 
 
+def _pasar_a_chaflan(panel):
+    """P-733: cierra el Empalme y abre Chaflán con las mismas aristas y la misma medida."""
+    v, aristas, medida = panel.ctx.ventana, list(panel.valores["aristas"]), panel.valores.get("radio")
+    panel.cancelar()
+    nuevo = v.ejecutar_comando(Chaflan())
+    if nuevo is not None:
+        nuevo.set_valor("aristas", aristas)
+        nuevo.set_valor("distancia", medida)
+        nuevo._programar()
+
+
 class Chaflan(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "chaflan_3d", "Chaflán", "chaflan_3d", "Ctrl+\\"
     AYUDA = "Bisela aristas con una distancia, dos distancias o distancia y ángulo."
@@ -430,6 +461,16 @@ class Vaciado(Comando):
                              cuerpos=[h["ref"]["cuerpo"] for h in sel if h["ref"]["tipo"] == "cuerpo"],
                              **{k: v[k] for k in ("espesor_interior", "espesor_exterior", "direccion", "tangente",
                                                   "tipo")})
+
+    def previa_lista(self, panel, estado):
+        v = panel.valores
+        claves = [k for k, no in (("espesor_interior", "exterior"), ("espesor_exterior", "interior")) if v.get("direccion") != no]
+        escritos = [panel.ctx.evaluar(v[k]) for k in claves if str(v.get(k) or "").strip()]
+        aviso = impresion.aviso_pared(min(escritos)) if escritos and not panel.mensaje.text() else None
+        if aviso:      # P-732
+            doble = impresion.BOQUILLA * impresion.PASADAS
+            panel.avisar_con_detalle(aviso, f"Usar {doble:g} mm (2 pasadas)".replace(".", ","),
+                                     lambda: [panel.set_valor(k, f"{doble:g} mm") for k in claves])
 
     def manipuladores(self, ctx, v):
         """Flecha de espesor sobre la cara elegida: hacia adentro (interior) y/o hacia afuera (exterior)."""
@@ -867,25 +908,44 @@ class DividirCara(Comando):
 
 class DividirCuerpo(Comando):
     CLAVE, TITULO, ICONO = "dividir_cuerpo", "Dividir cuerpo", "dividir_cuerpo"
-    AYUDA = "Parte un cuerpo en varios con un plano, una cara o otro cuerpo."
+    AYUDA = "Parte un cuerpo en varios con planos, caras, otros cuerpos o líneas y curvas de un boceto."
     CLASE_OP = OpDividirCuerpo
     verificar = staticmethod(_con_cuerpos)
 
     def campos(self, ctx):
         return [Seleccion("cuerpo", "Cuerpo para dividir", {"cuerpo"}),
-                Seleccion("herramienta", "Herramientas de división", {"cara", "plano", "cuerpo"}),
+                Seleccion("herramienta", "Herramientas de división", {"cara", "plano", "cuerpo", "curva_boceto"},
+                          maximo=None),
                 Casilla("extender", "Extender las herramientas de división", True,
                         ayuda="Si la herramienta no llega hasta el borde, la prolonga para que corte de lado a lado.")]
+
+    def previa_lista(self, panel, estado):
+        elegido = {h["ref"]["cuerpo"] for h in panel.valores.get("cuerpo") or []}
+        formas = [x.forma for i, x in estado.cuerpos.items()
+                  if x.tipo == "solido" and (i in elegido or i not in panel.ctx.estado.cuerpos)]
+        if len(formas) < 2 or panel.mensaje.text():
+            return
+        piezas, mayor, entran = impresion.resumen_piezas(formas)      # P-734
+        panel.avisar_con_detalle(f"Quedan {piezas} piezas · la mayor {impresion.texto_medidas(mayor)}",
+                                 f"{'Entra' if entran else 'No entra'} en una impresora de {impresion.CAMA[0]:g} mm",
+                                 tipo="instruccion" if entran else "aviso")
+
+    def al_elegir(self, panel, clave):
+        falta = panel._seleccion_faltante()
+        if clave == "herramienta" and falta is not None:      # B-623: la fila admite varias y se quedaría con el cuerpo
+            panel._activar(falta)
 
     def construir(self, v, ctx):
         exigir(v, "cuerpo", "Seleccioná el cuerpo.")
         exigir(v, "herramienta", "Seleccioná la herramienta.")
-        return self.crear_op(OpDividirCuerpo, v, ctx, cuerpo=_cuerpos(v, "cuerpo")[0],
-                             herramienta=ref1(v, "herramienta"), extender=v["extender"])
+        herramientas = refs(v, "herramienta")
+        return self.crear_op(OpDividirCuerpo, v, ctx, cuerpo=_cuerpos(v, "cuerpo")[0],      # una sola: receta de siempre
+                             herramienta=herramientas[0] if len(herramientas) == 1 else herramientas, extender=v["extender"])
 
     def desde_op(self, op, ctx):
+        h = op.p["herramienta"]
         return dict(op.p, cuerpo=_hits_cuerpos(op.p["cuerpo"], ctx.estado),
-                    herramienta=_hit1(op.p["herramienta"], ctx.estado))
+                    herramienta=hits(h if isinstance(h, list) else [h], ctx.estado))
 
 
 class DivisionSilueta(Comando):
@@ -1077,8 +1137,24 @@ class MoverCopiar(Comando):
     CLASE_OP = OpMover
     ERROR_EN_UN_RENGLON = True   # B-1195: un valor enorme no estira la tarjeta con un error de 3 renglones
     AVISO_CHOQUE = True          # P-460
+    SALTOS = (1.0, 15.0)         # P-707: mm y grados; solo acá, el ajuste general viene apagado
     TARJETA_SIN_TAPAR = True     # B-1200: en una ventana chica la tarjeta no nace sobre la pieza que se mueve
     verificar = staticmethod(_con_cuerpos)
+
+    def al_elegir(self, panel, clave):
+        """P-709: en «Punto a posición» la posición nace donde está el punto elegido, no en 0, 0, 0 (se iba al origen)."""
+        v = panel.valores
+        puesta = getattr(panel, "_posicion_puesta", None)      # otro punto la vuelve a poner, salvo que se haya escrito
+        if clave != "origen" or v.get("tipo") != "punto_a_posicion" or not v.get("origen") or not (
+                [v.get(k) for k in "xyz"] == puesta or all(str(v.get(k) or "0 mm").strip() in ("0", "0 mm") for k in "xyz")):
+            return
+        try:
+            punto = ent.como_punto(ent.resolver(v["origen"][0]["ref"], panel.ctx.estado))
+        except ent.ErrorReferencia:
+            return
+        for k, x in zip("xyz", punto, strict=True):
+            panel.set_valor(k, f"{round(float(x), 4) + 0.0:g} mm")
+        panel._posicion_puesta = [v.get(k) for k in "xyz"]
 
     def dibujo_ayuda(self, v):
         return v.get("tipo") or "libre"      # P-462: el «?» muestra el dibujito del tipo elegido
@@ -1362,6 +1438,15 @@ class MoverCopiar(Comando):
                 E = _ejes_principales(ctx.estado.cuerpos[_cuerpos(v)[0]].forma)
             except Exception:  # noqa: BLE001 — malla o sin masa: la tríada sigue en los ejes del diseño
                 pass
+        freno = None          # P-706: las piezas se frenan al tocarse (solo corridas, sin giro)
+        if imanes and cajas and np.allclose(E, np.identity(3)) and not any(L(k) for k in ("rx", "ry", "rz")):
+            freno = ((np.min([x[0] for x in cajas], axis=0), np.max([x[1] for x in cajas], axis=0)),
+                     _cajas_otros_cuerpos(ctx, ids, geo))
+
+        def triada(centro, **kw):
+            t = mp.Triada(centro, giros=None, compacta=True, imanes=imanes, ejes=E, **kw)
+            t.freno = freno
+            return t
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
             pivote = ent.como_punto_centro(e, ctx.estado) if e is not None else centro
@@ -1376,7 +1461,7 @@ class MoverCopiar(Comando):
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
-            asas = [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
+            asas = [triada(c), *anillos]      # P-151: flechas chicas y grises, anillos afuera
             if v.get("definir_pivote") and e is None:      # P-459: el punto de giro se arrastra con imán
                 for a in asas:
                     a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
@@ -1401,7 +1486,7 @@ class MoverCopiar(Comando):
                 except Exception:  # noqa: BLE001
                     return []
                 return [mp.Flecha("distancia", centro, d)]
-            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")] @ E, giros=None, compacta=True, imanes=imanes, ejes=E)]   # B-1207: la misma tríada que Libre
+            return [triada(centro + [L("dx"), L("dy"), L("dz")] @ E)]   # B-1207: la misma tríada que Libre
         if tipo == "rotacion" and v.get("eje"):
             try:
                 punto, d = ent.como_eje(mp.entidad(v["eje"][0], ctx.estado))
@@ -1473,6 +1558,8 @@ class Alinear(Comando):
         return [Opciones("objeto", "Objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "componentes": "Componentes"}, avanzado=True),
                 Seleccion("origen", "Desde", geom),
                 Seleccion("destino", "A", geom), Casilla("voltear", "Voltear"),
+                Casilla("centrar", "Centrar en la otra cara", False, avanzado=True,
+                        ayuda="Marcado, la pieza queda centrada sobre el destino. Sin marcar, solo se arrima hasta tocarlo."),
                 Opciones("angulo", "Girar", giros), Casilla("copiar", "Crear copia", avanzado=True),
                 Seleccion("cuerpos", "Otros cuerpos", {"cuerpo"}, minimo=0, maximo=None,
                           ayuda="Se alinean junto con el cuerpo de «Desde». Sin selección: solo ese.")]
@@ -1492,7 +1579,7 @@ class Alinear(Comando):
         if not cuerpos:
             raise ErrorComando("«Desde» no es un cuerpo: usá «Otros cuerpos».")
         return self.crear_op(OpAlinear, v, ctx, cuerpos=cuerpos, otros_cuerpos=otros, componentes=componentes,
-                             origen=origen, destino=ref1(v, "destino"), voltear=v["voltear"],
+                             origen=origen, destino=ref1(v, "destino"), voltear=v["voltear"], centrar=bool(v.get("centrar")),
                              copiar=v["copiar"], angulo=a if (a := float(v["angulo"])) % 1 else int(a))
 
     def desde_op(self, op, ctx):
@@ -1509,7 +1596,7 @@ class Alinear(Comando):
                 otros = [representantes[c] for c in componentes if c in representantes]
             else:
                 otros = [c for c in op.p["cuerpos"] if c != duena]
-        return dict(op.p, cuerpos=_hits_cuerpos(otros, ctx.estado),
+        return dict(op.p, cuerpos=_hits_cuerpos(otros, ctx.estado), centrar=op.p.get("centrar", True),
                     objeto="componentes" if componentes else "cuerpos",
                     origen=_hit1(origen, ctx.estado), destino=_hit1(op.p["destino"], ctx.estado),
                     angulo=f"{float(op.p.get('angulo') or 0):g}")

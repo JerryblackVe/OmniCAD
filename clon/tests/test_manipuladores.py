@@ -344,9 +344,11 @@ def test_la_triada_mueve_un_cuerpo(app_qt):
     assert triada.centro == pytest.approx((10, 10, 10))           # pivote: centro del cuerpo
     gestor = panel.manipuladores
     k = gestor.escala(triada.centro)
-    # P-151: como Fusion, las flechas son chicas y grises y los anillos de giro quedan por afuera
+    # P-151: como Fusion, las flechas quedan chicas (P-708: con color) y los anillos de giro quedan por afuera
     assert triada.compacta and triada.largo * 1.2 < mp.AnilloAngulo.RADIO
-    assert all(p[2] == triada.GRIS for p in triada.dibujar(gestor, None) if p[0] == "tris")
+    from omnicad.ui import colores_boceto                          # P-708: un color por eje
+    ejes = {tuple(colores_boceto.rgb(f"triada_{n}")) for n in "xyz"}
+    assert {tuple(p[2]) for p in triada.dibujar(gestor, None) if p[0] == "tris"} >= ejes
     # flecha X: se arrastra a lo largo de su dirección en pantalla
     a, b = gestor.pantalla([triada.centro + [30 * k, 0, 0], triada.centro + [40 * k, 0, 0]])[0]
     d = (b - a) / np.linalg.norm(b - a)
@@ -1716,10 +1718,10 @@ def test_p202_con_desplazamiento_incremental_las_asas_saltan_de_a_un_incremento(
     _arrastrar(visor, s[0], s[0] + (s[1] - s[0]) / np.linalg.norm(s[1] - s[0]) * 120)
     rz = panel.ctx.evaluar(panel.valores["rz"], "angulo")
     assert rz != 0 and rz % 30 == pytest.approx(0)
-    visor.config.incremental = False                                    # sin la opción: libre
+    visor.config.incremental = False                                    # sin la opción: Mover salta lo suyo (P-707)
     nuevos = {"dx": 3.7, "rz": 12.3}
     gestor._a_incrementos(triada, nuevos)
-    assert nuevos == {"dx": 3.7, "rz": 12.3}
+    assert nuevos == {"dx": 4.0, "rz": 15.0}
     panel.cancelar()
 
 

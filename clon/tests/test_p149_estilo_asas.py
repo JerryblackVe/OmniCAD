@@ -252,8 +252,10 @@ def test_b1191_la_triada_de_mover_toma_color_tamano_y_opacidad(app_qt):  # noqa:
         assert triada.esc(g, triada.centro) == pytest.approx(2 * antes)
         g.redibujar()
         colores = {tuple(p[2]) for p in visor._capas["manipuladores"] if p[2] is not None}
-        assert (1.0, 0.0, 0.0, 0.4) in colores                                      # las flechas grises toman el color elegido
-        assert mp.Triada.GRIS not in colores and not any(c[:3] == mp.Triada.GRIS for c in colores)
+        assert (1.0, 0.0, 0.0, 0.4) in colores                                      # las flechas toman el color elegido
+        from omnicad.ui import colores_boceto
+        ejes = {tuple(colores_boceto.rgb(f"triada_{n}")) for n in "xyz"}           # P-708: ninguno queda sin cambiar
+        assert not any(c[:3] in ejes for c in colores)
     finally:
         panel.cancelar()
         panel.deleteLater()

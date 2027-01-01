@@ -13,6 +13,7 @@ timeline. Acá:
 Las selecciones se guardan como referencias serializables (`timeline.entidades`), así la
 operación sigue apuntando a "su" cara o arista al recalcular.
 """
+import html
 import os
 import re
 import logging
@@ -1389,6 +1390,8 @@ class PanelComando(QFrame):
         # de qué clase es: instrucción pendiente, valor inválido, advertencia, cálculo en curso o error.
         zona, self.icono_mensaje, self.mensaje = fila_mensaje(self.ancho_panel, self.fontMetrics().height() + 8)
         self._zona_mensaje = zona
+        self._accion_aviso = None
+        self.mensaje.linkActivated.connect(self._remedio_del_aviso)
         v.addWidget(zona)
         pie = QHBoxLayout()
         pie.setContentsMargins(10, 4, 10, 8)
@@ -3071,6 +3074,22 @@ class PanelComando(QFrame):
         poner_mensaje(self.icono_mensaje, self.mensaje, corto, tipo)
         self.mensaje.setToolTip(texto if corto != texto else "")
         self._reubicar()                       # el mensaje puede agrandar el panel: que siga entrando en el visor
+
+    def avisar_con_detalle(self, texto, detalle, accion=None, tipo="aviso"):
+        """Un aviso con un segundo renglón (P-732 a P-734); con `accion` ese renglón es un remedio de un clic."""
+        self._mostrar(texto, tipo=tipo)
+        if self.mensaje.text() != texto:        # mandó otro mensaje más urgente (`comando.falta`)
+            return
+        segundo = html.escape(detalle)
+        if accion is not None:
+            segundo = f'<a href="#" style="color:{temas.color("acento")}">{segundo}</a>'
+        self._accion_aviso = accion
+        self.mensaje.setText(f"{html.escape(texto)}<br>{segundo}")
+        self._reubicar()
+
+    def _remedio_del_aviso(self, _enlace):
+        if self._accion_aviso is not None:
+            self._accion_aviso()
 
     # ------------------------------------------------------------ cierre
     def aceptar(self):

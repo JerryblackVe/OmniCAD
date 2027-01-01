@@ -70,3 +70,38 @@ def test_guardar_y_reabrir(caja, tmp_path):
     otra = api.Sesion()
     ok(otra, "open_document", path=ruta)
     assert _volumenes(otra) == antes == [2250, 2250, 3750, 3750]
+
+
+def test_la_tarjeta_toma_varias_y_reabre_el_paso(caja, tmp_path):
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QApplication
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    curvas = _boceto(caja, [[5, -20], [5, 20]])
+    ok(caja, "create_construction_plane", plane="XZ", offset=0, name="P")
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(caja.doc, prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.show()
+    try:
+        estado = v.doc.estado_final
+        plano = next(i for i, p in estado.planos.items() if p.nombre == "P")
+        p = v.ejecutar_comando(CATALOGO["dividir_cuerpo"]())
+        p.set_valor("cuerpo", [hit_desde_ref({"tipo": "cuerpo", "cuerpo": next(iter(estado.cuerpos))}, estado)])
+        boceto = next(iter(estado.bocetos))
+        p.set_valor("herramienta", [hit_desde_ref({"tipo": "curva_boceto", "boceto": boceto, "curva": curvas[0]["curve"]},
+                                                  estado),
+                                    hit_desde_ref({"tipo": "plano", "id": plano}, estado)])
+        p._t_previa.stop()
+        p._calcular_previa(en_ventana=True)
+        p.aceptar()
+        paso = v.doc.operaciones[-1]
+        assert len(paso.p["herramienta"]) == 2 and len(v.doc.estado_final.cuerpos) == 4
+        v.editar_operacion(paso.id)
+        assert len(v.panel.valores["herramienta"]) == 2
+    finally:
+        v.doc.modificado = False
+        v.close()
+        app.processEvents()

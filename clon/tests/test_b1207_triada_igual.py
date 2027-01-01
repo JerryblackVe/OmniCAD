@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""B-1207: Mover/copiar usa la misma tríada (compacta, gris) en Libre, Traslación y Punto a posición."""
+"""B-1207: Mover/copiar usa la misma tríada (compacta) en Libre, Traslación y Punto a posición."""
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
