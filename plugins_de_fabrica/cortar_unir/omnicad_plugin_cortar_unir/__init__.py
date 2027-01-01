@@ -316,12 +316,13 @@ def _mm(valor):
 
 
 def _que_es(v):
-    """El renglón bajo el mosaico: qué es la unión elegida (del imán, la medida del bolsillo)."""
+    """El renglón bajo el mosaico: nombre de la unión elegida y qué es (del imán, la medida del bolsillo)."""
     if v.get("tipo") == "iman":
         ancho, prof, holgura = (_mm(v.get(k)) for k in ("ancho", "profundidad", "holgura"))
         if ancho and prof is not None:
             return ("Bolsillo: %.1f × %.1f mm" % (ancho + 2 * (holgura or 0), prof + (holgura or 0))).replace(".", ",")
-    return motor.QUE_ES.get(v.get("tipo"), "")
+    tipo = v.get("tipo")
+    return f"{motor.TIPOS[tipo]}: {motor.QUE_ES[tipo].lower()}" if tipo in motor.QUE_ES else ""
 
 
 def _etiqueta(indice, normal):
