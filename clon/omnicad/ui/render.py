@@ -37,15 +37,17 @@ import numpy as np
 from OpenGL import GL
 from PIL import Image
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap,
-                           QRadialGradient, QShortcut)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QKeySequence, QLinearGradient, QPainter,
+                           QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut)
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTabWidget, QToolButton,
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, api, deshabilitado
+from ..api import atajos
+from ..api.herramientas_inspeccion import _distancia, _esquinas
 from ..api.herramientas_render import TOPE_PIXELES     # un solo tope de imagen para la ventana y la API (B-2527)
 from ..nucleo import aspectos as asp
 from ..nucleo import render_cpu as rc
@@ -65,7 +67,7 @@ from .formulario import NumeroDecimal     # B-202: acepta «0.25» y «0,25»
 from .cinta import ESPACIOS, accion_secundaria, grupo_secundario
 from .formulario import ANCHOS, armar_cabecera, fila_mensaje, poner_mensaje
 from .guardar_archivo import con_extension, confirmar_reemplazo, pedir_ruta
-from .iconos import icono
+from .iconos import _caja, icono
 from .superposiciones import AreaVisor
 from ..nucleo.render_cpu import ENTORNOS, cielo_de, color_y_acabado, malla_suave, malla_suave_aparte  # noqa: F401 — se re-exportan (tests, animación)
 from .visor3d import ConfigVista, Visor3D, aristas_cuerpo, primer_rayo_triangulos, rayo_caja
@@ -443,11 +445,40 @@ def _coordenadas_veta(v, acabado, cuerpo):
     return rc.coordenadas_veta(v, cuerpo).astype(_F) if acabado.get("patron") == "madera" else v
 
 
+class _Marco(QWidget):
+    """Sobre el lienzo: lo que queda afuera de la foto, oscurecido, y el borde de la imagen final (P-666)."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.aspecto = None                 # ancho / alto de la imagen final; None: sin marco
+
+    def hueco(self):
+        """El rectángulo de la foto: el más grande con esa forma que entra en el lienzo."""
+        ancho = min(self.width(), self.height() * self.aspecto)
+        alto = ancho / self.aspecto
+        return QRectF((self.width() - ancho) / 2, (self.height() - alto) / 2, ancho, alto)
+
+    def paintEvent(self, _e):
+        if self.aspecto is None:
+            return
+        p, h = QPainter(self), self.hueco()
+        fuera = QPainterPath()
+        fuera.addRect(QRectF(self.rect()))
+        fuera.addRect(h)                    # regla par-impar: la foto queda sin tapar
+        sombra = QColor(temas.color("fondo"))
+        sombra.setAlpha(140)
+        p.fillPath(fuera, sombra)
+        p.setPen(QPen(QColor(temas.color("acento")), 2))
+        p.drawRect(h.adjusted(1, 1, -1, -1))
+
+
 class LienzoRender(Visor3D):
     """Visor3D con aspectos, entorno, sombras, suelo y oclusión (ver el docstring del módulo). Admite una
     matriz 4x4 por cuerpo (`set_transformaciones`) y opacidad por cuerpo (`opacidad`), para la animación."""
     navegacion_terminada = Signal()
     estado_render = Signal(str)
+    marco = None                            # el _Marco; Visor3D ya pide las matrices antes de que exista
 
     def __init__(self, parent=None, escena=None):
         config = ConfigVista()
@@ -471,7 +502,17 @@ class LienzoRender(Visor3D):
         self.ultimo_motor = None
         self._t_rueda = QTimer(self, singleShot=True, interval=350)
         self._t_rueda.timeout.connect(self.navegacion_terminada.emit)
+        self.marco = _Marco(self)
         self.set_escena(self.escena)
+
+    def set_marco(self, aspecto):
+        self.marco.aspecto = aspecto
+        self.marco.update()
+        self.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.marco.resize(self.size())
 
     # ------------------------------------------------------------ escena y modelo
     def set_escena(self, escena):
@@ -602,7 +643,14 @@ class LienzoRender(Visor3D):
         return rc.matrices_camara(self.camara_dict(), max(ancho, 1) / max(alto, 1))
 
     def _matrices(self):
-        return self._matrices_tam(self.width(), self.height())
+        """Las del lienzo. La foto usa el mismo alto de vista: si es más ancha que el lienzo, se abre el encuadre
+        para que entre entera (solo en pantalla; la cámara guardada no cambia)."""
+        ancho, alto = max(self.width(), 1), max(self.height(), 1)
+        cam = self.camara_dict()
+        if self.marco and self.marco.aspecto and self.marco.aspecto > ancho / alto:
+            t = math.tan(math.radians(cam["fov"]) / 2) * self.marco.aspecto * alto / ancho
+            cam["fov"] = math.degrees(2 * math.atan(t))
+        return rc.matrices_camara(cam, ancho / alto)
 
     # ------------------------------------------------------------ selección de cuerpos y caras
     def triangulos_cuerpo(self, cid):
@@ -751,7 +799,7 @@ class LienzoRender(Visor3D):
         opacos, transp = self._clasificar()
         todos = opacos + transp
         W, H = ancho * ss, alto * ss
-        proy, vista = self._matrices_tam(ancho, alto)
+        proy, vista = self._matrices() if lienzo else self._matrices_tam(ancho, alto)
         vp = proy @ vista
         identidad = np.identity(4)
         GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
@@ -1267,7 +1315,24 @@ def _d_pausa(p):
     p.drawRect(QRectF(18, 7, 5, 18))
 
 
-_DIBUJOS = {"pausa": _d_pausa, "escena": _d_escena, "lienzo": _d_lienzo, "galeria": _d_galeria, "camara": _d_camara,
+def _d_vista(p, cara):
+    """Cubo en isométrica con la cara de la vista en azul y las otras en gris; «iso» enseña las tres (P-663)."""
+    azul, gris = ("#9fcff5", "#4a9be0", "#2b78c2"), ("#dfe7ef", "#a9b6c4", "#8494a6")
+    colores = [azul[i] if cara in (nombre, "iso") else gris[i]
+               for i, nombre in enumerate(("arriba", "frente", "derecha"))]
+    _caja(p, 14, 14, 14, 16, 16, 1.0, [QColor(c) for c in colores], QColor("#1d5a94" if cara == "iso" else "#4a5563"))
+
+
+def _d_foto(p):
+    """Foto de la pieza: un marco de foto con la pieza adentro."""
+    p.setPen(QPen(QColor("#4a5563"), 1.25))
+    p.setBrush(QColor("#ffffff"))
+    p.drawRoundedRect(QRectF(2, 5, 28, 22), 2.5, 2.5)
+    _caja(p, 10, 10, 8, 16, 15)
+
+
+_DIBUJOS = {"foto": _d_foto, **{f"vista_{c}": lambda p, c=c: _d_vista(p, c) for c in ("iso", "frente", "arriba", "derecha")},
+            "pausa": _d_pausa, "escena": _d_escena, "lienzo": _d_lienzo, "galeria": _d_galeria, "camara": _d_camara,
             "explosion": _d_explosion, "explosion_todos": lambda p: _d_explosion(p, True), "anotacion": _d_anotacion,
             "guion": _d_guion, "video": _d_video, "invertir": _d_invertir}
 _ICONOS = {}
@@ -1307,8 +1372,9 @@ class CintaEspacio(QWidget):
     grandes y un título desplegable. Un ítem ("texto",) es un comando no implementado (grisado)."""
     ir_a_diseno = Signal()
 
-    def __init__(self, espacio, pestana, grupos, acciones, parent=None):
+    def __init__(self, espacio, pestana, grupos, acciones, parent=None, nombres=False):
         super().__init__(parent)
+        self.nombres = nombres
         self.setObjectName("cinta")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.acciones = acciones
@@ -1357,7 +1423,7 @@ class CintaEspacio(QWidget):
         return accion_secundaria(self, self.acciones, self.no_disponibles, ref)
 
     def _grupo(self, titulo, rapidos, items):
-        return grupo_secundario(self, self.acciones, self.no_disponibles, titulo, rapidos, items)
+        return grupo_secundario(self, self.acciones, self.no_disponibles, titulo, rapidos, items, self.nombres)
 
 
 class PanelFlotante(QFrame):
@@ -1408,6 +1474,10 @@ def _seccion(texto):
     lb = QLabel(texto)
     temas.poner_rol(lb, "seccion")
     return lb
+
+
+TAMANO_MINIATURA = (320, 200)
+TOPE_MINIATURA_TRIANGULOS = 300_000     # más, y cada cambio dejaría la ventana sin responder más de un segundo
 
 
 class _Deslizador(QWidget):
@@ -1463,6 +1533,11 @@ class PanelEscena(PanelFlotante):
         super().__init__("Configuración de escena", parent)
         self._escena = rc.escena_normalizada()
         self._cargando = False
+        self.miniatura = QLabel(alignment=Qt.AlignCenter, wordWrap=True)    # P-667: solo sin placa de video
+        self.miniatura.setFixedSize(*TAMANO_MINIATURA)
+        temas.poner_rol(self.miniatura, "tenue")
+        self.miniatura.hide()
+        self.cuerpo.addWidget(self.miniatura, 0, Qt.AlignHCenter)
         pestanas = QTabWidget()
         self.cuerpo.addWidget(pestanas)
         conf = QWidget()
@@ -1519,14 +1594,15 @@ class PanelEscena(PanelFlotante):
         bib = QWidget()
         vb = QVBoxLayout(bib)
         vb.setContentsMargins(4, 4, 4, 4)
-        vb.addWidget(QLabel("Doble clic en un entorno para usarlo:"))
+        vb.addWidget(QLabel("Hacé clic en un entorno para usarlo:"))
         self.lista_entornos = QListWidget()
         self.lista_entornos.setIconSize(QSize(40, 40))
         for clave, (nombre, *_r) in ENTORNOS.items():
             it = QListWidgetItem(icono_entorno(clave), nombre)
             it.setData(Qt.UserRole, clave)
             self.lista_entornos.addItem(it)
-        self.lista_entornos.itemDoubleClicked.connect(lambda it: self._cambiar("entorno", it.data(Qt.UserRole)))
+        for senal in (self.lista_entornos.itemClicked, self.lista_entornos.itemActivated):      # un clic o Enter (P-661)
+            senal.connect(self._usar_entorno)
         vb.addWidget(self.lista_entornos)
         pestanas.addTab(bib, "Biblioteca de entornos")
         self.brillo.cambiado.connect(lambda v: self._cambiar("brillo", v))
@@ -1540,6 +1616,36 @@ class PanelEscena(PanelFlotante):
         self.focal.cambiado.connect(lambda v: self._cambiar("focal", v))
         self.exposicion.cambiado.connect(lambda v: self._cambiar("exposicion", v))
         self.preset.currentIndexChanged.connect(self._cambiar_preset)
+        for clase in (QSlider, QAbstractSpinBox, QComboBox):        # P-661: la rueda desplaza el panel, no cambia
+            for w in self.findChildren(clase):                      # un valor que nadie tocó
+                w.setFocusPolicy(Qt.StrongFocus)
+                w.installEventFilter(self)
+        QShortcut(Qt.Key_Escape, self, activated=self.cerrar)
+        for w, ayuda in (
+                (self.preset, "Un conjunto de valores ya armado."),
+                (self.brillo, "Cuánta luz da el entorno."),
+                (self.rotacion, "Gira las luces alrededor de la pieza."),
+                (self.fondo, "Qué se ve detrás de la pieza: el entorno o un color."),
+                (self.boton_color, "Elegir el color de fondo."),
+                (self.suelo, "Un piso debajo de la pieza."),
+                (self.reflejos, "La pieza se refleja en el piso."),
+                (self.rugosidad, "Cuánto se borronean los reflejos."),
+                (self.sombras, "La pieza proyecta sombra en el piso."),
+                (self.camara, "Perspectiva: como una foto. Ortográfica: sin deformar las medidas."),
+                (self.focal, "Como el zoom de una cámara: más mm acercan y deforman menos."),
+                (self.exposicion, "Aclara u oscurece toda la imagen."),
+                (self.oclusion, "Oscurece un poco los rincones.")):
+            w.setToolTip(ayuda)
+
+    def eventFilter(self, w, e):
+        if e.type() == QEvent.Wheel and not w.hasFocus():
+            e.ignore()
+            return True
+        return super().eventFilter(w, e)
+
+    def _usar_entorno(self, it):
+        if it.data(Qt.UserRole) != self._escena["entorno"]:
+            self._cambiar("entorno", it.data(Qt.UserRole))
 
     def set_escena(self, escena):
         self._cargando = True
@@ -1597,7 +1703,7 @@ CALIDADES = [("Borrador (1×)", 1), ("Estándar (2×)", 2), ("Final (3×)", 3)]
 MPX_LENTO = 16          # megapíxeles desde los que el diálogo avisa que el render tarda
 
 
-FILTRO_PNG = "Imagen PNG (*.png)"
+FILTRO_IMAGEN = "Imagen PNG (*.png);;Imagen JPG (*.jpg *.jpeg)"
 
 
 def _texto_enorme(ancho, alto):
@@ -1622,6 +1728,8 @@ class _Render(dict):
 def _motivo_guardado(e):
     """Por qué no se pudo escribir la imagen, en castellano (el texto del sistema viene en inglés)."""
     if not isinstance(e, OSError):
+        if e.__cause__ is None:
+            return str(e)               # ya viene en castellano (un JPG no guarda transparencia)
         e = e.__cause__                 # `guardar_png` envuelve el OSError
     return {errno.EACCES: "no hay permiso para escribir ahí", errno.EPERM: "no hay permiso para escribir ahí",
             errno.EROFS: "ese lugar es de solo lectura", errno.ENOSPC: "no queda espacio en el disco",
@@ -1634,8 +1742,9 @@ def _motivo_guardado(e):
 class DialogoRenderizar(QDialog):
     """RENDERIZAR › Renderizar [GUID-AFA42779] (renderizador local) y Capturar imagen [GUID-BF31CE62]."""
 
-    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False):
+    def __init__(self, parent, tam_ventana, ruta_defecto, captura=False, sin_gl=False, ajustes=None):
         super().__init__(parent)
+        self.ajustes = ajustes              # QSettings donde se recuerda lo último (P-662); None: no se recuerda
         self.setWindowTitle("Capturar imagen" if captura else "Configuración de render")
         self.setFixedWidth(ANCHOS["ancho"])               # los textos de los combos (resolución, renderizador) son largos
         self.tam_ventana = tam_ventana
@@ -1700,6 +1809,7 @@ class DialogoRenderizar(QDialog):
         self.preset.currentIndexChanged.connect(self._preset)
         self.ancho.valueChanged.connect(lambda v: self._mantener("ancho", v))
         self.alto.valueChanged.connect(lambda v: self._mantener("alto", v))
+        self.transparente.toggled.connect(self._revisar)
         self.ancho.valueChanged.connect(self._revisar)
         self.alto.valueChanged.connect(self._revisar)
         self._t_ruta = QTimer(self, singleShot=True, interval=300)       # la carpeta se mira al dejar de teclear, no en cada tecla
@@ -1707,7 +1817,29 @@ class DialogoRenderizar(QDialog):
         self.ruta.textChanged.connect(lambda _t: self._t_ruta.start())
         self.preset.setCurrentIndex(5 if captura else 2)
         self._preset()
+        if ajustes is not None:
+            self._recordar()
         self._mirar_carpeta()
+
+    def _recordar(self):
+        """Lo que se usó la última vez: tamaño, calidad y motor (la carpeta la pone quien arma la ruta propuesta)."""
+        leer = self.ajustes.value
+        tam = leer("render/tamano", "", type=str)
+        i = next((i for i in range(self.preset.count()) if "x".join(map(str, self.preset.itemData(i))) == tam), -1)
+        if i >= 0:
+            self.preset.setCurrentIndex(i)
+            if self.preset.itemData(i)[0] < 0:
+                self.bloquear.setChecked(False)
+                self.ancho.setValue(leer("render/ancho", self.ancho.value(), type=int))
+                self.alto.setValue(leer("render/alto", self.alto.value(), type=int))
+                self.bloquear.setChecked(True)
+                self._relacion = self.ancho.value() / max(self.alto.value(), 1)
+        i = self.calidad.findData(leer("render/calidad", 0, type=int))
+        if i >= 0:
+            self.calidad.setCurrentIndex(i)
+        i = self.motor.findData(leer("render/motor", "", type=str))
+        if i >= 0 and self.motor.model().item(i).isEnabled():
+            self.motor.setCurrentIndex(i)
 
     def _mirar_carpeta(self):
         """Mira el disco (una vez por pausa al teclear): guarda la carpeta de destino si no existe, o None."""
@@ -1721,9 +1853,12 @@ class DialogoRenderizar(QDialog):
         mpx = self.ancho.value() * self.alto.value() / 1e6
         nivel = "aviso"
         enorme = self.ancho.value() * self.alto.value() > TOPE_PIXELES
-        self.aceptar.setEnabled(not enorme)
+        sin_alfa = self.transparente.isChecked() and self.ruta.text().strip().lower().endswith(rc.EXTENSIONES_JPG)
+        self.aceptar.setEnabled(not (enorme or sin_alfa))
         if enorme:
             texto, nivel = _texto_enorme(self.ancho.value(), self.alto.value()), "error"
+        elif sin_alfa:
+            texto, nivel = "El JPG no guarda el fondo transparente: usá PNG.", "error"
         elif self._carpeta_ausente is not None:
             carpeta = str(self._carpeta_ausente)
             if len(carpeta) > 40:                  # una ruta larga no tiene dónde cortar la línea: ensancharía el diálogo (letra grande)
@@ -1764,7 +1899,7 @@ class DialogoRenderizar(QDialog):
             self._relacion = self.ancho.value() / max(self.alto.value(), 1)
 
     def _examinar(self):
-        ruta, _f = pedir_ruta(self, "Guardar imagen", self.ruta.text(), FILTRO_PNG)
+        ruta, _f = pedir_ruta(self, "Guardar imagen", self.ruta.text(), FILTRO_IMAGEN)
         if ruta:
             self._confirmada = ruta
             self.ruta.setText(ruta)
@@ -1773,10 +1908,19 @@ class DialogoRenderizar(QDialog):
         """La ruta tecleada se completa con «.png» y no pisa un archivo sin preguntar (B-947)."""
         ruta = self.ruta.text().strip()
         if ruta:
-            ruta = con_extension(ruta, FILTRO_PNG)
+            ruta = con_extension(ruta, FILTRO_IMAGEN)
             if ruta != self._confirmada and Path(ruta).is_file() and not confirmar_reemplazo(self, [Path(ruta)]):
                 return
             self.ruta.setText(ruta)
+        if self.ajustes is not None:
+            guardar = self.ajustes.setValue
+            guardar("render/tamano", "x".join(map(str, self.preset.currentData())))
+            guardar("render/ancho", self.ancho.value())
+            guardar("render/alto", self.alto.value())
+            guardar("render/calidad", self.calidad.currentData())
+            guardar("render/motor", self.motor.currentData())
+            if ruta:
+                guardar("render/carpeta", str(Path(ruta).expanduser().absolute().parent))
         super().accept()
 
     def valores(self):
@@ -1803,7 +1947,7 @@ class DialogoLienzo(QDialog):
         self.calidad.setCurrentIndex(max(0, self.calidad.findData(supermuestreo)))
         self.oclusion = QCheckBox("Oclusión ambiental")
         self.oclusion.setChecked(oclusion)
-        f.addRow("Calidad (supermuestreo)", self.calidad)
+        f.addRow("Calidad (suavizado)", self.calidad)
         f.addRow("", self.oclusion)
         nota = QLabel("Más calidad = más lento al orbitar. El render final se configura en RENDERIZAR.")
         nota.setWordWrap(True)
@@ -1910,10 +2054,13 @@ class GaleriaRender(QFrame):
 
 
 # =============================================================== ventana
+NOMBRES_BOTON = {"aspecto": "Aspecto", "escena": "Escena", "lienzo": "En el lienzo", "capturar": "Capturar",
+                 "renderizar": "Renderizar", "foto": "Foto", "terminar": "Terminar"}
 GRUPOS_RENDER = [
-    ("CONFIGURAR", ["aspecto", "escena"], ["aspecto", "escena", SEP, ("Calcomanía",), ("Mapeo de texturas",)]),
+    ("CONFIGURAR", ["aspecto", "escena"], ["aspecto", "escena", SEP, "vista_iso", "vista_frente", "vista_arriba",
+                                           "vista_derecha", SEP, ("Calcomanía",), ("Mapeo de texturas",)]),
     ("RENDERIZAR EN EL LIENZO", ["lienzo", "capturar"], ["lienzo", "config_lienzo", "capturar"]),
-    ("RENDERIZAR", ["renderizar"], ["renderizar", "galeria"]),
+    ("RENDERIZAR", ["renderizar", "foto"], ["renderizar", "foto", "galeria"]),
     ("TERMINAR RENDERIZAR", ["terminar"], ["terminar"]),
 ]
 
@@ -1961,8 +2108,10 @@ class VentanaRender(QMainWindow):
         self._previa_aspecto = {}
         self._programado = self._pendiente = False
         self.lienzo = LienzoRender()
+        self.lienzo.set_marco(self._marco_recordado())
         self.area = AreaVisor(self.lienzo)
         self.acciones = self._crear_acciones()
+        self._aplicar_atajos()
         self._atajos_historial = {}
         if getattr(parent, "doc", None) is doc:
             for clave in ("deshacer", "rehacer"):
@@ -1972,7 +2121,7 @@ class VentanaRender(QMainWindow):
                 accion.changed.connect(self._sincronizar_atajos_historial)
                 self._atajos_historial[accion] = atajo
             self._sincronizar_atajos_historial()
-        self.cinta = CintaEspacio("RENDERIZAR", "RENDERIZAR", GRUPOS_RENDER, self.acciones, self)
+        self.cinta = CintaEspacio("RENDERIZAR", "RENDERIZAR", GRUPOS_RENDER, self.acciones, self, nombres=True)
         self.cinta.ir_a_diseno.connect(self.close)
         for a in self.cinta.no_disponibles:             # P-660: existe, pero se agrega desde Diseño
             if a.text() == "Calcomanía":
@@ -1995,6 +2144,9 @@ class VentanaRender(QMainWindow):
         self.panel_escena.escena_cambiada.connect(self.cambiar_escena)
         self.panel_escena.cerrado.connect(lambda: self._panel_cerrado(self.panel_escena))
         self.panel_escena.hide()
+        self._t_miniatura = QTimer(self, singleShot=True, interval=300)    # al soltar el control, no mientras se arrastra
+        self._t_miniatura.timeout.connect(self._pintar_miniatura)
+        self.cambiado.connect(self._t_miniatura.start)
         self.lienzo.set_filtro({"cuerpo"})
         self.lienzo.entidad_elegida.connect(self._clic_cuerpo)
         self.lienzo.clic_vacio.connect(self._clic_vacio)
@@ -2023,9 +2175,13 @@ class VentanaRender(QMainWindow):
             ("aspecto", "Aspecto", "aspecto", self.mostrar_aspecto, False),
             ("escena", "Configuración de escena", "escena", self.mostrar_escena, False),
             ("lienzo", "Renderizar en el lienzo", "lienzo", self.alternar_lienzo, True),
+            *((f"vista_{clave}", f"Vista {texto}", f"vista_{clave}", lambda _=False, c=clave: self.mirar_desde(c), False)
+              for clave, texto in (("iso", "isométrica"), ("frente", "de frente"),
+                                   ("arriba", "de arriba"), ("derecha", "de la derecha"))),
             ("config_lienzo", "Configuración del render en el lienzo…", "configurar", self.configurar_lienzo, False),
             ("capturar", "Capturar imagen…", "captura", self.dialogo_capturar, False),
             ("renderizar", "Renderizar…", "render", self.dialogo_renderizar, False),
+            ("foto", "Foto de la pieza", "foto", self.foto_pieza, False),
             ("galeria", "Galería de renders", "galeria", lambda: self.galeria.setVisible(not self.galeria.isVisible()),
              False),
             ("terminar", "Terminar renderizar", "terminar", self.close, False),
@@ -2037,7 +2193,18 @@ class VentanaRender(QMainWindow):
             a.setCheckable(marcable)
             a.triggered.connect(funcion)
             acciones[clave] = a
+            if clave in NOMBRES_BOTON:
+                a.setIconText(NOMBRES_BOTON[clave])
+        self.addActions(list(acciones.values()))        # las que solo están en un menú también responden a su tecla
         return acciones
+
+    def _aplicar_atajos(self):
+        """Las teclas elegidas en Preferencias › Atajos (P-671). «Aspecto» usa la misma que en Diseño."""
+        prefs = self.prefs
+        teclas = atajos.efectivos(atajos.leer(prefs["atajos/teclas"] if prefs is not None else "{}"))
+        for clave, a in self.acciones.items():
+            tecla = teclas.get("aspecto" if clave == "aspecto" else f"render_{clave}", "")
+            a.setShortcut(QKeySequence(tecla))
 
     def indicar(self, texto):
         self.statusBar().showMessage(texto)
@@ -2066,6 +2233,7 @@ class VentanaRender(QMainWindow):
                                       if d.get("calcomania")]        # las imágenes de referencia no se renderizan
         self.seleccion = [c for c in self.seleccion if c in self.lienzo.objetos]
         self._resaltar()
+        self._t_miniatura.start()           # P-667: el diseño cambió, la vista previa también
 
     def _refrescar_previa_aspecto(self):
         """Traduce la previa compartida de Aspecto a las propiedades que dibuja el lienzo de Renderizar."""
@@ -2129,6 +2297,7 @@ class VentanaRender(QMainWindow):
     def changeEvent(self, e):
         super().changeEvent(e)
         if e.type() == QEvent.ActivationChange and self.isActiveWindow():
+            self._aplicar_atajos()          # se cambian desde la ventana de Diseño
             self._releer_vista()
 
     @staticmethod
@@ -2262,6 +2431,27 @@ class VentanaRender(QMainWindow):
         self._cancelar_aspecto()
         self.panel_escena.set_escena(self.lienzo.escena)
         self._mostrar_panel(self.panel_escena)
+        self._t_miniatura.start()
+
+    def _pintar_miniatura(self):
+        """Sin placa de video el lienzo no muestra luces, sombras ni entorno: una foto chica por CPU en el panel."""
+        if self.panel_escena.isHidden() or self.lienzo.gl_disponible():
+            return
+        if any(s.isSliderDown() for s in self.panel_escena.findChildren(QSlider)):
+            self._t_miniatura.start()
+            return
+        etiqueta = self.panel_escena.miniatura
+        if sum(len(m["v"]) // 3 for m in self.lienzo._mallas) > TOPE_MINIATURA_TRIANGULOS:
+            etiqueta.setText("Vista previa no disponible: la pieza es muy grande.")
+        else:
+            try:
+                img = self.lienzo.renderizar_imagen(*TAMANO_MINIATURA, supermuestreo=1, motor="cpu")
+                etiqueta.setPixmap(QPixmap.fromImage(imagen_a_qimage(img)))
+            except (ErrorGeometria, MemoryError) as e:
+                etiqueta.setText(f"Vista previa no disponible: {e}")
+        if etiqueta.isHidden():
+            etiqueta.show()
+            self.area.reubicar()
 
     def mostrar_aspecto(self):
         if self.panel_aspecto is not None:
@@ -2309,8 +2499,13 @@ class VentanaRender(QMainWindow):
             self.panel_escena.set_escena(self.lienzo.escena)
         self.cambiado.emit()
 
+    def mirar_desde(self, vista):
+        """Vista estándar del ViewCube para la foto; queda guardada como cuando se orbita."""
+        self.lienzo.vista(vista)
+        self.cambiado.emit()
+
     def alternar_lienzo(self, activo=None):
-        """RENDERIZAR EN EL LIENZO › Renderizar en el lienzo [GUID-C8057393]: supermuestreo y oclusión."""
+        """RENDERIZAR EN EL LIENZO › Renderizar en el lienzo [GUID-C8057393]: suavizado y oclusión."""
         activo = (not self.lienzo.alta_calidad) if activo is None else bool(activo)
         self.acciones["lienzo"].setChecked(activo)
         self.lienzo.alta_calidad = activo
@@ -2319,7 +2514,7 @@ class VentanaRender(QMainWindow):
             if not self.lienzo.gl_disponible():
                 self.indicar("Sin OpenGL: el render en el lienzo no está disponible (RENDERIZAR usa la CPU).")
             else:
-                self.indicar(f"Render en el lienzo: supermuestreo {self.lienzo.supermuestreo}×"
+                self.indicar(f"Render en el lienzo: suavizado {self.lienzo.supermuestreo}×"
                              f"{', oclusión ambiental' if self.lienzo.escena['oclusion'] else ''}.")
         else:
             self.indicar("Render en el lienzo desactivado.")
@@ -2334,8 +2529,10 @@ class VentanaRender(QMainWindow):
             self.panel_escena.set_escena(self.lienzo.escena)
 
     # ------------------------------------------------------------ renderizar
-    def _ruta_defecto(self, sufijo="render"):
+    def _ruta_defecto(self, sufijo="render", carpeta=""):
         base = Path(self.doc.ruta).parent if getattr(self.doc, "ruta", None) else Path.home()
+        if carpeta and Path(carpeta).is_dir():
+            base = Path(carpeta)
         n = len(self.renders) + 1
         nombre = "".join(c if c.isalnum() or c in " -_" else "_" for c in self.doc.nombre).strip() or "render"
         while (base / f"{nombre}_{sufijo}{n}.png").exists():      # B-947: lo propuesto no pide reemplazar nada
@@ -2345,17 +2542,55 @@ class VentanaRender(QMainWindow):
     def _tam_ventana(self):
         return max(16, self.lienzo.width()), max(16, self.lienzo.height())
 
+    def _marco_recordado(self):
+        """La forma de la próxima foto según lo último elegido en Renderizar (Full HD si nunca se usó); None si es
+        «Tamaño de la ventana», que sale igual a lo que se ve."""
+        ajustes = getattr(self.prefs, "q", None)
+        if ajustes is None:
+            return 16 / 9
+        try:
+            ancho, alto = map(int, ajustes.value("render/tamano", "1920x1080", type=str).split("x"))
+        except ValueError:                  # preferencia editada a mano: la ventana abre igual
+            return 16 / 9
+        if ancho < 0:                       # personalizado
+            ancho, alto = ajustes.value("render/ancho", 1920, type=int), ajustes.value("render/alto", 1080, type=int)
+        return ancho / alto if ancho and alto else None
+
     def dialogo_renderizar(self):
-        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(), sin_gl=not self.lienzo.gl_disponible())
+        ajustes = getattr(self.prefs, "q", None)
+        carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
+        d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(carpeta=carpeta),
+                              sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes)
         if d.exec() == QDialog.Accepted:
-            self.renderizar(**d.valores())
+            v = d.valores()
+            ventana_entera = d.preset.currentData()[0] == 0
+            self.lienzo.set_marco(None if ventana_entera else v["ancho"] / v["alto"])
+            self.renderizar(**v)
+
+    def foto_pieza(self):
+        """«Foto de la pieza» en un clic (P-668): 1600 × 1200, fondo claro y encuadre con margen desde donde se mira."""
+        cajas = [m["caja"] for m in self.lienzo._mallas]
+        if not cajas:
+            self.indicar("No hay cuerpos para la foto.")
+            return None
+        ancho, alto = rc.TAMANO_FOTO
+        fov = self.lienzo.fov
+        distancia, centro = _distancia(self.lienzo.R, _esquinas(cajas), ancho / alto, fov)
+        camara = rc.camara(self.lienzo.R, centro, distancia * rc.MARGEN_FOTO, fov, self.lienzo.ortografica)
+        ajustes = getattr(self.prefs, "q", None)
+        carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
+        return self.renderizar(ancho, alto, ruta=str(self._ruta_defecto("foto", carpeta)), camara=camara,
+                               escena={**self.lienzo.escena, **rc.ESCENA_FOTO})
 
     def dialogo_capturar(self):
+        marco = self.lienzo.marco.aspecto
+        self.lienzo.set_marco(None)         # la captura es de lo que se ve: sin marco mientras se elige
         d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto("captura"), captura=True,
                               sin_gl=not self.lienzo.gl_disponible())
         if d.exec() == QDialog.Accepted:
             v = d.valores()
             self.renderizar(**v, a_galeria=False)
+        self.lienzo.set_marco(marco)
 
     def renderizar(self, ancho=1920, alto=1080, motor="gl", supermuestreo=2, fondo_transparente=False, ruta=None,
                    a_galeria=True, camara=None, escena=None):
@@ -2445,9 +2680,9 @@ class VentanaRender(QMainWindow):
     def guardar_render(self, i, ruta=None):
         r = self.renders[i]
         if ruta is None:
-            ruta, _f = pedir_ruta(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png", FILTRO_PNG)
+            ruta, _f = pedir_ruta(self, "Guardar imagen", r.get("ruta") or f"{r['nombre']}.png", FILTRO_IMAGEN)
         if ruta:
-            ruta = con_extension(ruta, FILTRO_PNG)
+            ruta = con_extension(ruta, FILTRO_IMAGEN)
             try:
                 rc.guardar_png(r["imagen"], ruta)
             except (ErrorGeometria, OSError) as e:
@@ -2487,6 +2722,7 @@ class VentanaRender(QMainWindow):
         lz = datos.get("lienzo") or {}
         self.lienzo.supermuestreo = int(lz.get("supermuestreo", 2))
         self.acciones["lienzo"].setChecked(bool(lz.get("alta_calidad", False)))
+        self._t_miniatura.start()
         self.lienzo.alta_calidad = bool(lz.get("alta_calidad", False))
         if datos.get("camara"):
             self.lienzo.aplicar_camara(datos["camara"])

@@ -6542,7 +6542,7 @@ Cambia solo las propiedades indicadas de la escena del render.
   - `focal_length` (número; opcional, por defecto `null`): distancia focal en mm, acotada a 8..300.
   - `exposure` (número; opcional, por defecto `null`): exposición en EV, acotada a -6..6.
   - `canvas_high_quality` (true/false; opcional, por defecto `null`): activa la alta calidad en el lienzo.
-  - `canvas_supersampling` (entero; opcional, por defecto `null`): supermuestreo del lienzo, de 1 a 3.
+  - `canvas_supersampling` (entero; opcional, por defecto `null`): suavizado del lienzo (supermuestreo), de 1 a 3.
   - `preset` ("performance" | "basic" | "product" | "interior" | "jewelry" o null; opcional, por defecto `null`): preajuste de KeyShot (performance, basic, product, interior, jewelry); se aplica primero y los demás valores indicados lo pisan. get_render_scene dice cuál coincide con la escena, o custom.
 - CLI: `omnicad call set_render_scene --doc pieza.omnicad`
 
@@ -6568,13 +6568,14 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
   - `width` (entero; opcional, por defecto `1280`): ancho de la imagen, de 16 a 4096 píxeles.
   - `height` (entero; opcional, por defecto `720`): alto de la imagen, de 16 a 4096 píxeles.
   - `preset` ("web" | "hd" | "full_hd" | "square" | "print" o null; opcional, por defecto `null`): tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
-  - `quality` ("draft" | "standard" | "final"; opcional, por defecto `"standard"`): draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25 megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
+  - `quality` ("draft" | "standard" | "final"; opcional, por defecto `"standard"`): draft (1×), standard (2×) o final (3×) de suavizado; si el tamaño no entra en el tope de 25 megapíxeles, se baja el suavizado lo justo (nunca menos de 1×) y se avisa.
   - `transparent_background` (true/false; opcional, por defecto `false`): true genera un PNG RGBA con fondo transparente.
   - `path` (texto; opcional, por defecto `null`): ruta .png, .jpg o .jpeg opcional, en una carpeta existente. El JPG no admite fondo transparente.
   - `overwrite` (true/false; opcional, por defecto `false`): true permite reemplazar un archivo existente.
   - `view` ("iso" | "front" | "back" | "top" | "bottom" | "left" | "right" o null; opcional, por defecto `null`): vista estándar; reemplaza la cámara guardada solo para esta imagen.
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
+  - `photo` (true/false; opcional, por defecto `false`): «Foto de la pieza»: 1600 × 1200, fondo claro y la pieza encuadrada con margen desde el ángulo de la cámara guardada (o view/direction); reemplaza a width, height y preset.
 - CLI: `omnicad call render_image --doc pieza.omnicad`
 
 ## Grupo avanzado

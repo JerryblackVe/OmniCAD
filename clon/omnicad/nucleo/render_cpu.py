@@ -116,6 +116,10 @@ BIBLIOTECA_ASPECTOS = dict([
     _asp("Plástico", "Plástico - Mate (Naranja)", (0.95, 0.42, 0.07), 0.0, 0.60),
     _asp("Plástico", "Plástico - Translúcido mate (Azul)", (0.30, 0.55, 0.90), 0.0, 0.40, 0.55),
     _asp("Plástico", "Plástico - Transparente", (0.95, 0.96, 0.97), 0.0, 0.05, 0.85),
+    # Filamentos de impresión (P-670): cómo se ve la pieza recién salida de la impresora.
+    _asp("Plástico", "Filamento - PLA mate", (0.90, 0.40, 0.12), 0.0, 0.75),
+    _asp("Plástico", "Filamento - PLA seda", (0.83, 0.64, 0.24), 0.45, 0.22),
+    _asp("Plástico", "Filamento - PETG translúcido", (0.25, 0.68, 0.82), 0.0, 0.18, 0.50),
     _asp("Vidrio", "Vidrio - Transparente", (0.96, 0.99, 0.99), 0.0, 0.0, 0.93),
     _asp("Vidrio", "Vidrio - Ahumado", (0.33, 0.35, 0.36), 0.0, 0.0, 0.78),
     _asp("Vidrio", "Vidrio - Esmerilado", (0.92, 0.94, 0.95), 0.0, 0.45, 0.65),
@@ -216,6 +220,12 @@ def cielo_de(entorno):
     """(arriba, abajo, intensidad) del entorno de ENTORNOS (sRGB)."""
     _n, arriba, abajo, luz = ENTORNOS.get(entorno, ENTORNOS["fotomaton"])
     return tuple(arriba), tuple(abajo), float(luz)
+
+
+# «Foto de la pieza» (P-668): 4:3 para publicar, fondo claro y la pieza con aire alrededor.
+TAMANO_FOTO = (1600, 1200)
+MARGEN_FOTO = 1.15                 # cuánto más lejos que el encuadre justo
+ESCENA_FOTO = {"fondo": "color", "color_fondo": [0.96, 0.96, 0.96], "reflejos": False}
 
 
 def escena_normalizada(datos=None):
