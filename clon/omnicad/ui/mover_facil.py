@@ -97,6 +97,7 @@ class _Dibujo(QWidget):
                     p.drawPolygon(QPolygonF(q[i:i + 3]))
         if c.asas and c.asas["flecha"]:
             base, punta = c.asas["flecha"]
+            largo = (punta - base) / ALTO_FLECHA                   # hacia dónde es arriba para la pieza, en pantalla
             for eje, aro in sorted(c.asas["aros"].items(), key=lambda a: a[0] == c.fuerte):     # el fuerte, encima
                 linea, punto = aro
                 fuerte = eje == c.fuerte
@@ -110,10 +111,10 @@ class _Dibujo(QWidget):
                 p.setBrush(col)
                 r = RADIO_PUNTO + 2 if fuerte else RADIO_PUNTO - 2
                 p.drawEllipse(punto, r, r)
-            dx = QPointF(1, 0)
+            dx = QPointF(-largo.y(), largo.x())
             p.setPen(QPen(blanco, 2))
             p.setBrush(verde)
-            cuello = punta + QPointF(0, 18)
+            cuello = punta - largo * 18
             p.drawPolygon(QPolygonF([punta, cuello + dx * 12, cuello + dx * 4, base + dx * 4,
                                      base - dx * 4, cuello - dx * 4, cuello - dx * 12]))
             pivote = c.asas["pivote"]
@@ -956,9 +957,7 @@ class ControlMoverFacil(QObject):
             return
         x0, x1 = min(q.x() for q in esquinas), max(q.x() for q in esquinas)
         y0, y1 = min(q.y() for q in esquinas), max(q.y() for q in esquinas)
-        # la flecha va siempre por encima del dibujo de la pieza: agarrarla del medio nunca la confunde con la flecha
-        base = QPointF((x0 + x1) / 2, max(y0 - 10, ALTO_FLECHA + 6))
-        punta = base - QPointF(0, ALTO_FLECHA)
+        base, punta = self._flecha(mvp, (mn + mx) / 2, x0, y0, x1, y1)
         dibujo = QRect(int(x0), int(y0), int(x1 - x0) + 1, int(y1 - y0) + 1)
         if self.juntando is None:
             self.asas = {"flecha": (base, punta), "aros": self._aros(mvp, dibujo),
@@ -970,6 +969,27 @@ class ControlMoverFacil(QObject):
             self.asas = {"flecha": None, "aros": {}, "pivote": None}
         self._ubicar_widgets(dibujo)
         self.dibujo.update()
+
+    def _flecha(self, mvp, centro, x0, y0, x1, y1):
+        """(base, punta) de la flecha de altura: sigue la vertical de la pieza en pantalla (con la vista ladeada no es el
+        «arriba» de la pantalla) y sale fuera de su dibujo, así agarrar la pieza del medio nunca la confunde con la flecha."""
+        v = self.visor
+        a, b = v.proyectar(centro, mvp), v.proyectar(centro + 10 * EJES[2], mvp)
+        arriba = QPointF(0, -1)
+        if a is not None and b is not None:
+            d = b - a
+            largo = math.hypot(d.x(), d.y())
+            if largo > 2 * v.px_por_mm():      # vista casi desde arriba: la vertical es un punto, queda la de la pantalla
+                arriba = d / largo
+        medio = QPointF((x0 + x1) / 2, (y0 + y1) / 2)
+        salida = min((mitad / abs(c) for mitad, c in (((x1 - x0) / 2, arriba.x()), ((y1 - y0) / 2, arriba.y()))
+                      if abs(c) > 1e-6), default=0)
+        base = medio + arriba * (salida + 10)
+        punta = base + arriba * ALTO_FLECHA
+        # que no se salga del visor
+        corre = QPointF(*(max(0.0, 6 - min(p, q)) - max(0.0, max(p, q) - (tope - 6))
+                          for p, q, tope in ((base.x(), punta.x(), v.width()), (base.y(), punta.y(), v.height()))))
+        return base + corre, punta + corre
 
     def _aros(self, mvp, dibujo):
         """{eje: (puntos del aro en pantalla, dónde va su punto)}; los que se ven de canto no salen."""
@@ -1087,8 +1107,8 @@ class ControlMoverFacil(QObject):
         for _linea, p in self.asas["aros"].values():
             zonas.append((QRect(int(p.x()) - 14, int(p.y()) - 14, 28, 28), 40))
         if self.asas["flecha"]:
-            p = self.asas["flecha"][1]
-            zonas.append((QRect(int(p.x()) - 14, int(p.y()), 28, ALTO_FLECHA), 40))
+            caja = QRectF(*self.asas["flecha"]).normalized().adjusted(-14, 0, 14, 0)
+            zonas.append((caja.toRect(), 40))
         self.barra.adjustSize()
         if self.lugar_barra is None or self._drag is None:             # mientras se arrastra no se mueve
             self.lugar_barra = self._lugar_de_la_barra(self.barra.width(), self.barra.height(), dibujo)
@@ -1180,6 +1200,9 @@ class ControlMoverFacil(QObject):
                 self.angulo = 0.0
             self.modo, self.eje_giro, self.fuerte, self.union = "giro", golpe, golpe, None
             d["angulo"], d["girado"] = self._angulo(pos, golpe), self.angulo
+        elif tipo == "flecha":
+            base, punta = self.asas["flecha"]
+            d["arriba"] = (punta - base) / ALTO_FLECHA
         self._drag = d
         return True
 
@@ -1241,7 +1264,7 @@ class ControlMoverFacil(QObject):
                 self.refrescar()
         elif d["tipo"] == "flecha":
             self.modo = "altura"
-            mm = (d["pos"].y() - pos.y()) / self.visor.px_por_mm()
+            mm = QPointF.dotProduct(pos - d["pos"], d["arriba"]) / self.visor.px_por_mm()
             # la altura (no el corrimiento) va de a pasos
             antes = self.altura(d["inicio"])
             meta[2] = d["inicio"][2] + round((antes + mm) / paso) * paso - antes

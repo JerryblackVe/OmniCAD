@@ -1021,3 +1021,30 @@ def test_la_barra_muestra_lo_girado_con_dos_giros(abrir):
     for _ in range(3):
         c.girar(15, 1)
     assert _barra(c) == ("Ladear derecha", "45°")
+
+
+# ---------------------------------------------------------------- B-2601: la flecha sigue la vertical
+def _rodar(v, grados):
+    a, R = np.radians(grados), v.visor.R.copy()
+    v.visor.R = np.array([np.cos(a) * R[0] + np.sin(a) * R[1], np.cos(a) * R[1] - np.sin(a) * R[0], R[2]])
+    v.visor.camara_cambiada.emit()
+    QApplication.processEvents()
+
+
+@pytest.mark.parametrize("rodado", [0, 40, -90])
+def test_la_flecha_sigue_la_vertical_de_la_pieza(abrir, rodado):
+    v, _p, c = abrir()
+    v.visor.vista("frente")
+    v.visor.objetivo = np.array([35.0, 0, 20])
+    c.elegir(PIEZA)
+    _rodar(v, rodado)
+    centro = sum(mf.caja(c.pieza, c.pos)) / 2
+    z = v.visor.proyectar(centro + (0, 0, 10)) - v.visor.proyectar(centro)
+    base, punta = c.asas["flecha"]
+    u, z = np.array([(punta - base).x(), (punta - base).y()]), np.array([z.x(), z.y()])
+    assert u @ z / np.linalg.norm(u) / np.linalg.norm(z) == pytest.approx(1, abs=1e-3)
+    assert c.que_hay((base + punta) / 2)[0] == "flecha"
+    unidad = QPointF(*(u / np.linalg.norm(u)))
+    medio = (base + punta) / 2
+    _arrastrar(v, medio, medio + unidad * (20 * v.visor.px_por_mm()))
+    assert c.pos[2] == pytest.approx(20)
