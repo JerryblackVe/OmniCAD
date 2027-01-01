@@ -19,6 +19,7 @@ from ..nucleo import revision as rv
 from ..timeline.aspectos_doc import caras_propias
 from .exportar import ErrorExportacion, _es_malla, _indexados
 from .gltf import _props
+from .visor_mover import con_mover
 
 CAMAS = (180, 220, 256, 300)
 _TOPE_ORDEN_S = 20.0     # s como máximo para calcular el orden de armado
@@ -373,9 +374,10 @@ def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
 
 
 def escribir_visor(cuerpos, ruta, titulo, propiedades=None, *, simular=True, cama=220, espesor_minimo=0.8,
-                   tope_s=60.0):
+                   tope_s=60.0, mover=None):
     """Escribe en `ruta` la página 3D de `cuerpos` (B-rep o malla) y devuelve sus medidas, triángulos, el orden de
     armado y las piezas a revisar antes de imprimir. `propiedades`: las del documento (color y nombre de cada cuerpo).
+    `mover`: (mecanismos, cadenas) de `visor_mover.mecanismos`; con alguno, la página deja mover las piezas en «Ver».
     `simular=False` saltea el cálculo de impresión; `tope_s` corta ese cálculo y la página lo dice.
     Las aristas son las exactas de los sólidos, como en la ventana: un cuerpo de malla no las tiene."""
     elegidos, dibujos, piezas = [], [], []
@@ -418,7 +420,12 @@ def escribir_visor(cuerpos, ruta, titulo, propiedades=None, *, simular=True, cam
     # «<» escapado: un nombre con </script> no puede cerrar el bloque
     cambios = {"__T__": html.escape(titulo), "__LOGO__": logo,
                "__DATOS__": json.dumps(datos, separators=(",", ":")).replace("<", "\\u003c")}
-    pagina = re.sub("__T__|__LOGO__|__DATOS__", lambda m: cambios[m[0]], _PLANTILLA)
+    plantilla = _PLANTILLA
+    if mover and mover[0]:
+        plantilla = con_mover(plantilla)
+        cambios.update({k: json.dumps(v, separators=(",", ":")).replace("<", "\\u003c")
+                        for k, v in zip(("__MECS__", "__CADENAS__"), mover, strict=True)})
+    pagina = re.sub("__T__|__LOGO__|__DATOS__|__MECS__|__CADENAS__", lambda m: cambios[m[0]], plantilla)
     Path(ruta).write_text(pagina, encoding="utf-8")
     return {"size_mm": medidas, "triangles": int(sum(len(d["i"]) for d in dibujos)),
             "assembly_order": [piezas[i]["n"] for i in orden], "print_to_review": a_revisar,
