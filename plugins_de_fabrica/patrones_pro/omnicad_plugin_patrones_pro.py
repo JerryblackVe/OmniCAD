@@ -8,6 +8,7 @@ OCP se importa dentro de las funciones solo para lo que `sdk.geo` no expone
 la matriz de compatibilidad del proyecto lo detalla.
 """
 import base64
+import functools
 import math
 import re
 from weakref import WeakKeyDictionary
@@ -1509,9 +1510,9 @@ def num_clave(valor, tipo, params, ctx):
 
 
 def _colisiones(calc, suprimidas):
-    """Pares de posiciones cuyas cajas se solapan (la caja de cada forma en cada posición)."""
-    todas = [(pid, tr) for pid, tr in calc["posiciones"]
-             if pid != calc["original"] and pid not in suprimidas]
+    """(pares que se tocan, ¿quedaron sin mirar?), contando el original (B-2552). Las cajas descartan los lejanos y los
+    demás se miden de verdad: dos cajas pueden cruzarse sin que las piezas se toquen."""
+    todas = [(pid, tr) for pid, tr in calc["posiciones"] if pid == calc["original"] or pid not in suprimidas]
     posiciones = todas[:500]
     if len(posiciones) < 2:
         return 0, False
@@ -1527,13 +1528,27 @@ def _colisiones(calc, suprimidas):
             pts = [_centro_transformado(c, transformacion, idx_f) for c in esquinas]
             cajas.append((tuple(min(p[i] for p in pts) for i in range(3)),
                           tuple(max(p[i] for p in pts) for i in range(3))))
-        cajas_por_forma.append(cajas)
-    tocan = 0
+        cajas_por_forma.append((idx_f, forma0, cajas))
+
+    @functools.cache
+    def copia(k, i):
+        idx_f, forma0, _cajas = cajas_por_forma[k]
+        return _aplicar(forma0, posiciones[i][1], idx_f)
+
+    tocan = medidos = 0
     for i in range(len(posiciones)):
         for j in range(i + 1, len(posiciones)):
-            if any(all(cajas[i][0][k] < cajas[j][1][k] - 1e-9 and cajas[j][0][k] < cajas[i][1][k] - 1e-9
-                       for k in range(3)) for cajas in cajas_por_forma):
-                tocan += 1
+            for k, (_idx, _forma, cajas) in enumerate(cajas_por_forma):
+                if not all(cajas[i][0][e] < cajas[j][1][e] - 1e-9 and cajas[j][0][e] < cajas[i][1][e] - 1e-9
+                           for e in range(3)):
+                    continue
+                # shortcut: se miden hasta 60 pares (en piezas pesadas cada uno cuesta segundos); después el aviso lleva «+»
+                if medidos == 60:
+                    return tocan, True
+                medidos += 1
+                if geo.se_tocan(copia(k, i), copia(k, j)):
+                    tocan += 1
+                    break
     return tocan, len(todas) > 500
 
 

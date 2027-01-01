@@ -1991,3 +1991,23 @@ def test_b2551_repetir_un_paso_con_varios_cuerpos(activar):
     assert [geo.volumen(c.forma) for c in copias] == pytest.approx([1000, 1000])
     op = _paso_viejo(sesion)
     assert [len(geo.solidos(c.forma)) for c in _cuerpos_del(sesion, op)] == [2]
+
+
+@pytest.mark.parametrize("cantidad, distancia, se_tocan", [(2, "5 mm", True), (2, "10 mm", False), (3, "20 mm", False)])
+def test_b2552_el_aviso_cuenta_el_original(activar, cantidad, distancia, se_tocan):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _patron(sesion, objetos=[caja], cantidad=cantidad, distancia=distancia)
+    assert ("se tocan" in str(r)) is se_tocan, r
+
+
+def test_b2552_sin_aviso_falso_cuando_solo_se_cruzan_las_cajas(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="5 mm", alto="10 mm")
+    # en diagonal: las cajas se pisan (8 mm en X y en Y) y los cilindros quedan a 1,3 mm
+    r = _patron(sesion, objetos=[cil], cantidad=2, distancia="8 mm", cantidad2=2, distancia2="8 mm", suprimidas="r_1_0_0_0,r_0_1_0_0")
+    assert "se tocan" not in str(r), r
