@@ -911,6 +911,10 @@ def create_thread(sesion, faces: Elementos, thread: str | None = None, family: F
     elif thread_class not in (None, "", "auto") and thread_class not in _tol().CLASES_POR_FAMILIA.get(familia, {}):
         raise error("INVALID_ARGUMENTS", f"La clase «{thread_class}» no existe para el tipo {family}.",
                     "thread_class='auto' elige la de Fusion; '' modela el perfil básico.")
+    # B-2448: las cónicas no tienen tamaño automático: se dice qué pasar
+    if not thread and _sc().FAMILIAS_ROSCA[familia]["conica"]:
+        raise error("INVALID_ARGUMENTS", f"Las roscas cónicas ({family}) no tienen tamaño automático: pasá thread.",
+                    f"thread_info(family='{family}') lista las designaciones; p. ej. thread='{_sc().designaciones_rosca(familia, '1/2')[0]}'.")
     doc = sesion.doc
     op = OpRosca(doc.nuevo_id(), nombre_nuevo(doc, "Rosca", OpRosca), caras=refs, designacion=designacion,
                  familia=familia, clase_rosca=thread_class or "", modelada=modeled, largo_completo=length is None,
