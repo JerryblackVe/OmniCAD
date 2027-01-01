@@ -189,14 +189,16 @@ def _encastre(w, d, g, _extra):
 
 
 def _escalar(forma, centro, sxy, sz):
+    """`sxy`: un factor para los dos ejes de la base, o (sx, sy)."""
+    sx, sy = sxy if isinstance(sxy, tuple) else (sxy, sxy)
     gt = gp_GTrsf()
-    for i, (s, c) in enumerate(((sxy, centro[0]), (sxy, centro[1]), (sz, centro[2])), 1):
+    for i, (s, c) in enumerate(((sx, centro[0]), (sy, centro[1]), (sz, centro[2])), 1):
         gt.SetValue(i, i, float(s))
         gt.SetValue(i, 4, float(-s * c))
     return BRepBuilderAPI_GTransform(forma, gt, True).Shape()
 
 
-def _propio(w, d, g, forma):
+def _propio(w, d, g, forma, version):
     """Cualquier cuerpo como conector: su eje vertical (Z) es el de inserción. Se centra sobre el corte y se escala para
     que lo más largo de su base mida `w` y su alto `2 d`; los bolsillos son el mismo cuerpo un poco más grande."""
     if forma is None:
@@ -207,7 +209,12 @@ def _propio(w, d, g, forma):
         raise m.ErrorMotor("El cuerpo elegido es plano: no sirve de conector.")
     base = max(e[0], e[1])
     suelta = _escalar(forma, centro, w / base, 2 * d / e[2])
-    grande = _escalar(forma, centro, (w + 2 * g) / base, 2 * (d + g) / e[2])
+    if version < 2:
+        grande = _escalar(forma, centro, (w + 2 * g) / base, 2 * (d + g) / e[2])
+    else:       # B-2560: la holgura por lado es la misma en los dos ejes de la base, no proporcional a cada lado
+        # shortcut: exacta en cajas y cilindros; en lados inclinados varía con la pendiente (exacto sería un desfase OCC)
+        sx, sy = (w * e[i] / base + 2 * g for i in (0, 1))
+        grande = _escalar(forma, centro, (sx / e[0], sy / e[1]), 2 * (d + g) / e[2])
     avisos = []
     if m.volumen(m._comun(suelta, grande)) < m.volumen(suelta) * (1 - 1e-3):     # con huecos o rincones, escalar no alcanza
         grande = m._compuesto([grande, suelta])
@@ -225,5 +232,6 @@ PUNTUALES = {"clavija_suelta": _tarugo, "clavija_integral": _perno, "iman": _ima
              "bayoneta": _bayoneta, "encastre": _encastre, "propio": _propio}
 
 
-def construir(tipo, ancho, prof, holgura, extra=None):
-    return PUNTUALES[tipo](float(ancho), float(prof), float(holgura), extra)
+def construir(tipo, ancho, prof, holgura, extra=None, version=m.VERSION_CALCULO):
+    extras = (extra, version) if tipo == "propio" else (extra,)
+    return PUNTUALES[tipo](float(ancho), float(prof), float(holgura), *extras)

@@ -109,7 +109,8 @@ class CortarUnir(Operacion):
     ETIQUETA, ICONO = "Cortar y unir", "U"
     PARAMS = {"corte": None, "tipo": "clavija_suelta", "ancho": "8 mm", "profundidad": "8 mm",
               "holgura": f"{HOLGURA_FABRICA} mm", "pieza": "", "posicion": "0 mm", "cantidad": 2, "puntos": [],
-              "conector": "", "invertir": False, "distancia": "0 mm"}
+              "conector": "", "invertir": False, "distancia": "0 mm", "version_calculo": motor.VERSION_CALCULO}
+    PARAMS_AL_ABRIR = {"version_calculo": 1}       # un paso guardado sin la clave se calcula como antes
     EXPRESIONES = ("ancho", "profundidad", "holgura", "posicion", "distancia")
 
     def dependencias(self):
@@ -129,7 +130,7 @@ class CortarUnir(Operacion):
             res = motor.dividir(pieza.forma, punto, normal, self.p["tipo"], ctx.evaluar(self.p["ancho"]),
                                 ctx.evaluar(self.p["profundidad"]), ctx.evaluar(self.p["holgura"]), self.p["cantidad"],
                                 _puntos(estado, self.p["puntos"]), _conector(estado, self.p["tipo"], self.p["conector"], pid),
-                                self.p["invertir"], ctx.evaluar(self.p["distancia"]))
+                                self.p["invertir"], ctx.evaluar(self.p["distancia"]), self.p["version_calculo"])
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
         pedazos = aplicar_resultado(estado, ctx, self.id, res.semi, "cortar", objetivo=pid)     # queda la parte A
@@ -155,7 +156,8 @@ class UnirPiezas(Operacion):
     ETIQUETA, ICONO = "Unir dos piezas", "U"
     PARAMS = {"pieza_a": "", "pieza_b": "", "tipo": "clavija_suelta", "ancho": "8 mm", "profundidad": "8 mm",
               "holgura": f"{HOLGURA_FABRICA} mm", "cantidad": 2, "puntos": [], "conector": "", "invertir": False,
-              "distancia": "0 mm"}
+              "distancia": "0 mm", "version_calculo": motor.VERSION_CALCULO}
+    PARAMS_AL_ABRIR = {"version_calculo": 1}
     EXPRESIONES = ("ancho", "profundidad", "holgura", "distancia")
 
     def dependencias(self):
@@ -172,7 +174,7 @@ class UnirPiezas(Operacion):
             res = motor.unir_piezas(con_saliente[1].forma, con_hueco[1].forma, self.p["tipo"], ctx.evaluar(self.p["ancho"]),
                                     ctx.evaluar(self.p["profundidad"]), ctx.evaluar(self.p["holgura"]), self.p["cantidad"],
                                     _puntos(estado, self.p["puntos"]), _conector(estado, self.p["tipo"], self.p["conector"], con_saliente[0], con_hueco[0]),
-                                    ctx.evaluar(self.p["distancia"]))
+                                    ctx.evaluar(self.p["distancia"]), self.p["version_calculo"])
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
         for herramienta, operacion, objetivo in ((res.unir_A, "unir", con_saliente[0]), (res.cortar_A, "cortar", con_saliente[0]),

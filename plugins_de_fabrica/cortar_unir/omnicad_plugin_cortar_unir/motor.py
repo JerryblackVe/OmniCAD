@@ -32,6 +32,7 @@ FLANCO = 30.0           # grados desde la vertical de los flancos de cola de mil
 TOPE_VOLADIZO = 45.0    # grados desde la vertical; más pide soporte (Prusa y Fab Lab Melbourne, plan §3)
 TOPE_PROFUNDIDAD = 0.6  # la profundidad no pasa del 60 % del espesor detrás de la cara (plan §8)
 MAX_CONECTORES = 12
+VERSION_CALCULO = 2     # un paso guardado con la 1 se calcula como antes (`PARAMS_AL_ABRIR` en `__init__`)
 MAX_MEDIDA = 500.0           # mm: un ancho o una profundidad mayor no es un conector y tumba el cálculo
 ANCHO_MIN = 1.0         # mm: más fino no se imprime ni se coloca
 PARED_MIN = 1.2         # mm de material que queda entre un conector y el borde de la sección (nunca se perfora la cáscara)
@@ -538,7 +539,7 @@ def _pared(hueco, afuera):
 
 
 def dividir(forma, punto, normal, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, invertir=False,
-             distancia=0.0):
+             distancia=0.0, version=VERSION_CALCULO):
     """Parte `forma` por el plano (punto, normal) y le pone conectores `tipo`. Devuelve un `Resultado`; si algo no entra
     lanza `ErrorMotor` con el motivo y la medida máxima. Equivale en Fusion a Dividir cuerpo más las uniones a mano.
     `cantidad` y `puntos` (lugares 3D elegidos; con ellos manda la persona) valen para los conectores puntuales;
@@ -555,7 +556,7 @@ def dividir(forma, punto, normal, tipo, ancho, prof, holgura, cantidad=2, puntos
     caras = _seccion(A0, B0, fr)
     if not caras:
         raise ErrorMotor("No hallo la sección: probá otra posición.")
-    return _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia)
+    return _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia, version)
 
 
 def _numeros(tipo, ancho, prof, holgura, cantidad, distancia):
@@ -610,7 +611,8 @@ def _cara_de_contacto(a, b):
     return mejor
 
 
-def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, distancia=0.0):
+def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, distancia=0.0,
+                version=VERSION_CALCULO):
     """Le pone conectores `tipo` a dos piezas que ya se tocan en una cara plana (no corta nada). El saliente va en
     `forma_a` (`A` del `Resultado`) y el hueco en `forma_b`."""
     ancho, prof, holgura, cantidad, distancia = _numeros(tipo, ancho, prof, holgura, cantidad, distancia)
@@ -620,10 +622,11 @@ def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos
     if contacto is None:
         raise ErrorMotor("Las piezas no se tocan en una cara plana.")
     fr, caras = contacto
-    return _conectar(forma_a, forma_b, None, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia)
+    return _conectar(forma_a, forma_b, None, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia,
+                     version)
 
 
-def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia):
+def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia, version):
     """Arma los conectores sobre `caras` (el apoyo entre `A0`, lado -n, y `B0`, lado +n)."""
     espesor = min(_espesor(A0, fr), _espesor(B0, fr))
     maximo = min(TOPE_PROFUNDIDAD * espesor, espesor - PARED_MIN - conectores.FONDO_EXTRA)
@@ -631,7 +634,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
         raise ErrorMotor(f"Una parte mide solo {espesor:.1f} mm: corré el corte.")
     if prof > maximo + 1e-9:
         raise ErrorMotor(f"No entra: profundidad máxima {maximo:.1f} mm.")
-    pz = conectores.construir(tipo, ancho, prof, holgura, conector) if tipo in conectores.PUNTUALES else None
+    pz = conectores.construir(tipo, ancho, prof, holgura, conector, version) if tipo in conectores.PUNTUALES else None
     if tipo != "propio":
         peor = max((voladizos_de(pz) if pz else voladizos_conectores(tipo, ancho, prof, holgura)).values())
         if peor > TOPE_VOLADIZO + 1e-6:
