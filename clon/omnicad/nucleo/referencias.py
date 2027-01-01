@@ -663,15 +663,20 @@ def resolver(forma, ref, umbral=0.35):
     tipo = ref["tipo"]
     caja, subs, firmas = _firmas(forma, tipo, "rel" in ref["firma"])
     escala = max(math.dist(caja[0], caja[1]), 1e-6) if caja else 1.0
-    distancias = [_distancia(tipo, ref["firma"], g, escala) for g in firmas]
-    i = de_firma = _por_firma(ref, subs, firmas, distancias, umbral)
     entorno = ref.get("entorno")
     if not _entorno_valido(entorno):
         entorno = None
+    movido, cortado, repartido = _cambios_de_historia(ref)
+    # B-2588: la arista intacta se reconoce sin medir su parecido contra todas (225 bordes: 160 ms)
+    if tipo == "arista" and entorno and not movido and umbral >= 1e-6:
+        i = _identica(ref["firma"], firmas, escala)
+        if i is not None and entorno[8][3] == _huella_geometria(forma):
+            return subs[i]
+    distancias = [_distancia(tipo, ref["firma"], g, escala) for g in firmas]
+    i = de_firma = _por_firma(ref, subs, firmas, distancias, umbral)
     avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
     seguro = reordenado = faltan = girado = inclinado = False
     tope = 0            # hasta qué nivel coincide la vecindad más parecida
-    movido, cortado, repartido = _cambios_de_historia(ref)
     # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
     # calcular el entorno ni avisar.
     if entorno and not movido and i is not None and distancias[i] <= 1e-6 and entorno[8][3] == _huella_geometria(forma):
@@ -752,6 +757,18 @@ def resolver(forma, ref, umbral=0.35):
     if not firme and (avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True)))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
+
+
+def _identica(f, firmas, escala):
+    """La arista que `_por_firma` daría con distancia ≤ 1e-6, midiendo solo las que tienen el punto medio ahí: las demás
+    ya distan más (`_distancia` suma al menos la separación de los medios sobre 4 × `escala`). None: camino normal."""
+    try:
+        medio, tol = f["medio"], 4e-6 * escala
+        cerca = [(_distancia("arista", f, g, escala), i) for i, g in enumerate(firmas) if math.dist(medio, g["medio"]) <= tol]
+        d, i = min(cerca, default=(math.inf, None))
+    except Exception:  # noqa: BLE001 — vía rápida: ante cualquier falla, la comparación completa de siempre
+        return None
+    return i if d <= 1e-6 else None
 
 
 def _convertida(ref, subs, firmas):
