@@ -93,3 +93,11 @@ def test_b2559_llega_la_holgura_calibrada(activo, monkeypatch, tmp_path):  # noq
     _llamar(s, "set_preference", key="impresion/holgura_mm", value=0.25)
     _llamar(s, "plugin_cortar_unir__split_and_connect", cut="YZ")
     assert s.doc.operaciones[-1].p["holgura"] == 0.25
+
+
+def test_b2570_el_renglon_del_iman_entiende_los_campos_de_la_tarjeta(activo):  # noqa: F811
+    from omnicad import sdk
+    campos = sdk.COMANDOS_VISUALES["plugin_cortar_unir__cortar_unir_v1"][1]
+    hint = next(c for c in campos if c[0] == "tipo")[3]["grupo_hint"]
+    assert hint({"tipo": "iman", "ancho": "8 mm", "profundidad": "3", "holgura": "0,1 mm"}) == "Bolsillo: 8,2 × 3,1 mm"
+    assert hint({"tipo": "iman", "ancho": "a*2", "profundidad": "3 mm", "holgura": "0.1 mm"}) == "Bolsillos para imanes"

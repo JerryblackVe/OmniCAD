@@ -295,11 +295,20 @@ def _dibujo(valores, res, medidas, error, ya_cortada=False):
     return tuple(dibujos)
 
 
+def _mm(valor):
+    """B-2570: en la tarjeta el valor llega como texto («8 mm»); None si es una expresión que no se lee acá."""
+    try:
+        return float(str(valor).lower().replace("mm", "").replace(",", ".").strip())
+    except ValueError:
+        return None
+
+
 def _que_es(v):
     """El renglón bajo el mosaico: qué es la unión elegida (del imán, la medida del bolsillo)."""
-    if v.get("tipo") == "iman" and v.get("ancho") and v.get("profundidad") is not None:
-        return ("Bolsillo: %.1f × %.1f mm" % (v["ancho"] + 2 * (v.get("holgura") or 0),
-                                              v["profundidad"] + (v.get("holgura") or 0))).replace(".", ",")
+    if v.get("tipo") == "iman":
+        ancho, prof, holgura = (_mm(v.get(k)) for k in ("ancho", "profundidad", "holgura"))
+        if ancho and prof is not None:
+            return ("Bolsillo: %.1f × %.1f mm" % (ancho + 2 * (holgura or 0), prof + (holgura or 0))).replace(".", ",")
     return motor.QUE_ES.get(v.get("tipo"), "")
 
 
