@@ -25,7 +25,7 @@ ESPERADAS = {"documento": {"get_scene_info", "new_document", "open_document", "s
                             "check_for_update",
                             # B-80, olas 4 a 7: configuraciones, comentarios, recientes, preferencias, aislar y visibilidad
                             "manage_configurations", "manage_comments", "list_recent_documents", "forget_recent_document",
-                            "list_examples", "open_example", "get_preferences",
+                            "list_examples", "open_example", "get_preferences", "get_print_clearance",
                             "set_preference", "isolate_bodies", "set_object_visibility",
                             # P-149: restablece el estilo de asas y superposiciones del visor
                             "reset_overlay_style",
