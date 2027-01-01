@@ -560,10 +560,14 @@ class AgenteLocal:
             def admite(opcion):      # B-2546: si la ayuda no nombra una opción (OpenCode 2), no se manda
                 return "--format" not in ayuda or opcion in ayuda
 
+            modelo = self.modelo
+            if modelo and self.variante and "#variant" in ayuda:      # OpenCode 2: el esfuerzo va en el modelo
+                modelo += f"#{self.variante}"
+
             argv = [self.ruta, "run", "--format", "json", "--agent", "omnicad"]
             argv += ["--title", "OmniCAD"] if admite("--title") else []
             argv += ["--standalone"] if standalone else []                        # B-1048: la config en línea
-            argv += ["-m", self.modelo] if self.modelo and admite("--model") else []
+            argv += ["-m", modelo] if modelo and admite("--model") else []
             argv += ["--variant", self.variante] if self.variante and admite("--variant") else []
             argv += ["-s", self.sesion] if self.sesion and admite("--session") else []
             argv += [x for ruta, _tipo in archivos for x in ("-f", ruta)] if admite("--file") else []
