@@ -1427,6 +1427,11 @@ class PatronPro(Operacion):
         nuevas, fuera = [], calc["fuera_de_cara"]
         contadores = {}                    # nombre simple en el navegador: «Cuerpo1 1», «Cuerpo1 2»…
         reclamados, sin_objeto = set(), 0
+        # P-681: si todo lo que se repite corta, los cortes se juntan por pieza y van en una sola booleana. El resultado es
+        # el mismo (el orden de los cortes no cambia nada) y cada copia se mide contra la pieza sin las otras.
+        juntar = not _antes_de_4(valores) and all(o == "cortar" for suyas, *_ in calc["op_herramientas"].values()
+                                                  for _h, o in suyas)
+        cortes = {}
         for pid, transformacion in calc["posiciones"]:
             if pid == calc["original"] or pid in suprimidas:
                 continue
@@ -1488,10 +1493,13 @@ class PatronPro(Operacion):
                         # primero los cuerpos del paso; si la copia no los toca, otra pieza igual. Nunca una distinta, y sin
                         # tocar nada no se aplica: «unir» dejaría un cuerpo en el aire
                         solidos = [c for c in estado.cuerpos.values() if c.tipo == "solido"]
-                        destinos = [c for c in solidos if c.id in fuentes and geo.se_tocan(c.forma, copia)] \
-                            or [c for c in solidos if c.id in iguales and geo.se_tocan(c.forma, copia)]
+                        destinos = [c for c in solidos if c.id in fuentes and _toca(c.forma, copia)] \
+                            or [c for c in solidos if c.id in iguales and _toca(c.forma, copia)]
                         if destinos:
-                            sdk.aplicar_resultado(estado, ctx, self.id, copia, operacion, [c.id for c in destinos])
+                            if juntar:
+                                cortes.setdefault(tuple(c.id for c in destinos), []).append(copia)
+                            else:
+                                sdk.aplicar_resultado(estado, ctx, self.id, copia, operacion, [c.id for c in destinos])
                             aplicada = True
                     sin_objeto += not aplicada
                     continue
@@ -1509,6 +1517,10 @@ class PatronPro(Operacion):
                 origen = calc["origenes"][idx]
                 de = {"copia_de": origen, "movimiento": _matriz_4x4(transformacion, idx)} if origen else {}
                 nuevas.append((copia, tipo, f"{nombre} {contadores[idx]}"[:80], de))
+        for destinos, copias in cortes.items():
+            # las herramientas que se pisan entre sí no van en un mismo compuesto: de a una
+            for herramienta in [geo.compuesto(copias)] if len(copias) > 1 and _separadas(copias) else copias:
+                sdk.aplicar_resultado(estado, ctx, self.id, herramienta, "cortar", list(destinos))
         if fuera:
             ctx.aviso(f"{fuera} copia(s) fuera de la cara: no se crearon.")
         if sin_objeto:
@@ -1552,6 +1564,37 @@ def _unir_con_el_original(estado, ctx, op_id, origenes, nuevas):
         k += 1
         estado.nuevo_cuerpo(op_id, pieza, "solido", nombre=nuevas[min(k, len(nuevas)) - 1][2], k=k,
                             **(nuevas[0][3] if len(nuevas) == 1 else {}))
+
+
+def _toca(pieza, herramienta):
+    """`geo.se_tocan`, con un atajo (P-681): la mitad de una arista de la herramienta adentro de la pieza ya lo prueba y
+    cuesta cien veces menos que medir la distancia."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+    clasificadores = [BRepClass3d_SolidClassifier(s) for s in _solidos(pieza)]
+    for arista in _aristas(herramienta) if clasificadores else ():
+        if BRep_Tool.Degenerated_s(arista):
+            continue
+        curva = _adaptador(arista)
+        medio = curva.Value((curva.FirstParameter() + curva.LastParameter()) / 2)
+        for c in clasificadores:
+            c.Perform(medio, 1e-6)
+            if c.State() in (TopAbs_IN, TopAbs_ON):
+                return True
+    return geo.se_tocan(pieza, herramienta)
+
+
+def _separadas(formas):
+    """¿Ningún par de cajas envolventes se cruza ni se toca?"""
+    cajas = sorted(geo.caja_envolvente(f) for f in formas)
+    for i, (lo, hi) in enumerate(cajas):
+        for lo2, hi2 in cajas[i + 1:]:
+            if lo2[0] > hi[0] + 1e-6:
+                break
+            if all(lo2[e] <= hi[e] + 1e-6 and lo[e] <= hi2[e] + 1e-6 for e in (1, 2)):
+                return False
+    return True
 
 
 def num_clave(valor, tipo, params, ctx):

@@ -2163,3 +2163,41 @@ def test_b2577_enter_en_la_caja_del_anillo_acepta_sin_errores(ventana, caplog, m
     QTest.qWait(600)
     assert str(ventana.doc.operaciones[-1].p["angulo"]).startswith("72") and len(ventana.doc.estado_final.cuerpos) == 3
     assert not errores and not [r for r in caplog.records if r.levelname == "ERROR"], (errores, caplog.text)
+
+
+@pytest.mark.parametrize("cantidad, distancia", [(6, "8 mm"), (6, "3 mm"), (9, "12 mm")])
+def test_p681_repetir_un_corte_en_una_sola_pasada_da_lo_mismo(activar, cantidad, distancia):
+    """Agujeros separados, pisados (de a uno) y algunos fuera de la pieza: igual que el paso de antes, corte por corte."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    placa = _primitiva(sesion, ancho="80 mm", largo="20 mm", alto="5 mm")
+    _llamar(sesion, "create_hole", face=">Z", points=[[5.0, 10.0, 5.0]], diameter="4 mm", through_all=True)
+    h = sesion.doc.operaciones[-1]
+    r = _patron(sesion, objetos=[{"tipo": "operacion", "id": h.id, "nombre": h.nombre}], cantidad=cantidad, distancia=distancia)
+
+    def medir():
+        forma = sesion.doc.estado_final.cuerpos[placa].forma
+        return geo.volumen(forma), len(geo.caras(forma)), geo.es_valida(forma)
+
+    ahora = medir()
+    _paso_viejo(sesion)
+    antes = medir()
+    assert ahora[0] == pytest.approx(antes[0]) and ahora[1:] == antes[1:] and ahora[2]
+    assert ("sin pieza" in str(r)) is (cantidad == 9), r
+
+
+def test_p681_muchos_agujeros_son_rapidos(activar):
+    import time
+
+    from omnicad import api
+
+    sesion = api.Sesion()
+    _llamar(sesion, "create_cylinder", radius=60, height=6)
+    _llamar(sesion, "create_hole", face=">Z", points=[[50.0, 0.0, 6.0]], diameter="4 mm", through_all=True)
+    h = sesion.doc.operaciones[-1]
+    t = time.time()
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": h.id, "nombre": h.nombre}], patron="circular", cantidad=48,
+            modo="extension", angulo="360 deg", referencia={"tipo": "eje", "id": "Z"})
+    assert time.time() - t < 3          # eran 6,6 s
