@@ -1164,3 +1164,19 @@ def test_b2618_la_lista_que_fallo_se_vuelve_a_pedir_y_el_error_lleva_su_detalle(
     panel._decir_error("OpenCode no pudo contestar. Detalle técnico: código 134: sin memoria", "OpenCode", "opencode")
     from PySide6.QtWidgets import QLabel
     assert any("código 134: sin memoria" in w.toolTip() for w in panel.lista.findChildren(QLabel))
+
+
+def test_p746_la_lista_dice_por_que_hay_modelos_en_gris(ventana):
+    from PySide6.QtWidgets import QComboBox
+
+    from omnicad.ui.asistente_partes import poner_en_gris
+
+    for nombres, dice in ((["openai/x", "opencode/a-free"], "elegí uno de arriba"), (["opencode/a-free"], "conectá una cuenta")):
+        c = QComboBox()
+        c.addItem("El de siempre", "")
+        for n in nombres:
+            c.addItem(n, n)
+        poner_en_gris(c, ["opencode/a-free"])
+        i = c.findData("opencode/a-free")
+        assert dice in c.itemText(i - 1) and c.itemText(i - 1).startswith("↓")
+        assert not c.model().item(i - 1).isEnabled() and not c.model().item(i).isEnabled()
