@@ -107,18 +107,18 @@ def punto_por_referencias(cara, aristas, distancias):
 def herramienta_agujero(punto, direccion, *, tipo="simple", diametro=None, profundidad=10.0, punta="angulo",
                         angulo_punta=118.0, diam_abocardado=None, prof_abocardado=None, diam_avellanado=None,
                         angulo_avellanado=90.0, roscado=None, mano="derecha", clase="", holgura=0.0,
-                        conicidad=0.0, tabla=True, variante_surco=0):
+                        conicidad=0.0, tabla=True, variante_surco=0, largo_rosca=None):
     """Sólido a restar de un agujero de Fusion (revolución del medio perfil). `variante_surco`: ver `_armar_surco`. `direccion` apunta hacia el
     material; `profundidad` llega hasta el hombro (sin la punta, como en Fusion). `roscado` = designación de
     TABLA_ROSCAS: el agujero se hace al diámetro menor y se le suma el surco helicoidal de la rosca; `clase`
     ("6H", "2B", "auto"…: ver `tolerancias`) lleva el diámetro menor y los flancos al centro de su tolerancia y
     `holgura` (mm, radial) agranda todo para imprimir en 3D. `conicidad` (diámetro por mm de profundidad, p. ej.
     1/16 en las roscas de tubería cónicas) angosta el agujero hacia el fondo (Roscado cónico). `tabla`: ver
-    `_perfil_clase`. Con rosca, la herramienta se arma una vez en el origen y se traslada (B-578)."""
+    `_perfil_clase`. `largo_rosca`: el surco llega solo hasta ahí (ver `herramienta_agujero_en`). Con rosca, la herramienta se arma una vez en el origen y se traslada (B-578)."""
     opciones = dict(tipo=tipo, diametro=diametro, profundidad=profundidad, punta=punta, angulo_punta=angulo_punta,
                     diam_abocardado=diam_abocardado, prof_abocardado=prof_abocardado, diam_avellanado=diam_avellanado,
                     angulo_avellanado=angulo_avellanado, roscado=roscado, mano=mano, clase=clase, holgura=holgura,
-                    conicidad=conicidad, tabla=tabla, variante_surco=variante_surco)
+                    conicidad=conicidad, tabla=tabla, variante_surco=variante_surco, largo_rosca=largo_rosca)
     if roscado:
         try:    # B-578: unir el surco al agujero tardaba 0,4 s y se repetía en cada cambio de cota de la pieza
             base = _rosca_en_origen(tuple(map(float, _unit(direccion))), tuple(sorted(opciones.items())))
@@ -137,7 +137,7 @@ def _rosca_en_origen(direccion, opciones):
 
 def _herramienta_agujero(punto, direccion, *, tipo, diametro, profundidad, punta, angulo_punta, diam_abocardado,
                          prof_abocardado, diam_avellanado, angulo_avellanado, roscado, mano, clase, holgura, conicidad,
-                         tabla, variante_surco):
+                         tabla, variante_surco, largo_rosca):
     a = _perfil_agujero(punto, direccion, tipo, diametro, profundidad, punta, angulo_punta, diam_abocardado,
                         prof_abocardado, diam_avellanado, angulo_avellanado, roscado, clase, holgura, conicidad, tabla)
     p, d = a["punto"], a["direccion"]
@@ -147,12 +147,27 @@ def _herramienta_agujero(punto, direccion, *, tipo, diametro, profundidad, punta
     if roscado:
         datos = a["rosca"]
         surco, torno = _armar_surco(lambda extra: _surco_rosca(
-            p, d, datos["diametro"], datos["paso"], 0.0, profundidad, True, mano, radio_cara=a["radio"], partes=True,
+            p, d, datos["diametro"], datos["paso"], 0.0, largo_rosca or profundidad, True, mano, radio_cara=a["radio"], partes=True,
             extra=extra, **a["perfil"]), variante_surco)
         if torno is not None:                         # la holgura deja sin espesor la cresta: se agranda el agujero
             herramienta = geo.booleano(herramienta, torno, "unir")
         herramienta = geo.booleano(herramienta, surco, "unir")
     return _validar(herramienta, "Agujero")
+
+
+def herramienta_agujero_en(solidos, punto, direccion, *, profundidad, **opciones):
+    """`herramienta_agujero` para esos cuerpos. B-2443: si la rosca de un agujero mucho más hondo que la pieza no sale,
+    se rosca solo hasta donde hay material (dos pasos de más): el resto del agujero queda en el aire igual."""
+    try:
+        return herramienta_agujero(punto, direccion, profundidad=profundidad, **opciones)
+    except geo.ErrorGeometria:
+        if not opciones.get("roscado"):
+            raise
+        d = _unit(direccion, "dirección del agujero")
+        largo = max(_caja_proyectada(s, punto, d)[1] for s in solidos) + 2 * datos_rosca(opciones["roscado"])["paso"]
+        if not 0 < largo < profundidad:
+            raise
+        return herramienta_agujero(punto, direccion, profundidad=profundidad, largo_rosca=largo, **opciones)
 
 
 def exigir_profundidad_agujero(profundidad):

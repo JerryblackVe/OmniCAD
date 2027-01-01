@@ -654,10 +654,10 @@ class OpAgujero(_OpCrear):
                 herramientas.append(sc.agujero(todo, punto, direccion, profundidad=None, **opciones))
             elif p["extension"] == "hasta":
                 prof = sc.profundidad_hasta(punto, direccion, hasta, ctx.evaluar(p.get("desfase_hasta") or "0 mm"))
-                herramientas.append(sc.herramienta_agujero(punto, direccion, profundidad=prof, **opciones))
+                herramientas.append(sc.herramienta_agujero_en(solidos, punto, direccion, profundidad=prof, **opciones))
             else:
-                herramientas.append(sc.herramienta_agujero(punto, direccion, profundidad=ctx.evaluar(p["profundidad"]),
-                                                           **opciones))
+                herramientas.append(sc.herramienta_agujero_en(solidos, punto, direccion,
+                                                              profundidad=ctx.evaluar(p["profundidad"]), **opciones))
         # B-1396: fuera de la cara solo es error si no corta nada (un abocardado sobre un agujero ya hecho sí corta)
         sin_cortar = {i for i in fuera if not any(geo.solapan(herramientas[i], s) for s in solidos)}
         if sin_cortar:
