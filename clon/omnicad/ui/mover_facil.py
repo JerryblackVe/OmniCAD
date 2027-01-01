@@ -28,6 +28,7 @@ TOPE_MM = 100000.0
 MUY_GRANDE = "Número muy grande (hasta 100.000)"
 BAJO_LA_CAMA = "No puede quedar debajo de la cama"
 ALTO_FLECHA, RADIO_PUNTO, IMAN_PX = 80, 10, 10
+SALE_LA_FLECHA = RADIO_PUNTO + 18     # donde empieza: su punta de atrás mide 13 px
 RADIO_DISCO = 60         # el disco de girar, en píxeles
 DE_FRENTE = 0.94         # |componente de la mirada| desde la que se está «de frente» (unos 20°): la esquina gira en lo que se ve
 RASANTE = 0.2          # |componente Z del rayo| menor que esto: el plano se ve de canto y se arrastra por la pantalla
@@ -1586,13 +1587,13 @@ class ControlMoverFacil(QObject):
             d = b - clavo
             largo = math.hypot(d.x(), d.y())
             direccion = d / largo if largo > 2.5 * ppm else arriba          # de frente: la flecha va hacia arriba
-            base = clavo + direccion * 10
+            base = clavo + direccion * SALE_LA_FLECHA           # las dos puntas, fuera del punto
             if min(dibujo.width(), dibujo.height()) < LADO_CHICO:     # la pieza chica no se tapa: arranca afuera
                 afuera = dibujo.adjusted(-30, -30, 30, 30)
                 salidas = [((hi if d_ > 0 else lo) - x) / d_ for x, d_, lo, hi in (
                     (clavo.x(), direccion.x(), afuera.left(), afuera.right()),
                     (clavo.y(), direccion.y(), afuera.top(), afuera.bottom())) if d_]
-                base = clavo + direccion * max(10.0, min(salidas))
+                base = clavo + direccion * max(SALE_LA_FLECHA, min(salidas))
             fin = base + direccion * ALTO_FLECHA
             corre = QPointF(*(max(0.0, 20 - min(p, q)) - max(0.0, max(p, q) - (tope - 20))
                               for p, q, tope in ((base.x(), fin.x(), v.width()), (base.y(), fin.y(), v.height()))))
