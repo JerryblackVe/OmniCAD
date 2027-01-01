@@ -3986,9 +3986,16 @@ def polilinea_arista(arista, deflexion=0.05):
         return np.zeros((0, 3), np.float32)
 
 
-def polilineas_aristas(forma, deflexion=0.05):
-    """Aristas como polilíneas 3D (lista de arrays Kx3) para dibujar el contorno de los cuerpos."""
+def polilineas_aristas(forma, deflexion=0.05, *, finas=False):
+    """Aristas como polilíneas 3D (lista de arrays Kx3) para dibujar el contorno de los cuerpos. `finas` (B-2447, el
+    dibujo sobre la malla): las curvas libres (las hélices de una rosca) van 8 veces más finas que la malla; si no, sus
+    cuerdas pasaban por debajo de las caras y se veían cortadas."""
     salida = []
+    if finas:
+        from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Ellipse, GeomAbs_Line
+
+        from .render_cpu import deflexion_automatica
+        fina = min(deflexion, deflexion_automatica(forma) / 8)
     # TopExp_Explorer visita una arista compartida una vez por cada cara: el mapa las deja únicas.
     mapa = IndexedMap_TopoDS_Shape_TopTools_ShapeMapHasher()
     TopExp.MapShapes_s(forma, TopAbs_EDGE, mapa)
@@ -3998,7 +4005,8 @@ def polilineas_aristas(forma, deflexion=0.05):
             continue
         try:
             curva = BRepAdaptor_Curve(arista)
-            d = GCPnts_TangentialDeflection(curva, 0.2, deflexion)
+            libre = finas and curva.GetType() not in (GeomAbs_Line, GeomAbs_Circle, GeomAbs_Ellipse)
+            d = GCPnts_TangentialDeflection(curva, *((0.05, fina) if libre else (0.2, deflexion)))
             pts = [d.Value(i) for i in range(1, d.NbPoints() + 1)]
         except Exception:  # noqa: BLE001 — aristas raras: se omiten solo para el dibujo
             continue

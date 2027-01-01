@@ -545,7 +545,7 @@ def aristas_cuerpo(forma):
         pares = np.sort(np.concatenate([caras[:, [0, 1]], caras[:, [1, 2]], caras[:, [2, 0]]]), axis=1)
         pares = np.unique(pares, axis=0)
         return v[pares].reshape(-1, 3).astype(np.float32)
-    return _segmentos(geo.polilineas_aristas(forma))
+    return _segmentos(geo.polilineas_aristas(forma, finas=True))
 
 
 def _segmentos(polilineas):
