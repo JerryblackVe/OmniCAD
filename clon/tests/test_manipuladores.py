@@ -1347,6 +1347,25 @@ def test_b2572_soltar_sin_ninguna_previa_en_el_camino_tambien_frena(app_qt):
     panel.cancelar()
 
 
+@pytest.mark.parametrize("pendiente", [True, False])
+def test_b2572_agarrar_la_flecha_antes_de_la_primera_previa_tambien_frena(app_qt, pendiente):
+    """B-2572: agarrada antes de que llegue la primera vista previa, el freno quedaba apagado y el valor quedaba en uno que
+    no sirve (Aceptar gris). Con `pendiente=False` la primera previa ya salió sana: lo de siempre."""
+    from omnicad.ui.comandos.modificar import Empalme
+    doc = _doc_caja()
+    panel, visor, _estados = _panel(Empalme(), doc, {"aristas": [_arista_de_arriba(doc)], "radio": "2 mm"})
+    if pendiente:
+        panel._previa_ok = False
+        panel._t_previa.start()
+    else:
+        panel._calcular_previa()
+    medio, d = _sobre_flecha(panel, "flecha:radio")
+    _arrastrar(visor, medio, medio + d * 300)
+    panel._calcular_previa()
+    assert panel._previa_ok and panel.ctx.evaluar(panel.valores["radio"]) > 2, (panel.valores["radio"], panel.mensaje.text())
+    panel.cancelar()
+
+
 def _cara_lateral(doc):
     from omnicad.nucleo import referencias as refs
     from omnicad.ui.comando import hit_desde_ref
