@@ -63,6 +63,7 @@ DEFECTOS = {
     "boceto/inf_medio": True, "boceto/inf_interseccion": True, "boceto/inf_tangente": True,
     "boceto/inf_perpendicular": True, "boceto/inf_curva": True, "boceto/inf_alineacion": True,
     "boceto/inf_horizontal_vertical": True, "boceto/inf_paralela": True, "boceto/inf_igual": True,
+    "mover_facil/frenar": True,              # «Frenar al tocar» de Mover fácil: queda como se dejó
     "medir/secundarias": "ninguno",          # Unidades secundarias de Medir: quedan para la próxima medición
     "general/raton": "fusion",               # como Fusion: medio desplaza, Mayús+medio orbita
     "general/invertir_zoom": False,

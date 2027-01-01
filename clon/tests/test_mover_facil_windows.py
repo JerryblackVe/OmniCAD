@@ -518,3 +518,14 @@ def test_un_solo_giro_muestra_un_solo_numero(abrir, eje, grados):
     giros = (c.pos[3:] + 180) % 360 - 180
     assert np.allclose(np.abs(giros), np.abs(grados) * u, atol=1e-5), c.pos
     assert np.allclose(mf.matriz(c.pieza, c.pos)[:3, :3], mf.rotacion(u, grados), atol=1e-6)      # la pieza, igual
+
+
+def test_frenar_al_tocar_recuerda_lo_elegido(abrir):
+    """V3: se volvía a prender cada vez que se abría la herramienta."""
+    v, p, c = abrir()
+    assert c.boton_frenar.isChecked()
+    c.boton_frenar.trigger()
+    p.cancelar()
+    p = v.ejecutar_comando(CATALOGO["mover_facil"]())
+    QApplication.processEvents()
+    assert not p.comando.control.boton_frenar.isChecked()

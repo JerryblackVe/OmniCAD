@@ -1212,7 +1212,9 @@ class ControlMoverFacil(QObject):
             a.setToolTip(ayuda)
             if hacer is None:
                 a.setCheckable(True)
-                a.setChecked(True)
+                prefs = self.ctx.ventana.prefs
+                a.setChecked(prefs["mover_facil/frenar"])
+                a.toggled.connect(lambda si, p=prefs: p.__setitem__("mover_facil/frenar", si))
             else:
                 a.triggered.connect(lambda _=False, h=hacer: h())
             acciones.append(a)
