@@ -66,3 +66,7 @@ clon/.venv/Scripts/python.exe instalador/armar.py
    instaladores y publica la Release con esa nota. Si la sección falta, la CI no publica.
 7. Si después falta algo en la nota, no se edita en GitHub. Se corrige el CHANGELOG, se commitea y se reemplaza la nota:
    `python scripts/notas_version.py <versión> > notas.md` y `gh release edit v<versión> --notes-file notas.md`.
+8. **Obligatorio: la página web** (`evidencias/landing_demo/omnicad/`, solo en la PC de Gerardo). Apenas la Release
+   queda publicada: en `index.html`, número, fecha y enlaces de descarga; mirar si algún texto o foto quedó viejo;
+   `vercel deploy --prod --yes` desde esa carpeta; abrir https://omnicad.vercel.app y comprobar el número. Número,
+   fecha y enlaces no piden otro «sí»; un cambio de texto, fotos o diseño se le muestra antes.
