@@ -23,7 +23,8 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
 |---|---|---|
 | bastidor | forma de C, esquinas redondas, 4 agujeros en aletas | perfil lateral dibujado + extruir + vaciar el centro + empalme |
 
-   Los rasgos van a `rasgos` del control.json. Copialos de lo pedido, no de lo que te salió.
+   Los rasgos van a `rasgos` del control.json, uno por uno (también las cantidades). Copialos de lo pedido, no de lo
+   que te salió.
    Con foto y sin medidas: elegí UNA medida ancla (una rosca, un eje) y leé de la foto 3 o más proporciones
    (alto/ancho, diámetro/alto) → `proporciones`. Las medidas salen de ahí, no de memoria.
 4. ¿Hay una pieza comprada (eje, motor, portalámparas, imán)? Va como cuerpo maqueta con sus medidas. Si no las tenés, decí "SIN VERIFICAR".
@@ -72,7 +73,8 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
   "choques_permitidos": [],
   "medidas": [{"cuerpo": "Numero1", "eje": "z", "parametro": "numero_alto"}],
   "angosto_y_ancho": [["Numero1", "Numero2"]],
-  "rasgos": [{"cuerpo": "Base", "rasgo": "esquinas redondas", "visto": true},
+  "rasgos": [{"cuerpo": "Base", "rasgo": "4 esquinas redondas", "medir": {"buscar": "empalme", "medida": 3, "cantidad": 4}},
+             {"cuerpo": "Base", "rasgo": "2 agujeros de 5", "medir": {"buscar": "agujero", "medida": 5, "cantidad": 2}},
              {"cuerpo": "Numero1", "rasgo": "el 1, del lado izquierdo", "visto": true},
              {"cuerpo": "Numero2", "rasgo": "el 2, del lado derecho", "visto": true},
              {"cuerpo": "Eje", "rasgo": "punta redondeada", "visto": true}],
@@ -86,8 +88,12 @@ Va junto con `omnicad` (herramientas y errores). Acá están las trampas y cómo
   "imprimible": true
 }
 ```
-`rasgos`: al menos uno por cuerpo; `visto: true` solo si lo VISTE en una vista. Sin foto: `"referencia": null`
-y borrá `vista_referencia` y `proporciones`. No es para imprimir (máquina de metal, maqueta): `imprimible: false`.
+`rasgos`: al menos uno por cuerpo. **Todo lo que se pueda contar lleva `medir`** (el control lo cuenta en el
+documento, no le alcanza tu palabra): `buscar` = `agujero` (`medida` = diámetro), `empalme` (radio; uno por cara
+redondeada), `chaflan` (ancho), `cuerpo` (cuántos cuerpos) o un selector de caras (`%CYLINDER`: saliente redondo,
+`medida` = radio; `%PLANE`). `cantidad`: la que PIDIERON, no la que te salió. `medida` acepta un parámetro. Solo lo que
+no se puede contar ("forma de C") va con `visto: true`, y solo si lo VISTE: sale `SIN COMPROBAR` y no es PASS.
+Sin foto: `"referencia": null` y borrá `vista_referencia` y `proporciones`. No es para imprimir (máquina de metal, maqueta): `imprimible: false`.
 `medidas` (opcional): un cuerpo mide en ese eje lo que vale el parámetro. `angosto_y_ancho`: solo si hay texto
 (`recetas.md`); sin texto, borralo. La impresora no es de 256 mm: `"cama": [x, y, z]`.
 `movimientos`: obligatorio si algo se mueve. Uno por unión que se mueve sola (las rígidas y las que arrastra un
@@ -107,10 +113,11 @@ python "<carpeta de esta skill>/scripts/control.py" pieza.omnicad
 ```
 En Windows, `py` en lugar de `python`. Si dice que no encuentra la CLI, poné su ruta en la variable `OMNICAD_CLI`.
 
-4. Hay un `FAIL`: arreglá la pieza y volvé a correr. Un FAIL no se explica: se arregla. **No cambies el control.json para que pase** (no saques parámetros de `prueba`, ni rasgos, ni proporciones; no agregues excepciones sin decirlo).
+4. `SIN COMPROBAR`: agregale `medir` si se puede contar; si no, miralo en una vista y nombralo en el reporte. No es PASS.
+   No inventes un `medir` que no mida ese rasgo. Hay un `FAIL`: arreglá la pieza y volvé a correr. Un FAIL no se explica: se arregla. **No cambies el control.json para que pase** (no saques parámetros de `prueba`, ni rasgos, ni proporciones; no agregues excepciones sin decirlo).
 5. Abrí los PNG que imprime `C10` (y `comparacion.png`) y compará con la referencia. El control NO ve: un 6 dado vuelta, un escalón, un bulto, un agujero a la vista, una muesca que se asoma. Eso lo mirás vos.
 
-6. **Mostrala en el visor 3D. Siempre, aunque no lo pidan**, con el control ya en verde:
+6. **Mostrala en el visor 3D. Siempre, aunque no lo pidan**, con el control ya sin `FAIL`:
    `export_viewer` con `path` = `<carpeta de la pieza>/<pieza>_visor.html` (ruta absoluta) y `overwrite: true`,
    y abrilo vos (Windows: `Start-Process "<ruta del html>"`). Si cambiás algo después, volvé a generarlo.
    Con uniones de giro o corredera, las piezas se mueven ahí arrastrándolas: decíselo a la persona.
@@ -118,6 +125,7 @@ En Windows, `py` en lugar de `python`. Si dice que no encuentra la CLI, poné su
 ## 4. Reporte (formato fijo, corto)
 ```
 control.py: <línea RESULTADO pegada tal cual>
+sin comprobar: <las líneas SIN COMPROBAR, o 0>
 diferencias: <las que quedan contra lo pedido> (o visual: NO VERIFICADO)
 voladizos: <cuerpo y mm², o 0>
 visor: <ruta del _visor.html, abierto sí/no>

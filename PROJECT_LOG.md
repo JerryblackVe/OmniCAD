@@ -1,4 +1,8 @@
 ## Registro
+- **2027-01-01 · Traspaso Chat maestro OmniCAD.** 0.5.5 = 99ac2af9f (`rel/0.5.5`), probada entera: falta solo el sí de Gerardo; etiqueta y push los hace el Organizador. 0.5.6 = `item/V056`, Linux 1599 en verde; sigue B-2609 (ENSAM-056), P-731 en Windows y después la suite de Windows. Detalle y preguntas abiertas: `~/coordinador/decisiones_14.md`.
+- **2027-01-01 · 0.5.6, suite de Linux.** 59e76683f: 1599 archivos, 0 rojos (`suite_rapida.sh`). Falta Windows.
+- **2027-01-01 · B-2608, B-2610, B-2499 (Parcial).** `PROFILE_NOT_CLOSED` nombra los extremos casi pegados; se limpian los restos vacíos de «.aislamiento» que dejaba la 0.5.0 (`sdk_proceso._quitar_restos`, test_b2295_arranques_a_la_vez.py); avance por MCP. Alta B-2611.
+- **2027-01-01 · P-741, omnicad-lazy.** El control cuenta los rasgos en el documento (`medir`); sin medir, INCOMPLETO y código 2 (test_p635_control_lazy.py). Sin probar con un modelo chico real.
 - **2027-01-01 · B-2483, B-2480, B-2498, B-2500, MCP-91.** Filos y crestas de rosca no son pared fina (`revision.pared_con_area`); un campo de plugin puede llamarse «nombre» (`sdk.admitir_campos`); centro de la bobina con expresiones; `pivot` en animaciones; `shell` con varios cuerpos. Textos de herramientas recortados: tope del Asistente sin subir. Sin ventana ni Windows.
 - **2027-01-01 · B-2513 y B-2510.** Un corte que vuelve sin cortar se detecta y se reintenta (`geometria._corte_sin_cortar`; en Linux se simula); la prueba previa del empalme cubre las aristas a mano. test_b2513, test_b2510; 448 archivos, 9946 verdes. Sin Windows.
 - **2027-01-01 · B-2607.** El boceto en una cara de una pieza móvil gira con ella (`OpBoceto.plano`, test_corte_tras_union.py). Sin ventana ni Multitransformar. Alta B-2609.

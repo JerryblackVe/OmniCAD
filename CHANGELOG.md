@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Agentes de IA, avance:** al exportar una animación o hacer un estudio de movimiento, el agente ve cuánto falta.
 - **Bobina:** el centro puede usar parámetros y expresiones.
 - **Agentes de IA:** el vaciado toma varios cuerpos en un solo paso, y en una animación se elige el punto por el que gira la pieza.
 - **Vista previa 3D:** las piezas con uniones se arrastran y se mueven, con topes, «Probar» y «Volver»; el pedido para la IA dice en qué posición estaban.
@@ -20,6 +21,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Plugins (Linux):** un plugin que quedó sin cargar por haber tenido dos OmniCAD abiertos a la vez vuelve a cargar solo.
+- **Agentes de IA:** si un dibujo no cierra, el error dice qué extremos quedaron separados y a qué distancia. El control para modelos chicos cuenta él mismo lo pedido y ya no aprueba una pieza a la que le falta algo que se pueda contar.
 - **Revisión de impresión:** los filos y las crestas de rosca ya no aparecen como paredes de 0 mm.
 - **Plugins:** un campo puede llamarse «nombre» y el paso se crea igual.
 - **Ensamblar:** al mover una unión, las piezas de un grupo rígido ya no se quedan quietas según el orden en que se crearon.

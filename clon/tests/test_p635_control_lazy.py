@@ -33,7 +33,7 @@ def _pieza(ruta, alto):
     assert main(["new", str(ruta)]) == 0
     assert main(["call", "create_parameter", "--doc", str(ruta), "name=alto", "expression=20 mm"]) == 0
     assert main(["call", "create_box", "--doc", str(ruta), "--args", json.dumps({"length": 40, "width": 30, "height": alto})]) == 0
-    _cfg(ruta, {"prueba": {"alto": 35}, "rasgos": [{"cuerpo": "Cuerpo1", "rasgo": "caja", "visto": True}]})
+    _cfg(ruta, {"prueba": {"alto": 35}, "rasgos": [{"cuerpo": "Cuerpo1", "rasgo": "caja", "medir": {"buscar": "%PLANE", "cantidad": 6}}]})
 
 
 def _cfg(ruta, cfg):
@@ -171,3 +171,46 @@ def test_c14_un_vinculo_exige_que_las_piezas_se_toquen(cli, tmp_path, x, sale):
     _cfg(ruta, dict(movimiento, transmisiones="cable sin modelar"))
     salida = _control(cli, ruta).stdout                               # con el motivo escrito avisa, no falla
     assert "C14 vínculos sin contacto, según el agente: cable sin modelar" in salida and "FAIL C14" not in salida
+
+
+def test_p741_un_rasgo_que_falta_no_termina_en_pass(cli, tmp_path):
+    """Se pidieron 4 agujeros y hay 2: ni la marca «visto» ni el control.json hacen que salga TODO PASS."""
+    ruta = tmp_path / "placa.omnicad"
+    _pieza(ruta, "alto")
+    for x in (-10, 10):
+        args = {"radius": 3, "height": "alto", "x": x, "operation": "cut", "target": "Cuerpo1"}
+        assert main(["call", "create_cylinder", "--doc", str(ruta), "--args", json.dumps(args)]) == 0
+
+    def correr(**rasgo):
+        _cfg(ruta, {"prueba": {"alto": 35}, "rasgos": [dict({"cuerpo": "Cuerpo1", "rasgo": "4 agujeros"}, **rasgo)]})
+        return _control(cli, ruta)
+
+    r = correr(visto=True)                      # solo la palabra del modelo: no es un PASS
+    assert r.returncode == 2 and "TODO PASS" not in r.stdout, r.stdout + r.stderr
+    assert "SIN COMPROBAR Cuerpo1: 4 agujeros" in r.stdout and "FAIL" not in r.stdout
+    medir = {"buscar": "agujero", "medida": 6, "cantidad": 4}
+    r = correr(visto=True, medir=medir)
+    assert r.returncode == 1 and "FAIL C12 rasgo medido | Cuerpo1: 4 agujeros" in r.stdout and "hay 2" in r.stdout, r.stdout
+    r = correr(medir=dict(medir, cantidad=2))   # lo medido no necesita «visto»
+    assert r.returncode == 0 and "RESULTADO: TODO PASS" in r.stdout, r.stdout + r.stderr
+
+
+def test_p741_que_cuenta_cada_medir(cli, tmp_path):
+    """Empalme, caras con radio por parámetro y cuerpos; la misma medición no prueba dos rasgos."""
+    ruta = tmp_path / "placa.omnicad"
+    _pieza(ruta, "alto")
+    for herramienta, args in (
+            ("create_parameter", {"name": "r_eje", "expression": "3 mm"}),
+            ("fillet", {"edges": "|Z", "radius": 4}),
+            ("create_cylinder", {"radius": "r_eje", "height": 5, "z": "alto", "operation": "join", "target": "Cuerpo1"})):
+        assert main(["call", herramienta, "--doc", str(ruta), "--args", json.dumps(args)]) == 0, herramienta
+    rasgos = [("4 esquinas redondas", {"buscar": "empalme", "medida": 4, "cantidad": 4}),
+              ("saliente", {"buscar": "%CYLINDER", "medida": "r_eje", "cantidad": 1}),
+              ("una sola pieza", {"buscar": "cuerpo", "cantidad": 1}),
+              ("chaflán que no está", {"buscar": "chaflan", "cantidad": 1}),
+              ("otro saliente", {"buscar": "%CYLINDER", "medida": "r_eje", "cantidad": 1})]
+    _cfg(ruta, {"prueba": {"alto": 35}, "rasgos": [{"cuerpo": "Cuerpo1", "rasgo": r, "medir": m} for r, m in rasgos]})
+    salida = _control(cli, ruta).stdout
+    sale = {linea.split(": ", 1)[1].split(" | ")[0]: linea[:4] for linea in salida.splitlines() if "C12 rasgo medido" in linea}
+    assert sale == {"4 esquinas redondas": "PASS", "saliente": "PASS", "una sola pieza": "PASS",
+                    "chaflán que no está": "FAIL", "otro saliente": "FAIL"}, salida

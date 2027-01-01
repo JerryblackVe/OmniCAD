@@ -13,7 +13,15 @@ control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de 
      "imprimible": false,                        no es para imprimir (máquina, ensamble): se saltean C7, C8, C9 y voladizos
      "referencia": "foto.png",                   imagen pedida por el usuario (ruta relativa a la pieza)
      "vista_referencia": "referencia",           vista guardada en el documento con el ángulo de la foto
-     "rasgos": [{"cuerpo": "Base*", "rasgo": "4 agujeros en las aletas", "visto": true}],   obligatorio, C12
+     "rasgos": [{"cuerpo": "Base*", "rasgo": "4 agujeros en las aletas",                    obligatorio, C12
+                 "medir": {"buscar": "agujero", "medida": 5, "cantidad": 4}},
+                {"cuerpo": "Base*", "rasgo": "forma de C", "visto": true}],
+                                                 "medir" lo cuenta el control en el documento: "buscar" es "agujero"
+                                                 (medida = diámetro), "empalme" (radio, uno por cara redondeada),
+                                                 "chaflan" (ancho), "cuerpo" (cuántos cuerpos) o un selector de caras
+                                                 ("%CYLINDER": radio; ">Z"). "medida" (número o parámetro) y "tol"
+                                                 (0.05) son opcionales; "cantidad" es la exacta. Sin "medir" el rasgo
+                                                 queda SIN COMPROBAR: "visto" es solo la palabra del agente
      "proporciones": [{"a": ["Base", "y"], "b": ["*", "z"], "esperado": 0.8, "tol": 0.15}]} C11: lado a / lado b, "*" = todo
      "movimientos": [{"union": "Giro", "rotation": 30, "cuerpo": "Piston", "eje": "z", "recorrido": 10, "tol": 1}]
                                                  C13, uno por unión que se mueve sola (las rígidas y las que arrastra un
@@ -21,7 +29,9 @@ control.json (todo opcional; si no se da, busca <pieza>.control.json al lado de 
                                                  corre el centro del cuerpo y busca choques en esa posición
      "transmisiones": [["Palanca", "Piston"]]     C14, obligatorio si hay vínculos: [empuja, empujada] se tocan
 
-Salida: una línea por control. Código 1 si hay algún FAIL. Copia en control_resultado.txt.
+Salida: una línea por control. Código 1 si hay algún FAIL; 2 si no hay FAIL pero quedan rasgos SIN COMPROBAR
+(no es PASS). Copia en control_resultado.txt.
+El control no lee el pedido del usuario: la lista de rasgos, sus cantidades y los «esperado» los escribe el agente.
 """
 import fnmatch
 import json
@@ -87,6 +97,44 @@ def estado():
         for b in c["bodies"]:
             e.setdefault(b["name"], []).extend([c["translation"], c["rotation_matrix"]])
     return e
+
+def contar(rasgo):
+    """Cuántos hay, en los cuerpos del rasgo, de lo que pide su «medir»."""
+    import fnmatch
+    m = rasgo["medir"]
+    que, medida = m["buscar"], m.get("medida")
+    cuerpos = [b for b in pedir("get_scene_info")["bodies"] if fnmatch.fnmatchcase(b["name"], str(rasgo.get("cuerpo")))]
+    if que == "cuerpo":
+        return len(cuerpos)
+    if isinstance(medida, str):
+        medida = salida["base"]["param"][medida]
+    funcion, clave = {"agujero": ("hole", "diameter"), "empalme": ("fillet", "radius"),
+                      "chaflan": ("chamfer", "width")}.get(que, (None, "radius"))
+    total = 0
+    for b in cuerpos:
+        if funcion:
+            hay = pedir("find_features", {"body": b["id"], "types": [funcion]})["features"]
+        else:
+            r = llamar("find_faces", {"body": b["id"], "selector": que})
+            if not r.get("ok"):
+                if r.get("error_kind") == "NO_MATCH":
+                    continue
+                raise RuntimeError(str(r.get("mensaje") or r)[:200])
+            if medida is None:
+                total += r["result"]["count"]
+                continue
+            if r["result"]["truncated"]:
+                raise RuntimeError("demasiadas caras: usá un selector más fino")
+            hay = r["result"]["faces"]
+        total += sum(medida is None or (h.get(clave) is not None and abs(h[clave] - medida) <= m.get("tol", 0.05)) for h in hay)
+    return total
+
+salida["medidos"] = []
+for rasgo in CFG.get("rasgos", []):
+    try:
+        salida["medidos"].append({"hay": contar(rasgo)} if "medir" in rasgo else None)
+    except Exception as e:
+        salida["medidos"].append({"error": str(e)[:200]})
 
 ensamble = pedir("get_assembly")
 salida["libres"] = [[j["id"], j["name"]] for j in ensamble.get("joints", [])
@@ -174,7 +222,9 @@ def geometria(medida, cfg, etiqueta, ver, pasos_malos):
 
 
 def parecido(medida, cfg, carpeta, ver, aviso):
-    """C11 proporciones y C12 rasgos: que la pieza se parezca a lo pedido, no solo que sea un sólido válido."""
+    """C11 proporciones y C12 rasgos: que la pieza se parezca a lo pedido, no solo que sea un sólido válido.
+
+    Devuelve los rasgos que nadie midió (SIN COMPROBAR)."""
     cajas = {c["nombre"]: c["caja"] for c in medida["cuerpos"]}
     if cajas:
         cajas["*"] = {"size": [max(c["min"][i] + c["size"][i] for c in list(cajas.values()))
@@ -193,7 +243,7 @@ def parecido(medida, cfg, carpeta, ver, aviso):
             continue
         real = cajas[a]["size"]["xyz".index(ea)] / cajas[b]["size"]["xyz".index(eb)]
         ver("C11 proporción", abs(real - esperado) <= p.get("tol", 0.15) * esperado,
-            f"{a}.{ea} / {b}.{eb} = {real:.2f}, en la referencia {esperado:.2f}")
+            f"{a}.{ea} / {b}.{eb} = {real:.2f}, en la referencia {esperado:.2f} (leído por el agente)")
     fotos = [f.name for f in carpeta.iterdir() if f.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp")]
     if fotos and "referencia" not in cfg:
         ver("C11 referencia", False, f"hay imágenes junto a la pieza {fotos}: poné «referencia» (la foto, o null si no hubo)")
@@ -204,7 +254,8 @@ def parecido(medida, cfg, carpeta, ver, aviso):
         ver("C11 referencia", len(cfg.get("proporciones", [])) >= 3, "hay al menos 3 proporciones leídas de la imagen")
         ver("C11 referencia", bool(cfg.get("vista_referencia")), "hay «vista_referencia» con el ángulo de la imagen")
     rasgos = cfg.get("rasgos", [])
-    faltan = [f"{r.get('cuerpo')}: {r.get('rasgo')}" for r in rasgos if r.get("visto") is not True]
+    faltan = [f"{r.get('cuerpo')}: {r.get('rasgo')}" for r in rasgos if "medir" not in r and r.get("visto") is not True]
+    sin_medir = [f"{r.get('cuerpo')}: {r.get('rasgo')}" for r in rasgos if "medir" not in r]
     volumen = {c["nombre"]: c["volumen"] or 0 for c in medida["cuerpos"]}
     cubiertos = set()
     for r in rasgos:          # un patrón vale para varios cuerpos solo si son copias (mismo volumen)
@@ -213,7 +264,27 @@ def parecido(medida, cfg, carpeta, ver, aviso):
             cubiertos.update(grupo)
     mudos = [n for n in volumen if n not in cubiertos]
     ver("C12 rasgos", bool(rasgos) and not faltan and not mudos,
-        f"{len(rasgos)} rasgos; sin ver: {faltan or 0}; cuerpos sin ningún rasgo: {mudos or 0}")
+        f"{len(rasgos)} rasgos ({len(rasgos) - len(sin_medir)} con «medir»); sin ver: {faltan or 0}; "
+        f"cuerpos sin ningún rasgo: {mudos or 0}")
+    usadas = set()
+    for r, hecho in zip(rasgos, medida.get("medidos", []), strict=False):
+        if hecho is None:
+            continue
+        m, nombre = r["medir"], f"{r.get('cuerpo')}: {r.get('rasgo')}"
+        clave = (tuple(n for n in volumen if fnmatch.fnmatchcase(n, str(r.get("cuerpo")))), json.dumps(m, sort_keys=True))
+        pedidos = m.get("cantidad")
+        if "error" in hecho:
+            ok, detalle = False, f"no se pudo medir: {hecho['error']}"
+        elif type(pedidos) is not int or pedidos < 1:
+            ok, detalle = False, "falta «cantidad» (un entero, 1 o más)"
+        elif clave in usadas:
+            ok, detalle = False, "la misma medición que otro rasgo: no prueba dos cosas"
+        else:
+            cosa = " ".join(str(x) for x in (m["buscar"], m.get("medida")) if x is not None)
+            ok, detalle = hecho["hay"] == pedidos, f"{cosa}: hay {hecho['hay']}, pedidos {pedidos}"
+        usadas.add(clave)
+        ver("C12 rasgo medido", ok, f"{nombre} | {detalle}")
+    return sin_medir
 
 
 def lado_a_lado(referencia, render, salida):
@@ -340,12 +411,14 @@ def main():
             aviso(f"bocetos sin restringir del todo: {sueltos}")
         flojas = [e for k in ("medidas", "proporciones", "movimientos") for e in cfg.get(k, [])
                   if e.get("tol", 0) > (0.15 if k == "proporciones" else 1)]
+        flojas += [r["medir"] for r in cfg.get("rasgos", []) if r.get("medir", {}).get("tol", 0) > 0.1]
         if flojas:
             aviso(f"tolerancias agrandadas por el agente (decilas en el reporte): {flojas[:5]}")
         if d["literales"]:
             aviso(f"cotas con número suelto (deberían ser parámetros): {d['literales'][:12]}")
 
-        parecido(d["base"], cfg, pieza.parent, ver, aviso)
+        sin_comprobar = parecido(dict(d["base"], medidos=d["medidos"]), cfg, pieza.parent, ver, aviso)
+        lineas.extend(f"SIN COMPROBAR {r} (nadie lo midió)" for r in sin_comprobar)
         if cfg.get("prueba") and len(cfg["prueba"]) < d["n_param"]:
             aviso(f"«prueba» cambia {len(cfg['prueba'])} de {d['n_param']} parámetros: los demás no están probados")
 
@@ -405,12 +478,18 @@ def main():
             lineas.append(f"COMPARAR (izquierda lo pedido, derecha lo tuyo): {vistas / 'comparacion.png'}")
 
     avisos = sum(linea.startswith("AVISO") for linea in lineas)
-    lineas.append(f"RESULTADO: {'TODO PASS' if not fallas else f'{len(fallas)} FAIL — la pieza NO está lista'} ({avisos} avisos)")
+    if fallas:
+        resultado = f"{len(fallas)} FAIL — la pieza NO está lista"
+    elif sin_comprobar:
+        resultado = f"INCOMPLETO — {len(sin_comprobar)} rasgos SIN COMPROBAR, no es PASS"
+    else:
+        resultado = "TODO PASS"
+    lineas.append(f"RESULTADO: {resultado} ({avisos} avisos)")
     texto = "\n".join(lineas)
     (pieza.parent / "control_resultado.txt").write_text(texto, encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(texto)
-    sys.exit(1 if fallas else 0)
+    sys.exit(1 if fallas else 2 if sin_comprobar else 0)
 
 
 if __name__ == "__main__":
