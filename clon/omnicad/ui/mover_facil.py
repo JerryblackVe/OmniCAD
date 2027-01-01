@@ -8,6 +8,7 @@ Los valores viven en los campos de la tarjeta.
 """
 import math
 import re
+from collections.abc import Sequence
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Qt
@@ -94,6 +95,40 @@ def _cerca_de(partes, puntos):
     if not partes or not len(puntos):
         return [False] * len(partes)
     return cKDTree(puntos).query([r["p"] for r in partes], distance_upper_bound=1e-3)[0] < 1e-3
+
+
+def _poner_ejes(puntos, redondas):
+    """El eje de cada centro de agujero: el de la primera línea redonda con su mismo centro (como `np.allclose`), o el
+    suyo. Con un árbol: comparando todos contra todos, 200 agujeros eran 2 s y 800, 20 s."""
+    if not puntos:
+        return
+    p = np.array([r["p"] for r in puntos])
+    centros = np.array([x["p"] for x in redondas]).reshape(-1, 3)
+    tol = 1e-8 + 1e-5 * np.abs(p)
+    cerca = cKDTree(centros).query_ball_point(p, tol.max(1), p=np.inf) if len(centros) else [[]] * len(p)
+    for r, punto, margen, hallados in zip(puntos, p, tol, cerca, strict=True):
+        cual = next((i for i in sorted(hallados) if (np.abs(centros[i] - punto) <= margen).all()), None)
+        r["eje"] = r["d"] if cual is None else redondas[cual]["d"]
+
+
+class _Caras(Sequence):
+    """Las caras de un sólido como se las junta, calculadas recién cuando se piden: medirlas todas trababa."""
+
+    def __init__(self, ident, caras, tris, indice):
+        orden = np.argsort(indice, kind="stable")           # los triángulos de cada cara, sin recorrer todos por cara
+        cortes = np.searchsorted(indice[orden], np.arange(len(caras) + 1))
+        self._datos, self._hechas = (ident, caras, tris, orden, cortes), {}
+
+    def __len__(self):
+        return len(self._datos[1])
+
+    def __getitem__(self, i):
+        if not 0 <= i < len(self):
+            raise IndexError(i)
+        if i not in self._hechas:
+            ident, caras, tris, orden, cortes = self._datos
+            self._hechas[i] = mj.de_cara(caras[i], tris[orden[cortes[i]:cortes[i + 1]]]) | {"cara_de": (ident, i)}
+        return self._hechas[i]
 
 
 def _base_de(u):
@@ -873,9 +908,9 @@ class ControlMoverFacil(QObject):
                     puntos += nuevos
                     lineas += [linea] if linea else []
                 caras, tris, indice = self.visor._datos_pick(ident)
-                planas = [mj.de_cara(c, tris[indice == i]) | {"cara_de": (ident, i)} for i, c in enumerate(caras)]
-                puntos += [mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") | {"cara": c["dibujo"]} for c in planas
-                           if c["clase"] == "plano"]
+                planas = _Caras(ident, caras, tris, indice)
+                puntos += [mj.rasgo("punto", c["p"], c["d"], "El centro de esta cara") | {"cara": c["dibujo"]}
+                           for c in (planas[i] for i, cara in enumerate(caras) if mj.es_plana(cara))]
                 # el vértice donde un círculo cierra sobre sí mismo no es una esquina
                 cierres = [r["dibujo"][0] for r in lineas
                            if r["redondo"] and np.linalg.norm(r["dibujo"][0] - r["dibujo"][-1]) < 1e-3]
@@ -883,12 +918,14 @@ class ControlMoverFacil(QObject):
                     if si and r["texto"] == "Esta esquina":
                         r["costura"] = True
                 partes = [*puntos, *lineas]
+                de_agujero = []
                 for r, si in zip(partes, _cerca_de(partes, mj.centros_de_agujeros(caras)), strict=True):
                     if si and r["texto"] in ("El centro de este círculo", "Este círculo"):
                         r["agujero"] = True
                         if r["clase"] == "punto":
                             r["texto"] = "El centro del agujero"
-                            r["eje"] = next((x["d"] for x in lineas if x["redondo"] and np.allclose(x["p"], r["p"])), r["d"])
+                            de_agujero.append(r)
+                _poner_ejes(de_agujero, [x for x in lineas if x["redondo"]])
                 self._rasgos[ident] = (puntos, lineas, planas)
         return self._rasgos[ident]
 
@@ -896,11 +933,25 @@ class ControlMoverFacil(QObject):
         """El centro del agujero dentro de cuyo borde está el cursor (aunque ahí no haya pieza que tocar), o None."""
         ident, m = pieza
         m = np.identity(4) if m is None else m
-        for r in self.rasgos_de(ident)[1]:
-            if not r.get("agujero"):
-                continue
-            borde = [self.visor.proyectar(x) for x in r["dibujo"] @ m[:3, :3].T + m[:3, 3]]
-            if all(borde) and QPolygonF(borde).containsPoint(pos, Qt.OddEvenFill):
+        huecos = [r for r in self.rasgos_de(ident)[1] if r.get("agujero")]
+        if not huecos:
+            return None
+        # todos los bordes proyectados de una vez, y solo se mira de cerca el que tiene el cursor dentro de su caja: de a
+        # un punto, con cientos de agujeros cada movimiento del mouse tardaba segundos
+        largos = [len(r["dibujo"]) for r in huecos]
+        inicio = np.cumsum([0, *largos[:-1]])
+        x3 = np.concatenate([r["dibujo"] for r in huecos]) @ m[:3, :3].T + m[:3, 3]
+        h = np.c_[x3, np.ones(len(x3))] @ self.visor.matriz_mvp().T
+        atras = h[:, 3] <= 1e-9
+        w = np.where(atras, 1.0, h[:, 3])
+        xy = np.c_[(h[:, 0] / w + 1) / 2 * self.visor.width(), (1 - h[:, 1] / w) / 2 * self.visor.height()]
+        q = np.array([pos.x(), pos.y()])
+        en_caja = ((np.minimum.reduceat(xy, inicio) - 1 <= q).all(1) & (q <= np.maximum.reduceat(xy, inicio) + 1).all(1)
+                   & ~np.logical_or.reduceat(atras, inicio))
+        for k in np.nonzero(en_caja)[0]:
+            r = huecos[k]
+            borde = [QPointF(float(x), float(y)) for x, y in xy[inicio[k]:inicio[k] + largos[k]]]
+            if QPolygonF(borde).containsPoint(pos, Qt.OddEvenFill):
                 centro = mj.rasgo("punto", m[:3, :3] @ r["p"] + m[:3, 3], None, "El centro del agujero")
                 return centro | {"eje": m[:3, :3] @ r["d"]}
         return None
@@ -2043,10 +2094,12 @@ class ControlMoverFacil(QObject):
 
     def _en_pantalla(self, puntos, mvp):
         """El rectángulo de pantalla que ocupan esos puntos del mundo, o None si alguno queda detrás de la cámara."""
-        q = [self.visor.proyectar(x, mvp) for x in puntos]
-        if not all(q):
+        h = np.c_[np.asarray(puntos, float), np.ones(len(puntos))] @ mvp.T      # todos de una vez
+        if (h[:, 3] <= 1e-9).any():
             return None
-        xs, ys = [p.x() for p in q], [p.y() for p in q]
+        xs = (h[:, 0] / h[:, 3] + 1) / 2 * self.visor.width()
+        ys = (1 - h[:, 1] / h[:, 3]) / 2 * self.visor.height()
+        xs, ys = (xs.min(), xs.max()), (ys.min(), ys.max())
         return QRect(int(min(xs)), int(min(ys)), int(max(xs) - min(xs)) + 1, int(max(ys) - min(ys)) + 1)
 
     def _poner_guias(self):

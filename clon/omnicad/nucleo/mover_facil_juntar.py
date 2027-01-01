@@ -10,9 +10,9 @@ resaltarlo (Kx3: un punto, una polilínea o triángulos).
 from itertools import product
 
 import numpy as np
-from OCP.BRepAdaptor import BRepAdaptor_Surface
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
 from OCP.BRepTools import BRepTools
-from OCP.GeomAbs import GeomAbs_Cylinder
+from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Cylinder, GeomAbs_Line, GeomAbs_Plane
 from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_WIRE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
@@ -38,22 +38,28 @@ def de_vertice(p):
 
 def de_arista(arista, poli):
     """(puntos, línea o None) de una arista: el medio de un borde, el centro de un círculo y el borde mismo."""
-    f = refs.firma_arista(arista)
-    if f["geom"] == "linea":
-        return ([rasgo("punto", f["medio"], None, "El medio de este borde")],
-                rasgo("linea", f["medio"], refs.direccion_curva(arista), "Este borde", poli))
-    if f["geom"] == "circulo":
+    # sin `refs.firma_arista`: medía el largo de cada borde, que acá no se usa, y con miles se notaba
+    curva = BRepAdaptor_Curve(arista)
+    medio = curva.Value((curva.FirstParameter() + curva.LastParameter()) / 2).Coord()
+    if curva.GetType() == GeomAbs_Line:
+        return ([rasgo("punto", medio, None, "El medio de este borde")],
+                rasgo("linea", medio, refs.direccion_curva(arista), "Este borde", poli))
+    if curva.GetType() == GeomAbs_Circle:
         centro, eje = consultas.eje_de_curva_circular(arista)
         return ([rasgo("punto", centro, None, "El centro de este círculo")],
                 rasgo("linea", centro, eje, "Este círculo", poli, redondo=True))
-    return [rasgo("punto", f["medio"], None, "El medio de este borde")], None
+    return [rasgo("punto", medio, None, "El medio de este borde")], None
+
+
+def es_plana(cara):
+    return BRepAdaptor_Surface(cara, False).GetType() == GeomAbs_Plane
 
 
 def centros_de_agujeros(caras):
     """Centros de los círculos que son borde de un agujero: un contorno interior de una cara plana."""
     centros = []
     for cara in caras:
-        if refs.firma_cara(cara)["geom"] != "plano":
+        if not es_plana(cara):                 # sin medirle el área a cada cara
             continue
         afuera = BRepTools.OuterWire_s(cara)
         hilos = TopExp_Explorer(cara, TopAbs_WIRE)
@@ -66,8 +72,9 @@ def centros_de_agujeros(caras):
             while aristas.More():
                 arista = TopoDS.Edge(aristas.Current())
                 aristas.Next()
-                if refs.firma_arista(arista)["geom"] == "circulo":
-                    centros.append(np.asarray(consultas.eje_de_curva_circular(arista)[0], float))
+                circulo = consultas.eje_de_curva_circular(arista)       # None si no es un círculo
+                if circulo:
+                    centros.append(np.asarray(circulo[0], float))
     return centros
 
 
