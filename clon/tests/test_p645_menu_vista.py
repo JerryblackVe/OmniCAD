@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QToolButton
 from omnicad import api
 from omnicad.nucleo.animacion import separar_piezas
 from omnicad.timeline.documento import Documento
+from omnicad.ui.comandos import CATALOGO
 from omnicad.ui.preferencias import Preferencias
 from omnicad.ui.ventana import VentanaPrincipal
 
@@ -363,3 +364,41 @@ def test_p659_la_solapa_repliega_la_barra_sin_apagar_la_herramienta(ventana, app
     m.salir()
     _clic(app_qt, m.solapa)
     assert ventana.prefs["vista/barra_explorar_abierta"] is True and m.barra.isVisible()
+
+
+@pytest.mark.parametrize("salida", ["mover_copiar", "patron_circular_3d", "esc"])
+def test_al_apagar_separar_no_queda_el_resalte_en_el_lugar_separado(ventana, app_qt, salida):
+    """F5 de la auditoría de Mover: la pieza elegida con «Separar» no deja una copia azul donde se veía."""
+    _armar(ventana)
+    ventana.menu_vista.poner("separar")
+    ventana.visor.terminar_animacion()
+    movida = max(ventana.visor.transformaciones, key=lambda k: np.linalg.norm(ventana.visor.transformaciones[k][:3, 3]))
+    v = ventana.visor.triangulos_cuerpo(movida)
+    p = ventana.visor.proyectar((v.min(0) + v.max(0)) / 2 + ventana.visor.transformaciones[movida][:3, 3])
+    QTest.mouseClick(ventana.visor, Qt.LeftButton, Qt.NoModifier, QPoint(round(p.x()), round(p.y())))
+    app_qt.processEvents()
+    assert ventana.menu_vista.elegidas() == {movida}
+    if salida == "esc":
+        ventana.menu_vista.salir()
+        capa = "preseleccion"
+    else:
+        assert ventana.ejecutar_comando(CATALOGO[salida]()) is not None
+        capa = "seleccion"
+    app_qt.processEvents()
+    puntos = np.concatenate([np.asarray(x[1]).reshape(-1, 3) for x in ventana.visor._capas[capa]])
+    # el resalte (relleno o contorno), donde está la pieza de verdad
+    assert puntos.min(0) == pytest.approx(v.min(0), abs=0.01) and puntos.max(0) == pytest.approx(v.max(0), abs=0.01)
+
+
+def test_con_separar_el_resalte_bajo_el_cursor_sigue_donde_se_ve(ventana, app_qt):
+    _armar(ventana)
+    ventana.menu_vista.poner("separar")
+    ventana.visor.terminar_animacion()
+    movida = max(ventana.visor.transformaciones, key=lambda k: np.linalg.norm(ventana.visor.transformaciones[k][:3, 3]))
+    v = ventana.visor.triangulos_cuerpo(movida)
+    d = ventana.visor.transformaciones[movida][:3, 3]
+    p = ventana.visor.proyectar((v.min(0) + v.max(0)) / 2 + d)
+    QTest.mouseMove(ventana.visor, QPoint(round(p.x()), round(p.y())))
+    app_qt.processEvents()
+    assert ventana.visor._hover_ent["cuerpo"] == movida
+    assert ventana.visor._prims_hover()[0][1].min(0) == pytest.approx(v.min(0) + d, abs=0.01)

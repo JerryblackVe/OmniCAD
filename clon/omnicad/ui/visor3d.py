@@ -1910,11 +1910,20 @@ class Visor3D(QOpenGLWidget):
         if choque is None:
             return None
         cid, punto = choque
-        corrido = np.asarray(self.transformaciones.get(cid, np.eye(4)), float)[:3, 3].astype(np.float32)
         o, d = self.rayo(pos)
         return {"tipo": "cuerpo", "ref": {"tipo": "cuerpo", "cuerpo": cid}, "cuerpo": cid, "forma": self._formas[cid],
                 "punto": punto, "t": float((punto - o) @ d),
-                "dibujo": [("tris", self.triangulos_cuerpo(cid) + corrido, None, 0.35)]}
+                "dibujo": [("tris", self.triangulos_cuerpo(cid), None, 0.35)]}   # F5: en su lugar real; se corre al pintar
+
+    def _prims_hover(self):
+        """El resalte bajo el cursor; con «Separar», donde se ve la pieza. El hit guarda su lugar real: si no, al apagar
+        «Separar» o abrir un comando quedaba una copia azul donde estaba corrida."""
+        prims = self._hover_ent["dibujo"]
+        matriz = self.transformaciones.get(self._hover_ent.get("cuerpo")) if self.separado else None
+        if matriz is None:
+            return prims
+        corrido = np.asarray(matriz, float)[:3, 3].astype(np.float32)
+        return [(t, p + corrido, *resto) for t, p, *resto in prims]
 
     def _datos_pick(self, cid):
         forma = self._formas[cid]
@@ -3703,7 +3712,7 @@ class Visor3D(QOpenGLWidget):
             else:
                 self._dibujar_primitivas(prims, NARANJA_PLANO)
         if self._hover_ent is not None:
-            self._dibujar_primitivas(self._hover_ent["dibujo"], estilo_asas.rgb("resaltado"),
+            self._dibujar_primitivas(self._prims_hover(), estilo_asas.rgb("resaltado"),
                                      opacidad=estilo_asas.opacidad("resaltado"))
         if self.mostrando_centro_giro():
             self._dibujar_primitivas(self.primitivas_centro_giro(), NARANJA_PLANO)

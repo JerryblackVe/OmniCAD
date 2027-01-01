@@ -1880,6 +1880,16 @@ class PanelComando(QFrame):
         o se achica con los campos que un cambio de modo muestra u oculta (el alto natural sale del contenido, no del
         alto que dejó la vez anterior)."""
         natural = self.desplazador.widget().sizeHint().height() + 2 * self.desplazador.frameWidth()
+        frase = self.banner_simple
+        if frase is not None:      # F4, F6: sin lugar, el dibujo con la frase se pliega (queda «?»)
+            puesta = 0 if frase.isHidden() else frase.height() + self.layout().spacing()
+            alto_frase = frase.heightForWidth(frase.width()) + self.layout().spacing()
+            cabe = natural + self.height() - self.desplazador.height() - puesta + alto_frase <= disponible
+            if cabe == frase.isHidden():
+                # la tarjeta no cambia de ancho: lo que ocupaba la frase lo usan los campos (no salen cortados)
+                self.desplazador.setFixedWidth(self.ancho_panel if cabe else max(self.ancho_panel, self.contentsRect().width()))
+                frase.setVisible(cabe)
+                self.adjustSize()
         otros = self.height() - self.desplazador.height()
         self.desplazador.setFixedHeight(max(40, min(natural, disponible - otros)))
         self.adjustSize()
@@ -1904,7 +1914,8 @@ class PanelComando(QFrame):
                        if campo.etiqueta_si else campo.etiqueta,
                        objectName="etiqueta_cmd", wordWrap=True)
         if not (self.tarjeta_chica and getattr(campo, "etiqueta_arriba", False)):      # B-2584: arriba, a todo el ancho
-            et.setFixedWidth(ANCHO_ETIQUETA)
+            et.ensurePolished()                  # F6: con letra grande una palabra larga no se corta
+            et.setFixedWidth(max(ANCHO_ETIQUETA, et.minimumSizeHint().width()))
         if campo.ayuda:
             et.setToolTip(campo.ayuda)
         w = self._widget(campo)
