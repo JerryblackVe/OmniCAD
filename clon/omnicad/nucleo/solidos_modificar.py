@@ -1727,11 +1727,7 @@ def _demasiado_grueso(forma, espesor, hueco=False):
     limite = medida / 2 if hueco else medida
     if abs(espesor) < limite - 1e-9:
         return None
-    if hueco:
-        return (f"El vaciado falló: el espesor ({abs(espesor):g} mm) es demasiado grande para un hueco cerrado: tiene "
-                f"que ser menor que la mitad de la medida más chica de la pieza ({medida:g} mm).")
-    return (f"El vaciado falló: el espesor ({abs(espesor):g} mm) es demasiado grande para la pieza (su medida más "
-            f"chica es {medida:g} mm).")
+    return f"Vaciado: {abs(espesor):g} no entra. Usá menos de {limite:g} mm."
 
 
 def _pared_de_agujero_doble(forma, espesor):
@@ -1924,10 +1920,14 @@ def _resultado_imposible(forma, resultado, espesor):
 
 def _falla_kernel(forma, espesor, hueco=False):
     """Mensaje para un vaciado que el kernel no hizo (o hizo mal) con un espesor que, en principio, entra."""
-    return _demasiado_grueso(forma, espesor, hueco) or (
-        f"El vaciado falló: el kernel no pudo hacerlo con {abs(espesor):g} mm en esta geometría (¿una pared, un "
-        "empalme o el hueco entre un corte y la cara quitada más finos que el espesor?). Probá un espesor menor o "
-        "vaciar antes de cortar.")
+    return (_demasiado_grueso(forma, espesor, hueco) or _media_pieza(forma, espesor)
+            or f"Vaciado: {abs(espesor):g} mm no sale. Probá menos.")
+
+
+def _media_pieza(forma, espesor):
+    """B-2590: hacia adentro (`espesor` < 0), desde la mitad justa las paredes de enfrente se tocan aunque haya una cara
+    quitada. Hacia afuera no aplica."""
+    return _demasiado_grueso(forma, espesor, hueco=True) if espesor < 0 else None
 
 
 def _tapa_del_hueco(cavidad, plano, profundidad):
@@ -2656,9 +2656,7 @@ def _cascara_intento(forma, caras, espesor, union, interseccion):
         ts.MakeThickSolidByJoin(forma, _lista_occ(caras), float(espesor), TOL, BRepOffset_Skin, interseccion, False, union)
         ts.Build()
     except Exception as e:  # noqa: BLE001 — p. ej. Standard_NoSuchObject «BRep_Tool:: no parameter on edge»
-        raise geo.ErrorGeometria(_demasiado_grueso(forma, espesor) or
-                                 "El vaciado falló: el kernel no pudo con ese espesor en esta geometría. Probá otro "
-                                 "espesor o vaciar antes de cortar.") from e
+        raise geo.ErrorGeometria(_falla_kernel(forma, espesor)) from e
     if not ts.IsDone():
         raise geo.ErrorGeometria(_falla_kernel(forma, espesor))
     resultado = ts.Shape()
@@ -2670,9 +2668,9 @@ def _cascara_intento(forma, caras, espesor, union, interseccion):
     antes = geo.volumen_exacto(forma)
     if (abs(geo.volumen_exacto(resultado) - antes) <= 1e-9 * abs(antes)
             or any(_cara_sigue_puesta(resultado, c, abs(espesor)) for c in caras)):
-        raise geo.ErrorGeometria(_demasiado_grueso(forma, espesor) or
-                                 "El vaciado falló: el kernel no pudo quitar esas caras (¿cortes o agujeros que "
-                                 "cruzan la cara quitada?). Probá otro espesor o vaciar antes de cortar.")
+        # B-2590: con la medida entera o la mitad, la causa es el espesor, no la forma
+        raise geo.ErrorGeometria(_demasiado_grueso(forma, espesor) or _media_pieza(forma, espesor)
+                                 or "No sale: vaciá antes de hacer los cortes.")
     return resultado
 
 
@@ -3074,16 +3072,20 @@ def vaciado(forma, caras_quitar, *, espesor_interior, espesor_exterior=0.0, dire
     ti = float(espesor_interior) if direccion in ("interior", "ambos") else 0.0
     te = float(espesor_exterior) if direccion in ("exterior", "ambos") else 0.0
     if ti < 0 or te < 0 or (direccion != "exterior" and ti <= 0) or (direccion != "interior" and te <= 0):
-        raise geo.ErrorGeometria("⚠ Espesores del vaciado deben ser positivos")
+        raise geo.ErrorGeometria("El espesor tiene que ser mayor que 0.")
     elegidas = list(caras_quitar or [])
     if any(map(_es_filete, geo.caras(forma))):   # B-306 (gemelo): el kernel también tarda minutos (M8: 124 s) y falla
         from . import vaciado_resorte                # B-2167: un resorte se vacía aparte, sin el desfase del kernel
         if (resorte := vaciado_resorte.vaciar(forma, elegidas, ti, te)) is None:
-            raise geo.ErrorGeometria("Rosca modelada: no se puede vaciar.")
+            raise geo.ErrorGeometria("Rosca modelada: vaciá antes de roscar.")
         _control_final(forma, resorte, ti, te, not elegidas)
         if not esquina_viva and avisos is not None:      # B-2331: antes un resorte no se vaciaba
             avisos.append(_VACIADO_CAMBIO)
         return resorte
+    # B-2587: con el espesor justo en la mitad de la pared de un agujero los dos desfases quedan tangentes y el núcleo
+    # falla; un millonésimo menos (nanómetros) los separa. Lo ya guardado, como estaba
+    if ti and esquina_viva and not geo.es_forma_libre(forma) and _pared_de_agujero_doble(forma, ti):
+        ti *= 1 - 1e-6
     antes = _VIVA.set(bool(esquina_viva) and union == GeomAbs_Intersection), _NUEVO.set(bool(esquina_viva))
     abstenidas = []
     antes_recorte = _SIN_RECORTE.set(abstenidas)
@@ -4340,7 +4342,13 @@ def _vaciar_en_si(forma, caras, ti, te, union, avisos):
                     raise
                 # B-2171: el cono con punta no deja la redondeada hacia adentro; la afilada da la cavidad
                 interior = _desfase_cuerpo(forma, -ti, GeomAbs_Intersection)
-            resultado = geo.booleano(exterior, interior, "cortar")
+            try:
+                resultado = geo.booleano(exterior, interior, "cortar")
+            except geo.ErrorRecursos:
+                raise
+            except geo.ErrorGeometria as e:        # B-2590: el mensaje es del Vaciado, no de Cortar
+                raise geo.ErrorGeometria(ti and _demasiado_grueso(forma, ti, hueco=True)
+                                         or "No sale: vaciá antes de agregar detalles.") from e
             if _ahuecado(forma, resultado, te, True):
                 if u != union:
                     _avisar_cambio(avisos)
