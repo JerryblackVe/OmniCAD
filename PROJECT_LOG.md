@@ -1,5 +1,6 @@
 ## Registro
 - **2027-01-01 · Traspaso Chat maestro OmniCAD.** 0.5.5 = 99ac2af9f (`rel/0.5.5`), probada entera: falta solo el sí de Gerardo; etiqueta y push los hace el Organizador. 0.5.6 = `item/V056`, Linux 1599 en verde; sigue B-2612, P-731 en Windows (con la 0.5.5 publicada) y después la suite de Windows. Detalle y preguntas abiertas: `~/coordinador/decisiones_14.md`.
+- **2027-01-01 · P-740.** La ayuda de caja, cilindro, esfera y toroide dice que en XZ la `z` apunta a −Y; comprobado en el modelo (XZ, z=40, alto 30: y −70 a −40; test_doc_agentes.py).
 - **2027-01-01 · B-2611.** El avance de las herramientas largas llega también con la ventana abierta (`PuenteAgentes._avance`, `ClientePuente._leer_respuesta`, test_b2611_avance_en_vivo.py); opcional de los dos lados, después del token. Sin OpenCode real ni Windows.
 - **2027-01-01 · B-2609.** Un plano de construcción sacado de una pieza móvil va con ella, y lo dibujado en él también (`Operacion._en_su_pieza`, test_corte_tras_union.py); si sale de piezas que se mueven distinto, avisa. Sin ventana con mouse ni Windows. Alta B-2612.
 - **2027-01-01 · 0.5.6, suite de Linux.** 59e76683f: 1599 archivos, 0 rojos (`suite_rapida.sh`). Falta Windows.

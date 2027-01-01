@@ -784,7 +784,7 @@ def create_box(sesion, length: Expr, width: Expr, height: Expr, x: Expr = 0, y: 
     target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
     anchor: "center" sitúa (x, y, z) en el centro de la base; "corner", en la esquina mínima (crece hacia +X, +Y, +Z).
-    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y la altura crece por la normal.
+    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal (en XZ apunta a −Y) y la altura crece por la normal.
     body: cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
     """
     for valor, que in ((length, "length"), (width, "width"), (height, "height")):
@@ -823,7 +823,7 @@ def create_cylinder(sesion, height: Expr, radius: Expr | None = None, x: Expr = 
     target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     diameter: diámetro en mm, en vez de radius (como el panel Cilindro de la app); el paso guarda la mitad.
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
-    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y el eje va por la normal.
+    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal (en XZ apunta a −Y) y el eje va por la normal.
     body: cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
     """
     radio = _radio_o_diametro(radius, diameter, "radius", "diameter")
@@ -846,7 +846,7 @@ def create_sphere(sesion, radius: Expr | None = None, x: Expr = 0, y: Expr = 0, 
     target: cuerpo afectado por join, cut o intersect (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     diameter: diámetro en mm, en vez de radius (como el panel Esfera de la app); el paso guarda la mitad.
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
-    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y el centro queda a esa altura.
+    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal (en XZ apunta a −Y) y el centro queda a esa altura.
     body: cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
     """
     radio = _radio_o_diametro(radius, diameter, "radius", "diameter")
@@ -874,7 +874,7 @@ def create_torus(sesion, major_radius: Expr | None = None, minor_radius: Expr | 
     major_diameter: diámetro del círculo que recorre el centro del tubo, en vez de major_radius (panel Toroide).
     minor_diameter: diámetro del tubo, en vez de minor_radius.
     name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo con operation "new_body".
-    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal y el eje va por la normal.
+    plane: plano (XY/XZ/YZ o de construcción) o cara plana (selector o id) sobre el que se crea; vacío = el mundo. Con plane, x e y son coordenadas en el plano, z la distancia sobre su normal (en XZ apunta a −Y) y el eje va por la normal.
     body: cuerpo donde se evalúa el selector de plane; vacío = el único cuerpo.
     position: inside (el tubo adentro del círculo), center (centrado, por defecto) u outside (afuera); Position de Fusion.
     """
