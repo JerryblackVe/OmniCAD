@@ -205,3 +205,10 @@ def test_sin_opengl_el_dialogo_ofrece_solo_el_procesador(ventana, monkeypatch, h
         assert d.valores()["motor"] == ("gl" if hay_gl else "cpu")
         assert d.motor.model().item(0).isEnabled() == hay_gl
         assert ("No disponible: sin placa de video" in d.motor.itemText(0)) != hay_gl
+
+
+def test_la_calcomania_en_gris_dice_donde_se_agrega(ventana):
+    """P-660: decía «No disponible en OmniCAD», pero existe en Diseño."""
+    accion = next(a for a in ventana.cinta.no_disponibles if a.text() == "Calcomanía")
+    assert not accion.isEnabled() and "Diseño › Insertar › Calcomanía" in accion.toolTip()
+    assert "No disponible en OmniCAD" not in accion.toolTip()

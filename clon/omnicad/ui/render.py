@@ -1974,6 +1974,10 @@ class VentanaRender(QMainWindow):
             self._sincronizar_atajos_historial()
         self.cinta = CintaEspacio("RENDERIZAR", "RENDERIZAR", GRUPOS_RENDER, self.acciones, self)
         self.cinta.ir_a_diseno.connect(self.close)
+        for a in self.cinta.no_disponibles:             # P-660: existe, pero se agrega desde Diseño
+            if a.text() == "Calcomanía":
+                a.setToolTip("<b>Calcomanía</b><br>No disponible acá: se agrega desde Diseño › Insertar › Calcomanía "
+                             "y el render la muestra.")
         self.galeria = GaleriaRender(self)
         self.galeria.abrir.connect(self.abrir_render)
         self.galeria.guardar.connect(self.guardar_render)
