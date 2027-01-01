@@ -56,6 +56,7 @@ class Compuesta(Operacion):
             try:
                 op = self._armar(paso, estado, propios)
                 nombre = op.ETIQUETA
+                op.reparar_curvas = self.reparar_curvas     # B-2517: un compuesto guardado se calcula igual
                 antes = set(dict.keys(estado.cuerpos))
                 op.calcular(estado, ctx)
                 ahora = self._anotadas(estado)

@@ -799,6 +799,8 @@ class Documento:
         """B-118: como en Fusion, lo que combina sin objetos elegidos alcanza a lo que se veía al crear el paso. Lo
         oculto se anota en el paso: mostrar u ocultar después no cambia el resultado, y editarlo lo conserva."""
         vieja = next((o for o in self.operaciones if o.id == op.id), None)
+        # B-2517: crear un paso, o cambiarle algo, lo pasa a las reglas de hoy
+        op.reparar_curvas = not isinstance(op, OpBoceto) and (vieja is None or vieja.reparar_curvas or op.p != vieja.p)
         if vieja is not None:
             op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
             op.seguir = copy.deepcopy(vieja.seguir)

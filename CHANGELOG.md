@@ -20,7 +20,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ### Corregido
 - **Ensamblar:** al mover una unión, las piezas de un grupo rígido ya no se quedan quietas según el orden en que se crearon.
 - **Uniones:** una pieza agrupada y unida rígidamente a otra ya no se corre el doble al mover el mecanismo.
-- **Combinar y Dividir:** ya no pierden material en piezas con una falla de geometría, y Dividir parte piezas vaciadas que antes daban error. Si la herramienta no cortó nada o se lleva toda la pieza, lo dice; la que no cortó no desaparece.
+- **Cortar, unir e intersecar:** en cualquier herramienta ya no se pierde material en piezas con una falla de geometría.
+- **Combinar y Dividir:** se pueden partir piezas vaciadas que antes daban error. Si la herramienta no cortó nada o se lleva toda la pieza, lo dice; la que no cortó no desaparece.
 - **Vaciado:** ya sale cuando el espesor es justo la mitad de la pared entre un agujero y el borde, y los mensajes de error entran en un renglón y dicen qué hacer.
 - **Empalme por regla en bordes curvos:** si el radio no entra, lo dice en pocos segundos en vez de cortar el cálculo.
 - **Cortar y unir:** en piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.

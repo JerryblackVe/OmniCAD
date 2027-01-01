@@ -394,7 +394,9 @@ class Comando:
                     and _sin_tocar(getattr(ctx, "al_abrir", None), v)):
                 return ctx.op.copia()
             versiones = {k: v for k, v in ctx.op.p.items() if k.startswith("version_") and k not in VERSIONES_QUE_SE_RENUEVAN and k in clase.PARAMS}
-            return clase(ctx.op.id, ctx.op.nombre, ctx.op.suprimida, **{**versiones, **params})
+            nueva = clase(ctx.op.id, ctx.op.nombre, ctx.op.suprimida, **{**versiones, **params})
+            nueva.reparar_curvas = ctx.op.reparar_curvas     # B-2517: sin cambios, la receta queda igual
+            return nueva
         return clase(ctx.doc.nuevo_id(), self.nombre_nuevo(ctx), **params)
 
     def al_cerrar(self, ctx):

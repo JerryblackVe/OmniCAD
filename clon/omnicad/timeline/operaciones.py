@@ -128,6 +128,25 @@ class Cuerpo:
                       self.componente, self.origen, self.pose)
 
 
+_CURVAS = {}      # (forma, ¿reparar?) -> (forma reparada | None si es la misma, ¿dañada?): cada forma se mira una vez
+
+
+def _revisar_curvas(forma, reparar):
+    """`solidos_modificar.revisar_curvas` recordada (B-2517): (forma sana, ¿dañada?). Sin `reparar` solo mira; con él,
+    dañada=True es que no se pudo reparar."""
+    if not es_forma(forma):       # una malla o un cuerpo de plugin mal hecho
+        return forma, False
+    clave = (forma, reparar)
+    if clave not in _CURVAS:
+        from ..nucleo.solidos_modificar import revisar_curvas
+        sana, mal = revisar_curvas(forma, reparar)
+        if len(_CURVAS) >= 1000:    # retiene formas: acotado
+            _CURVAS.clear()
+        _CURVAS[clave] = (None if sana is forma else sana, mal)
+    sana, mal = _CURVAS[clave]
+    return (forma if sana is None else sana), mal
+
+
 HEREDABLES = ("apariencia", "acabado", "material")     # propiedades que una copia toma de su original
 
 
@@ -835,6 +854,9 @@ class Operacion:
         # B-2497: None en los pasos de antes y sin uniones; {} paso nuevo que no sigue a nadie; {"componente", "pose"}
         # el componente movido por una unión al que sigue la herramienta; {"aviso"} no se puede seguir
         self.seguir = None
+        # B-2517: repara las curvas de cara dañadas. False en los pasos guardados antes de la 0.5.6 (se calculan igual y
+        # solo avisan) y en los bocetos, que no hacen booleanas (`Documento._fijar_ocultos`)
+        self.reparar_curvas = self.TIPO != "boceto"
         # Pasos cuyos cuerpos modificó la última ejecución con objetivo "Automático": también son
         # dependencias (si no, se podría mover o borrar el cuerpo que esta operación corta o une).
         self._usados = set()
@@ -956,6 +978,12 @@ class Operacion:
             from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
             if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
                 raise ErrorOperacion(aviso)
+        # B-2517: punto común de todas las booleanas. Un paso nuevo trabaja sobre la forma reparada
+        entradas = {}                       # id -> (forma que había, la que recibe el paso, ¿dañada?)
+        for cid, c in dict.items(estado.cuerpos):
+            sana, mal = _revisar_curvas(c.forma, self.reparar_curvas)
+            entradas[cid] = (c.forma, sana, mal)
+            c.forma = sana
         antes = dict(dict.items(estado.cuerpos)) if es_tipo_plugin(self.TIPO) else None   # `dict.items`: no cuenta como leer todos
         try:
             with refs.anotar_dudas(ctx.avisos, self.nombre, ctx.historia):
@@ -972,6 +1000,19 @@ class Operacion:
             raise ErrorOperacion(str(e)) from e
         if self.activo and self.activo in estado.componentes:
             self._seguir_al_activo(estado, ctx)
+        self._cerrar_curvas(estado, ctx, entradas)
+
+    def _cerrar_curvas(self, estado, ctx, entradas):
+        """B-2517: lo que el paso no tocó queda como estaba. Lo que deja: un paso nuevo lo repara (así nace sano); uno de
+        antes no cambia nada. Avisa solo el paso donde el daño aparece (nuevo: si no se pudo reparar)."""
+        for cid, c in dict.items(estado.cuerpos):
+            antes, dada, mal = entradas.get(cid, (None, None, False))
+            if c.forma is dada:
+                c.forma = antes
+                continue
+            c.forma, queda = _revisar_curvas(c.forma, self.reparar_curvas)
+            if queda and not mal:
+                ctx.aviso(f"⚠ {c.nombre} está dañado: revisá el resultado")
 
     def _exigir_cuerpos_del_plugin(self, estado, antes):
         """B-1310: lo que un plugin deja en el modelo (cuerpos nuevos o con otra forma) tiene que ser una forma de verdad, válida,
@@ -1031,7 +1072,8 @@ class Operacion:
                 "params": copy.deepcopy(self.p), **({"ocultos": list(self.ocultos)} if self.ocultos else {}),
                 **({"activo": self.activo} if self.activo else {}),
                 **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {}),
-                **({"seguir": copy.deepcopy(self.seguir)} if self.seguir is not None else {})}
+                **({"seguir": copy.deepcopy(self.seguir)} if self.seguir is not None else {}),
+                **({"reparar_curvas": True} if self.reparar_curvas else {})}
 
 
 def _a_la_pose_de_antes(estado, comp, delta):
@@ -2198,7 +2240,7 @@ class OpCombinar(Operacion):
     PARAMS = {"objetivo": "", "herramientas": [], "operacion": "unir", "mantener": False, "holgura": "0 mm",
               "otra_pieza": "metalica", "version_holgura": 2, "version_combinar": 2}
     # B-2439: una receta guardada antes conserva el desfase de siempre; la rosca por fórmula entra solo si aquel falla
-    # version_combinar 2 (B-2586, B-2591): repara curvas dañadas, no consume la herramienta que no cortó y rechaza
+    # version_combinar 2 (B-2591): no consume la herramienta que no cortó y rechaza
     # la intersección sin volumen; lo guardado se calcula igual y solo avisa
     migrar_receta = _migrador("version_holgura", "version_combinar")
     EXPRESIONES = ("holgura",)          # P-156: Cortar con «Dejar holgura» agranda la herramienta antes de cortar
@@ -2242,13 +2284,8 @@ class OpCombinar(Operacion):
         from ..nucleo import solidos_modificar as sm
         nuevo = _version_de(self.p, "version_combinar") == 2
 
-        def revisada(c):
-            forma, danada = sm.revisar_curvas(c.forma, nuevo)
-            if danada:
-                ctx.aviso(f"⚠ {c.nombre} está dañado: revisá el resultado")
-            return forma
-        forma_objetivo = revisada(objetivo)
-        formas = {h.id: revisada(h) for h in herramientas}
+        forma_objetivo = objetivo.forma
+        formas = {h.id: h.forma for h in herramientas}
         holgura = ctx.evaluar(self.p.get("holgura") or "0 mm") if self.p["operacion"] == "cortar" else 0.0
         if holgura > 0:     # P-156: la herramienta que se conserva no cambia; se corta con su copia agrandada
             try:
@@ -2675,6 +2712,7 @@ def operacion_desde_dict(d):
     ocultos = d.get("ocultos")
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
     op.activo = d["activo"] if isinstance(d.get("activo"), str) else ""
+    op.reparar_curvas = d.get("reparar_curvas") is True
     op.pose_activo = _pose_de_archivo(d.get("pose_activo"))
     if isinstance(seguir := d.get("seguir"), dict):
         comp, pose = seguir.get("componente"), _pose_de_archivo(seguir.get("pose"))
