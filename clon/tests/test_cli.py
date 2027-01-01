@@ -451,3 +451,27 @@ def test_leer_brep_roto_no_silencia_el_resto_de_la_salida(tmp_path, capfd):
     sys.stdout.write("python\n")
     salida = capfd.readouterr().out
     assert "topology" not in salida and "despues" in salida and "python" in salida
+
+
+def test_render_usa_la_escena_de_render_y_call_render_image_no_deja_dos_archivos(pieza, tmp_path, capsys, monkeypatch):
+    """P-664: el atajo hacía una vista común y `call render_image path=…` dejaba otro PNG en la carpeta temporal."""
+    import tempfile
+
+    from PIL import Image
+    codigo, out, _ = correr(capsys, "call", "set_render_scene", "--doc", pieza, "background=color",
+                            "background_color=[0,1,0]", "ground=false")
+    assert codigo == 0, out
+    salida = tmp_path / "vista.png"
+    codigo, out, _ = correr(capsys, "render", pieza, salida, "--size", "64x48", "--json")
+    assert codigo == 0, out
+    with Image.open(salida) as im:
+        assert im.convert("RGB").getpixel((0, 0)) == (0, 255, 0)
+    vacia = tmp_path / "temporales"
+    vacia.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(vacia))
+    monkeypatch.chdir(tmp_path)
+    codigo, out, _ = correr(capsys, "call", "render_image", "--doc", pieza, "path=rel.png", "width=64", "height=48",
+                            "--json")
+    r = como_json(out)["result"]
+    assert codigo == 0 and not list(vacia.iterdir())
+    assert r["path"] == r["image"]["path"] == str((tmp_path / "rel.png").resolve())
