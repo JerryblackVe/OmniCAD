@@ -4,7 +4,7 @@
 sube ni baja sola («que el modelo quede en el lugar»). Todo con mouse y teclado simulados."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QEvent, QPointF, QRect, Qt
+from PySide6.QtCore import QEvent, QPointF, QRect, QSize, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -312,12 +312,33 @@ def test_deshacer_devuelve_tambien_la_cuenta_del_giro(abrir):
 
 def test_apoyar_no_queda_debajo_de_una_barra(abrir):
     v, _p, c = abrir()
+    for ancho, alto in ((1366, 768), (1024, 700)):
+        v.resize(ancho, alto)
+        QApplication.processEvents()
+        for vista in ("frente", "iso"):
+            c.tocar_parte(None)
+            _vista(v, vista)
+            c.elegir(PIEZA)
+            c.boton_frenar.setChecked(False)
+            _tocar(v, ARRIBA)
+            for grados in ("45", "180", "0"):
+                _teclear(v, c, grados)
+                puestos = [w.geometry() for w in (c.caja_medida, c.boton_apoyar_aviso) if w.isVisible()]
+                for r in (*c._cubierto(), c.barra.geometry()):
+                    assert not any(r.intersects(q) for q in puestos), (ancho, vista, grados, r, puestos)
+                assert all(v.visor.rect().contains(q) for q in puestos), (ancho, vista, grados, puestos)
+
+
+def test_ni_el_numero_ni_apoyar_quedan_debajo_de_la_barra_mover(abrir, monkeypatch):
+    v, _p, c = abrir()
     _vista(v, "iso")
     c.elegir(PIEZA)
     c.boton_frenar.setChecked(False)
     _tocar(v, ARRIBA)
     _teclear(v, c, "45")
-    assert c.aviso_cama
-    for r in c._cubierto():
-        assert not r.intersects(c.boton_apoyar_aviso.geometry()), (r, c.boton_apoyar_aviso.geometry())
-    assert v.visor.rect().contains(c.boton_apoyar_aviso.geometry())
+    for tapado in (c.caja_medida, c.boton_apoyar_aviso):      # la barra cae justo donde estaba cada uno
+        donde = tapado.geometry().topLeft()
+        monkeypatch.setattr(c, "_lugar_de_la_barra", lambda w, h, _d, donde=donde: QRect(donde, QSize(w, h)))
+        c.refrescar()
+        for w in (c.caja_medida, c.boton_apoyar_aviso):
+            assert not c.barra.geometry().intersects(w.geometry()), (c.barra.geometry(), w.geometry())

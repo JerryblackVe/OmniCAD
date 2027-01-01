@@ -1760,7 +1760,7 @@ class ControlMoverFacil(QObject):
                 r = QRect(clavo + QPoint(0, caja.height() + 6), total)
                 r.moveLeft(max(4, min(r.left(), v.width() - total.width() - 4)))
                 r.moveTop(max(4, min(r.top(), v.height() - total.height() - 4)))
-                if any(r.intersects(q) for q in self._cubierto()):       # «Apoyar» no queda debajo de una barra
+                if any(r.intersects(q) for q, p in zonas if p >= 100):   # «Apoyar» no queda debajo de una barra
                     r = self._colocar(total.width(), total.height(), caja.geometry(), zonas)
             else:
                 r = self._colocar(total.width(), total.height(), dibujo, [*zonas, (dibujo, 20)])
@@ -1798,10 +1798,9 @@ class ControlMoverFacil(QObject):
         tam = QSize(ancho, 2 * (self.dibujo.fontMetrics().height() + 16))     # y debajo, el aviso
 
         def sirve(r):
-            return (v.rect().contains(r) and not any(r.intersects(q) for q, _p in zonas[:tapas])
+            return (v.rect().contains(r) and not any(r.intersects(q) for q, p in zonas if p >= 100)  # lo que flota
                     and not self._tapa_la_pieza(r))
 
-        tapas = len(self._cubierto())           # las primeras zonas: lo que flota sobre el dibujo
         if self.parte["lugar"] is not None and sirve(r := QRect(clavo + self.parte["lugar"], tam)):
             return r.topLeft()
         punto, u = self.eje_de_la_parte()
