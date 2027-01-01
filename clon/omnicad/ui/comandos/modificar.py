@@ -1421,6 +1421,13 @@ class ApoyarEnPlano(Comando):
                 Casilla("juntos", "Mantener posición relativa", True)]
 
     def construir(self, v, ctx):
+        if ctx.op is None and not _cuerpos(v) and not ref1(v, "plano"):
+            # B-2583: «todos juntos» con una pieza ya en el piso no mueve nada y dejaba un paso vacío
+            zs = [z for z in map(OpApoyar._z_min, ctx.estado.cuerpos.values()) if z is not None]
+            if zs and abs(min(zs) if v.get("juntos", True) else max(zs, key=abs)) < 1e-6:
+                flota = any(z > 1e-6 for z in zs)
+                raise ErrorComando("Elegí la pieza que querés bajar al piso." if flota
+                                   else "Las piezas ya están apoyadas en el piso.")
         return self.crear_op(OpApoyar, v, ctx, cuerpos=_cuerpos(v), juntos=bool(v.get("juntos", True)),
                              plano=ref1(v, "plano"))
 
