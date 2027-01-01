@@ -597,10 +597,14 @@ class LienzoRender(Visor3D):
                 "dibujo": [("tris", self.triangulos_cuerpo(m["id"]), None, 0.35)],
                 "t": t, "punto": o + d * t, "cuerpo": m["id"]}
 
+    def mousePressEvent(self, e):
+        self._camara_al_apretar = self.camara_dict()
+        super().mousePressEvent(e)
+
     def mouseReleaseEvent(self, e):
         navegando = self._accion in ("orbita", "encuadre", "zoom")
         super().mouseReleaseEvent(e)
-        if navegando:
+        if navegando and self.camara_dict() != self._camara_al_apretar:
             self.navegacion_terminada.emit()
 
     def wheelEvent(self, e):
@@ -1908,6 +1912,7 @@ class VentanaRender(QMainWindow):
         self.lienzo.entidad_elegida.connect(self._clic_cuerpo)
         self.lienzo.clic_vacio.connect(self._clic_vacio)
         self.lienzo.estado_render.connect(self._estado_del_lienzo)
+        self.lienzo.navegacion_terminada.connect(self.cambiado)      # B-2524: la cámara se guarda con solo moverla
         self.panel_escena.set_escena(self.lienzo.escena)
         self.galeria.actualizar(self.renders)
         doc.suscribir(_Oyente(self))
@@ -2112,6 +2117,9 @@ class VentanaRender(QMainWindow):
         self._resaltar()
 
     def closeEvent(self, e):
+        if self.lienzo._t_rueda.isActive():      # se cierra antes de que venza la espera de la rueda
+            self.lienzo._t_rueda.stop()
+            self.cambiado.emit()
         self._cancelar_aspecto()
         super().closeEvent(e)
 
