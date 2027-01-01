@@ -20,7 +20,7 @@ import logging
 import time
 from contextvars import ContextVar
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAccessible, QColor, QKeySequence, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout,
                                QHBoxLayout, QHeaderView, QLabel, QLayout, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QScrollArea,
@@ -1832,6 +1832,13 @@ class PanelComando(QFrame):
     def _seccion_alternada(self, abierta):
         (_SECCIONES_ABIERTAS.add if abierta else _SECCIONES_ABIERTAS.discard)(self.comando.CLAVE)
         self._reubicar()                     # plegar no recalcula la vista previa: solo cambia lo que se ve
+        if abierta:
+            QTimer.singleShot(0, self, self._mostrar_seccion)
+
+    def _mostrar_seccion(self):
+        """Auditoría de Mover M4: en una ventana chica lo que se acaba de abrir quedaba abajo, sin verse."""
+        y = self.seccion.mapTo(self.desplazador.widget(), QPoint(0, 0)).y()
+        self.desplazador.verticalScrollBar().setValue(y)
 
     def _texto_valor(self, campo, valor):
         if isinstance(campo, Opciones):
