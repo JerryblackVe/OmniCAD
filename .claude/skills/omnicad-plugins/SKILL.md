@@ -1,6 +1,6 @@
 ---
 name: omnicad-plugins
-description: Hacer, empaquetar, instalar, probar y correr plugins de OmniCAD (CAD 3D paramétrico): plugins Python (.whl: herramientas, operaciones del timeline, paneles, tarjetas) y plugins nativos (.omplugin: motores EXE/ELF fuera de proceso, con Python o bibliotecas científicas incluidas, firma, GPU). Usala siempre que el pedido sea crear un plugin o complemento para OmniCAD, armar su paquete, revisar un .whl o .omplugin, correr o depurar una tarea de plugin, o 'make an OmniCAD plugin', 'pack a plugin', 'native engine for OmniCAD', 'extend OmniCAD'. NO la uses para modelar piezas (skill omnicad), para plugins de Fusion 360, Blender o Rhino, ni para arreglar el código del propio OmniCAD.
+description: "Hacer, empaquetar, instalar, probar y correr plugins de OmniCAD (CAD 3D paramétrico): plugins Python (.whl: herramientas, operaciones del timeline, paneles, tarjetas) y plugins nativos (.omplugin: motores EXE/ELF fuera de proceso, con Python o bibliotecas científicas incluidas, firma, GPU). Usala siempre que el pedido sea crear un plugin o complemento para OmniCAD, armar su paquete, revisar un .whl o .omplugin, correr o depurar una tarea de plugin, o 'make an OmniCAD plugin', 'pack a plugin', 'native engine for OmniCAD', 'extend OmniCAD'. NO la uses para modelar piezas (skill omnicad), para plugins de Fusion 360, Blender o Rhino, ni para arreglar el código del propio OmniCAD."
 ---
 
 # Plugins de OmniCAD

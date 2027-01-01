@@ -642,3 +642,22 @@ def test_en_el_appimage_registra_el_appimage_con_mcp(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "executable", "/tmp/.mount_ab12/usr/lib/omnicad/omnicad-cli")
     monkeypatch.setenv("APPIMAGE", "/home/ana/Aplicaciones/OmniCAD-0.1.0-x86_64.AppImage")
     assert cmd_setup._comando_mcp() == ("/home/ana/Aplicaciones/OmniCAD-0.1.0-x86_64.AppImage", ["mcp"])
+
+
+@pytest.mark.parametrize("carpeta", ["omnicad", *cmd_setup.HERMANAS, "omnicad-test"])
+def test_encabezado_de_cada_skill_es_yaml_valido(carpeta):
+    """Sin PyYAML: regla más estricta que YAML. Cada línea es `clave: valor`; el valor va entre comillas dobles o es
+    texto simple sin «: » ni « #» ni un signo inicial reservado (con eso Codex y OpenCode descartaban la skill)."""
+    bloque = _separar((REPO / ".claude" / "skills" / carpeta / "SKILL.md").read_text(encoding="utf-8"))[0]
+    claves = {}
+    for linea in bloque.splitlines():
+        m = re.fullmatch(r"(?:  )?([A-Za-z][\w/-]*):(?: (.*))?", linea)
+        assert m, f"línea que no es `clave: valor`: {linea[:60]}"
+        valor = (m.group(2) or "").strip()
+        if valor.startswith('"'):
+            valor = json.loads(valor)
+        else:
+            assert not re.search(r": | #|:$", valor) and not re.match(r"""[-?:,\[\]{}#&*!|>'%@`]""", valor), \
+                f"`{m.group(1)}` tiene que ir entre comillas dobles"
+        claves[m.group(1)] = valor
+    assert claves["name"] == carpeta and 0 < len(claves["description"]) <= 1024     # tope de la especificación
