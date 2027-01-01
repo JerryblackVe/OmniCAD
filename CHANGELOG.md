@@ -9,6 +9,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
+- **Avisos de impresión:** Vaciado avisa si la pared es muy fina y ofrece una que sale; Empalme avisa si el borde redondo apoya en la cama y ofrece un chaflán.
 - **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.
 - **Render, filamentos:** tres aspectos para ver la pieza como sale de la impresora: PLA mate, PLA seda y PETG translúcido.
 - **Render sin placa de video:** la Configuración de escena muestra una vista previa de cómo va a quedar.
@@ -23,6 +25,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
+- **Mover/copiar:** flechas más grandes, con un color por dirección y un solo número al arrastrar; avanza de a 1 mm y 15°, y las piezas frenan al tocarse. Con Ctrl se mueve fino y sin freno.
+- **Alinear:** arrima la pieza sin correrla al centro; «Centrar en la otra cara» está en «Más opciones».
+- **Cortar y unir, tarjeta:** escribe el nombre de la unión y cuántos conectores van por parte; si elegís los puntos, esconde Cantidad y Separación.
 - **Render:** los botones llevan su nombre, sus atajos se eligen en Preferencias y cada control explica qué hace; recuerda tamaño, calidad, motor y carpeta; Esc cierra la escena y un clic elige el entorno.
 - **Acomodar para imprimir:** se ve dónde va cada pieza antes de aceptar; «Llenar la placa» mete más piezas redondas; los avisos dicen qué pieza no entra, por qué no entran más y cuándo se guardó.
 - **Patrones PRO:** repetir agujeros y cortes es mucho más rápido (48 agujeros: de 6,2 a 0,6 s) y las flechas dejan medidas redondas.

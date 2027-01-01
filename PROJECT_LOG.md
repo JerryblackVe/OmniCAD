@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · Ocho muestras más, aprobadas por Gerardo («si»).** P-706 a P-709, H-127, H-128, P-732 a P-734 (`item/MOD2-056`) y P-687, P-696, P-697 (`item/PLUG3-056`). Avisos con boquilla 0,4 y cama 256 fijas. Sin Windows ni mouse real.
 - **2027-01-01 · Plugins, auditoría (0.5.6).** Cortar y unir 2.1.8, Anotaciones 1.0.7 y Trazador 1.4.6: B-2559, B-2560, B-2562, B-2563, B-2565, B-2567, B-2570, B-2571, B-2573, P-686, P-688 y P-703. B-2566 cambia de causa: es la extrusión con pared fina. Sin Windows.
 - **2027-01-01 · Muestras aprobadas por Gerardo («Ok»), en la 0.5.6.** Render (P-661 a P-663, P-665 a P-668, P-670, P-671), Patrones PRO 1.18.0 y Organizador 0.5.10 (B-2551 a B-2555, B-2577, B-2579, P-681 a P-683, P-692 a P-694, P-704), B-2446 y P-746. 497 archivos verdes, más los dos plugins. Sin Windows.
 - **2027-01-01 · Mover y Modificar, auditoría (0.5.6).** B-2582, B-2583, B-2584, B-2594 y B-2595, cada una con su prueba. Solo para agentes por ahora: H-127, H-128, P-709 y P-732 a P-734; sus tarjetas, con P-706 a P-708, esperan el OK de Gerardo (`item/MOD2-056`). Sin Windows.
