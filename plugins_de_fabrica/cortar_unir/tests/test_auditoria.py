@@ -131,3 +131,10 @@ def test_p688_un_texto_en_una_medida_dice_cual(activo):  # noqa: F811
 def test_p697_una_cara_de_la_pieza_dice_que_hacer():
     with pytest.raises(m.ErrorMotor, match="Es una cara de la pieza"):
         m.dividir(caja(120, 60, 40), (60, 0, 20), (1, 0, 0), "clavija_suelta", 8, 8, 0.1)
+
+
+@pytest.mark.parametrize("cantidad", [1, 2, 4])
+def test_p687_los_conectores_quedan_centrados_y_simetricos(cantidad):
+    r = m.dividir(caja(120, 60, 40), (0, 0, 0), (1, 0, 0), "clavija_suelta", 8, 6, 0.1, cantidad)
+    assert len(r.centros) == cantidad
+    assert [sum(c[k] for c in r.centros) / cantidad for k in (1, 2)] == pytest.approx([0, 20], abs=1e-6)

@@ -768,10 +768,16 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                         lugares = _fila(segs, centro_s, eje, cantidad, distancia, pz.radio + PARED_MIN) or None
                     else:
                         lugares = None
-                        if cantidad > 2:                    # tres o más: primero en fila pareja a lo largo de la sección
-                            paso = ((u1 - u0) if eje == 0 else (v1 - v0)) / cantidad
-                            fila = _fila(segs, centro_s, eje, cantidad, paso, m) if paso >= separacion else []
-                            lugares = fila if len(fila) == cantidad else None
+                        parejo = ((u1 - u0) if eje == 0 else (v1 - v0)) / cantidad
+                        if version >= 2:        # P-687: primero en fila pareja, centrada: uno va al medio y dos, simétricos
+                            pasos = (max(parejo, separacion), separacion)
+                        else:                   # un paso de antes: solo con tres o más
+                            pasos = (parejo,) if cantidad > 2 and parejo >= separacion else ()
+                        for paso in pasos:
+                            fila = _fila(segs, centro_s, eje, cantidad, paso, m)
+                            if len(fila) == cantidad:
+                                lugares = fila
+                                break
                         lugares = lugares or _repartir(pu, pv, dentro, dist, m, separacion, centro_s, cantidad)
                 if lugares is None:
                     break
