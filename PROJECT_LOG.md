@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · P-669, miniatura en el 3MF.** 256 px, tope de 3 s y 1,5 M triángulos; si falla se exporta igual. `test_miniatura_3mf.py`. Sin mirar en el explorador ni en un laminador.
 - **2027-01-01 · Traspaso Chat maestro OmniCAD.** 0.5.5 publicada. La 0.5.6 se arma en `item/V056`; detalle al día en `~/coordinador/decisiones_14.md`. Espera el sí de Gerardo a 6 muestras (P-701/692/682, B-2446, P-746, P-663, P-665). Mover fácil no entra hasta que la apruebe. Siguen agentes en MOD2, PLUG3 y AUD-MOVERFACIL.
 - **2027-01-01 · Rosca, auditoría (0.5.6).** B-2440 (rayos en la comprobación de la booleana), B-2441, B-2443, B-2444, B-2445 y B-2448, cada una con su test_b24xx; B-2446 por API y B-2447 en parte. B-530 no se tocó: los casos conocidos de Fusion se contradicen. Sin Windows.
 - **2027-01-01 · Asistente, auditoría.** B-2546 (Parcial): con OpenCode 2 el esfuerzo va en `-m modelo#variante` y las variantes salen de `opencode api` (test_asistente_opencode_falla.py). B-2542 cerrada: en la VM la barra es oscura. P-678 cerrada: `auth list` frenaría pedidos que andan.
