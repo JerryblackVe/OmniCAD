@@ -1136,6 +1136,21 @@ class MoverCopiar(Comando):
     TARJETA_SIN_TAPAR = True     # B-1200: en una ventana chica la tarjeta no nace sobre la pieza que se mueve
     verificar = staticmethod(_con_cuerpos)
 
+    def al_elegir(self, panel, clave):
+        """P-709: en «Punto a posición» la posición nace donde está el punto elegido, no en 0, 0, 0 (se iba al origen)."""
+        v = panel.valores
+        puesta = getattr(panel, "_posicion_puesta", None)      # otro punto la vuelve a poner, salvo que se haya escrito
+        if clave != "origen" or v.get("tipo") != "punto_a_posicion" or not v.get("origen") or not (
+                [v.get(k) for k in "xyz"] == puesta or all(str(v.get(k) or "0 mm").strip() in ("0", "0 mm") for k in "xyz")):
+            return
+        try:
+            punto = ent.como_punto(ent.resolver(v["origen"][0]["ref"], panel.ctx.estado))
+        except ent.ErrorReferencia:
+            return
+        for k, x in zip("xyz", punto, strict=True):
+            panel.set_valor(k, f"{round(float(x), 4) + 0.0:g} mm")
+        panel._posicion_puesta = [v.get(k) for k in "xyz"]
+
     def dibujo_ayuda(self, v):
         return v.get("tipo") or "libre"      # P-462: el «?» muestra el dibujito del tipo elegido
 
@@ -1538,6 +1553,8 @@ class Alinear(Comando):
         return [Opciones("objeto", "Objeto", {"cuerpos": ("Cuerpos", "cuerpo"), "componentes": "Componentes"}, avanzado=True),
                 Seleccion("origen", "Desde", geom),
                 Seleccion("destino", "A", geom), Casilla("voltear", "Voltear"),
+                Casilla("centrar", "Centrar en la otra cara", False, avanzado=True,
+                        ayuda="Marcado, la pieza queda centrada sobre el destino. Sin marcar, solo se arrima hasta tocarlo."),
                 Opciones("angulo", "Girar", giros), Casilla("copiar", "Crear copia", avanzado=True),
                 Seleccion("cuerpos", "Otros cuerpos", {"cuerpo"}, minimo=0, maximo=None,
                           ayuda="Se alinean junto con el cuerpo de «Desde». Sin selección: solo ese.")]
@@ -1557,7 +1574,7 @@ class Alinear(Comando):
         if not cuerpos:
             raise ErrorComando("«Desde» no es un cuerpo: usá «Otros cuerpos».")
         return self.crear_op(OpAlinear, v, ctx, cuerpos=cuerpos, otros_cuerpos=otros, componentes=componentes,
-                             origen=origen, destino=ref1(v, "destino"), voltear=v["voltear"],
+                             origen=origen, destino=ref1(v, "destino"), voltear=v["voltear"], centrar=bool(v.get("centrar")),
                              copiar=v["copiar"], angulo=a if (a := float(v["angulo"])) % 1 else int(a))
 
     def desde_op(self, op, ctx):
@@ -1574,7 +1591,7 @@ class Alinear(Comando):
                 otros = [representantes[c] for c in componentes if c in representantes]
             else:
                 otros = [c for c in op.p["cuerpos"] if c != duena]
-        return dict(op.p, cuerpos=_hits_cuerpos(otros, ctx.estado),
+        return dict(op.p, cuerpos=_hits_cuerpos(otros, ctx.estado), centrar=op.p.get("centrar", True),
                     objeto="componentes" if componentes else "cuerpos",
                     origen=_hit1(origen, ctx.estado), destino=_hit1(op.p["destino"], ctx.estado),
                     angulo=f"{float(op.p.get('angulo') or 0):g}")
