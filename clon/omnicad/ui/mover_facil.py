@@ -410,6 +410,10 @@ class ControlMoverFacil(QObject):
         cara = self._cara_tocada()
         boceto = self._boceto_de(primero)
         self.menu_que.clear()
+        if not quieta and self.fija is None:        # todo gris sin explicación parecía roto
+            self.menu_que.addAction("No disponible: aceptá o deshacé lo movido").setEnabled(False)
+        elif not quieta:
+            self.menu_que.addAction("No disponible: estás editando un paso").setEnabled(False)
         for texto, ayuda, motivo, hacer in (
                 ("La pieza", "Mover solo esta pieza", "" if quieta else movido,
                  lambda: self.elegir(primero, solo=True)),

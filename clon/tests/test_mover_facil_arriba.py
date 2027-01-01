@@ -21,3 +21,12 @@ def test_las_dos_puntas_de_la_flecha_quedan_fuera_del_punto(abrir):
     cola = base - u * 13                                 # hasta donde llega la punta de atrás
     d = cola - c.asas["punto"]
     assert np.hypot(d.x(), d.y()) > 12
+
+
+def test_con_algo_pendiente_el_menu_dice_por_que_esta_gris(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    c.escribir(np.array([5.0, 0, 0, 0, 0, 0]))
+    c.armar_menu_que()
+    primera = c.menu_que.actions()[0]
+    assert primera.text().startswith("No disponible: aceptá") and not primera.isEnabled()
