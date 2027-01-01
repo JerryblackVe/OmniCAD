@@ -6,7 +6,9 @@ Equivalencia con Fusion 360: `ExportManager.createSTLExportOptions / createOBJEx
 createSTEPExportOptions` y `ImportManager.createSTEPImportOptions` (informe_analisis.md §3.5).
 STL y OBJ son mallas (se teselan desde el B-rep); STEP conserva el B-rep exacto.
 """
+import io
 import math
+import time
 from functools import partial
 from pathlib import Path
 
@@ -305,6 +307,43 @@ def rutas_malla(cuerpos, ruta, *, formato=None, estructura="un_archivo"):
             for i, c in enumerate(lista, 1)]
 
 
+TOPE_MINIATURA_S = 3.0            # pasado este tiempo, el 3MF sale sin miniatura
+TOPE_MINIATURA_TRIANGULOS = 1_500_000     # ~3,5 s solo en dibujar: ni se intenta
+
+
+def _miniatura_3mf(mallas, colores, limite, lado=256):
+    """PNG de las piezas vistas en isométrica, con fondo transparente, o None si tarda demasiado o falla: la
+    miniatura nunca frena ni rompe la exportación."""
+    try:
+        if time.monotonic() >= limite or sum(len(m.caras) for m in mallas) > TOPE_MINIATURA_TRIANGULOS:
+            return None
+        from PIL import Image
+
+        from ..api.herramientas_inspeccion import _camara, _esquinas
+        from ..nucleo import render_cpu as rc
+        objetos, cajas = [], []
+        for m, color in zip(mallas, colores or [None] * len(mallas), strict=True):
+            tris = m.vertices[m.caras]
+            if not len(tris):
+                continue
+            n = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])   # planas: las suaves rayan los cilindros
+            n = np.repeat(n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None], 3, axis=0)
+            objetos.append({"v": tris.reshape(-1, 3), "n": n, "color": color or rc.ACERO, "acabado": {"metalico": 0.0, "rugosidad": 0.7}})   # mate: se lee
+            cajas.append((tris.min((0, 1)), tris.max((0, 1))))
+        if not objetos:
+            return None
+        escena = rc.escena_normalizada({"sombras": False, "oclusion": False, "reflejos": False, "suelo": False,
+                                        "exposicion": -1.2})
+        cam, _ = _camara((1.0, -1.0, 1.0), _esquinas(cajas), 1.0, rc.focal_a_fov(escena["focal"]))
+        rgba = rc.renderizar(objetos, cam, escena, lado, lado, 2, fondo_transparente=True, mosaico=256,
+                             progreso=lambda _f: time.monotonic() < limite)
+        buf = io.BytesIO()
+        Image.fromarray(rgba).save(buf, "PNG")
+        return buf.getvalue()
+    except Exception:   # RenderCancelado, MemoryError o lo que sea: se exporta igual
+        return None
+
+
 def exportar_malla(cuerpos, ruta, deflexion=0.02, *, formato=None, unidades="mm", estructura="un_archivo",
                    refinamiento="personalizado", desviacion=None, angulo=ANGULO_MALLA,
                    longitud_maxima=0.0, relacion_aspecto=0.0, sobrescribir=True, propiedades=None, avisos=None):
@@ -329,12 +368,14 @@ def exportar_malla(cuerpos, ruta, deflexion=0.02, *, formato=None, unidades="mm"
     _avisar_huecos(huecos, propiedades, avisos)
     datos = list(zip(mallas, *_nombres_y_colores(lista, propiedades), strict=True))
     lotes = [[d] for d in datos] if estructura == "uno_por_cuerpo" else [datos]
+    limite = time.monotonic() + TOPE_MINIATURA_S       # uno solo para todos los archivos de esta exportación
     for destino, lote in zip(rutas, lotes, strict=True):
         partes, nombres, colores = (list(x) for x in zip(*lote, strict=True))
         opciones = {"unidades": UNIDADES_MALLA[unidades]}
         extension = destino.suffix.lower()
         if extension == ".3mf":
-            malla.escribir_3mf(partes, destino, nombres=nombres, colores=colores, **opciones)
+            malla.escribir_3mf(partes, destino, nombres=nombres, colores=colores,
+                               miniatura_png=_miniatura_3mf(partes, colores, limite), **opciones)
         elif extension == ".obj":
             malla.escribir_obj(partes, destino, nombres=nombres, colores=colores, **opciones)
         elif extension == ".stl":
