@@ -55,6 +55,7 @@ BORDE_ESFERA = (0.35, 0.35, 0.37)
 ROJO_PREVIA = estilo_asas.fabrica("previa_corte")       # vista previa de lo que se corta (agujero), el de fábrica
 
 TOL_PX = 9.0                           # distancia del cursor a un asa para tomarla
+MARGEN_TRIADA_PX = 3.0                 # P-708: lo que la tríada perdona de más
 ENGANCHE_PX = 14.0                     # distancia del cursor a un punto de enganche (snap) para engancharse
 LARGO_FLECHA, LARGO_PUNTA, RADIO_PUNTA = 70.0, 18.0, 6.5     # píxeles
 LARGO_TRIADA = 120.0
@@ -1493,9 +1494,8 @@ def asas_imagen(pl, dx, dy, escala=True, volteo=("voltear", "voltear_v")):
 class Triada(Manipulador):
     """Tríada de Mover/copiar en `centro`, alineada con los ejes del diseño. `claves`: campos de
     traslación X/Y/Z; `giros`: campos de giro alrededor de X/Y/Z (None = sin arcos). `compacta`: la de Mover/copiar de
-    Fusion (P-151): flechas chicas y grises, para que los anillos de giro queden por afuera."""
+    Fusion (P-151): flechas chicas, para que los anillos de giro queden por afuera; con color por eje (P-708)."""
     ident = "triada"
-    GRIS = (0.84, 0.85, 0.87)
 
     def __init__(self, centro, claves=("dx", "dy", "dz"), giros=("rx", "ry", "rz"), planos=True, esfera=True, ejes=None, solo_giros=False,
                  compacta=False, imanes=()):
@@ -1507,7 +1507,7 @@ class Triada(Manipulador):
         self.compacta = compacta
         # largo, desde dónde arranca la flecha y dónde van los cuadraditos (fracciones del largo), punta, radio de la esfera
         self.largo, self.desde, self.cuadro, self.punta, self.r_esfera = (
-            (55.0, 0.55, (0.22, 0.48), (11.0, 5.0), 4.0) if compacta else
+            (64.0, 0.55, (0.22, 0.48), (15.0, 7.0), 6.0) if compacta else
             (LARGO_TRIADA, 0.2, (0.24, 0.40), (LARGO_PUNTA, RADIO_PUNTA), 7.0))
         self.planos, self.esfera, self.solo_giros = planos and not solo_giros, esfera, solo_giros
         self.ejes = np.identity(3) if ejes is None else np.asarray(ejes, float)      # filas: X, Y, Z de la tríada
@@ -1563,9 +1563,9 @@ class Triada(Manipulador):
         prims = []
         for sub, poli in partes:
             tipo, i = sub
-            color = self.GRIS if self.compacta else colores_boceto.rgb(("triada_x", "triada_y", "triada_z")[i])
+            color = colores_boceto.rgb(("triada_x", "triada_y", "triada_z")[i])      # P-708: un color por eje
             if activo == sub:
-                color = AnilloAngulo.AZUL_ASA if self.compacta else _aclarar(color, 0.5)
+                color = _aclarar(color, 0.5)
             if tipo == "eje":
                 e = self._dir(g, i)
                 cuello = c + e * (L - largo_punta * k)
@@ -1679,7 +1679,15 @@ class Triada(Manipulador):
                 d = float(np.linalg.norm(s[0] - q)) - self.r_esfera
                 if d < mejor[0] or d <= 0:
                     mejor = (max(d, 0.0), ("esfera", 0))
-        return mejor
+        return max(mejor[0] - MARGEN_TRIADA_PX, 0.0), mejor[1]      # P-708: se agarra sin tanta puntería
+
+    def etiqueta(self, g):
+        """P-708: arrastrando un cuadradito o la bolita, cuánto se movió (las flechas y los aros ya tienen su caja)."""
+        a = g._arrastre
+        if a is None or a["m"].ident != self.ident or (a.get("sub") or ("",))[0] not in ("plano", "esfera"):
+            return None
+        movidos = [f"{n} {g.valor(k):g} mm" for n, k in zip("XYZ", self.claves, strict=True) if k and abs(g.valor(k)) > 1e-9]
+        return (" · ".join(movidos), self.centro) if movidos else None
 
     def _valores(self, g, claves):
         return np.array([g.valor(k) for k in claves], float)
@@ -1751,7 +1759,7 @@ class Triada(Manipulador):
 
     def cajas(self, g, arrastre):
         k = self.esc(g, self.centro)
-        if self.compacta and (arrastre is None or arrastre[0] == "eje") and any(
+        if self.compacta and arrastre is None and any(      # P-708: arrastrando, solo el número de lo que se agarró
                 abs(g.valor(c)) > 1e-9 for c in self.claves if c is not None):
             # P-489: como Fusion, los 3 campos (X, Y, Z) pegados a sus flechas mientras hay un movimiento
             frente = self._eje_de_frente(g)
@@ -1785,7 +1793,8 @@ def _con_estilo(prims, grupo):
         if grupo == "anillo":
             cambia = {AnilloAngulo.AZUL: c, AnilloAngulo.AZUL_EN_OSCURO: c, AnilloAngulo.AZUL_ASA: c}
         else:
-            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c), Triada.GRIS: c}      # B-1191: la tríada compacta también
+            cambia = {AMARILLO: c, AMARILLO_ACTIVO: _aclarar(c),       # B-1191: la tríada compacta también
+                      **{tuple(colores_boceto.rgb(f"triada_{n}")): c for n in "xyz"}}
         prims = [p if p[2] is None else (p[0], p[1], cambia.get(tuple(p[2]), p[2]), *p[3:]) for p in prims]
     if op < 1.0:
         prims = [_con_alfa(p, op) for p in prims]
@@ -2215,7 +2224,7 @@ class GestorManipuladores(QObject):
         if q is None:
             self._saltos.hide()
             return
-        self._saltos.move(round(q.x() - self._saltos.width() / 2), round(q.y()) + 30)
+        self._saltos.move(round(q.x() - self._saltos.width() / 2), round(q.y() + tri.largo) + 16)      # P-708: bajo las flechas
         self._saltos.show()
 
     def mostrar_previa(self, prims):

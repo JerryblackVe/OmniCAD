@@ -344,9 +344,11 @@ def test_la_triada_mueve_un_cuerpo(app_qt):
     assert triada.centro == pytest.approx((10, 10, 10))           # pivote: centro del cuerpo
     gestor = panel.manipuladores
     k = gestor.escala(triada.centro)
-    # P-151: como Fusion, las flechas son chicas y grises y los anillos de giro quedan por afuera
+    # P-151: como Fusion, las flechas quedan chicas (P-708: con color) y los anillos de giro quedan por afuera
     assert triada.compacta and triada.largo * 1.2 < mp.AnilloAngulo.RADIO
-    assert all(p[2] == triada.GRIS for p in triada.dibujar(gestor, None) if p[0] == "tris")
+    from omnicad.ui import colores_boceto                          # P-708: un color por eje
+    ejes = {tuple(colores_boceto.rgb(f"triada_{n}")) for n in "xyz"}
+    assert {tuple(p[2]) for p in triada.dibujar(gestor, None) if p[0] == "tris"} >= ejes
     # flecha X: se arrastra a lo largo de su dirección en pantalla
     a, b = gestor.pantalla([triada.centro + [30 * k, 0, 0], triada.centro + [40 * k, 0, 0]])[0]
     d = (b - a) / np.linalg.norm(b - a)
