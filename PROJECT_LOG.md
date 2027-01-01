@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · Mover fácil «pieza limpia» (rama de prueba).** Asas al tocar, «Llevar a…», Ctrl+Z por gesto, conjunto y varias piezas. Cierra B-2597, B-2599 (arco en vez de aros) y P-735; B-2606 parcial. `test_mover_facil.py` 132 OK.
 - **2027-01-01 · Mover fácil (rama de prueba).** B-2598 (sigue apoyada al girar), B-2600 (números sin negativos, la barra dice lo girado) y B-2601 (flecha por la vertical de la pieza); `test_mover_facil.py`, 489 passed con los relacionados. Falta: P-735 (espera OK) y medir el arrastre con la máquina libre.
 - **2026-12-31 · Prueba omnicad-test: Mover fácil con el video de Gerardo.** 83 cuadros, ventana Linux y mouse real en Windows (VM 2223) sobre 740f0d1e7. Altas B-2597 a B-2601 y P-735. `docs/auditorias/mover_facil_2026-12-31.md`; datos en ~/coordinador/mover_facil/.
 - **2027-01-01 · Traspaso Chat maestro OmniCAD.** 0.5.5 = 99ac2af9f (`rel/0.5.5`), probada entera: falta solo el sí de Gerardo; etiqueta y push los hace el Organizador. 0.5.6 = `item/V056`, Linux 1599 en verde; sigue P-731 en Windows (con la 0.5.5 publicada) y después la suite de Windows. Detalle y preguntas abiertas: `~/coordinador/decisiones_14.md`.
@@ -3340,6 +3341,7 @@ OmniCAD · Ensamblar resto (E5, 2026-12-12)
 - **2026-12-10 · P-396.** Motor externo en cualquier lenguaje (SDK 1.15): `sdk.OperacionMotor` (`sdk_motor.py`), ejemplo `11_motor_externo` (Python y Rust), cálculo en el proceso aparte. `test_sdk_motor` 12 OK, `test_sdk_*` verdes, ruff limpio. En `item/P-396`, sin push ni merge.
 
 ## Lecciones aprendidas
+- [2027-01-01] Para resaltar caras de una malla sobre la vista 3D usar `visor.set_capa` (GPU), no pintar triángulo por triángulo con QPainter. · Evidencia: arrastrar la flecha de un lado de placa con 600 aristas pasó de 555 a 47 ms (`ui/mover_facil.py` `_pintar_partes`).
 - [2026-12-28] Un control más estricto se prueba también contra lo que ANTES salía bien, en X, Y y Z, girado y con cortes en serie: puede volver error uno bueno. · Evidencia: 717cf665, guitarra de 1 mm, B-2425.
 - [2026-12-28] Comparar entradas y resultado con la misma clase de cara: el lector de rayos pierde cruces sobre la pared desfasada. · Evidencia: `_rayos_desmienten`, 962cc5db.
 - [2026-12-28] Que dos vías del kernel den lo mismo no prueba que esté bien: comprobar contra las entradas y contra la malla fina (5 % de tolerancia tapó errores de 4 %). · Evidencia: B-2413, trébol.

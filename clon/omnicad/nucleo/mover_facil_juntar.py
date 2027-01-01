@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-«Juntar» y el punto de giro de «Mover fácil»: qué se puede tocar de una pieza (esquinas, bordes, caras, redondos) y
+«Llevar a…» de «Mover fácil»: qué se puede tocar de una pieza (esquinas, bordes, caras, redondos) y
 cómo moverla para que dos de esas partes queden juntas. Sin Qt.
 
 Una parte («rasgo») es un dict: `clase` "punto" | "linea" (borde recto o eje) | "plano" (cara), el punto `p`, la

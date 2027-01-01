@@ -781,7 +781,7 @@ def test_doble_clic_en_el_historial_abre_mover_facil(abrir):
     v.editar_operacion(op.id)
     QApplication.processEvents()
     p = v.panel
-    assert p.etiquetas["dx"].text() == "Corrido a la izquierda" and p.widgets["dx"].text() == "10 mm"
+    assert p.etiquetas["dx"].text() == "A la izquierda" and p.widgets["dx"].text() == "10 mm"
     _escribir_en_tarjeta(p, "dx", "-30")                          # en contra de la palabra: 30 a la derecha
     p.aceptar()
     QApplication.processEvents()
@@ -1048,8 +1048,8 @@ def test_sin_negativos_la_palabra_dice_el_lado(abrir):
     _v, p, c = abrir()
     c.elegir(PIEZA)
     c.escribir(np.array([-29.0, -12, 0, 0, 0, 0]))
-    assert _fila(p, "dx") == ("Corrido a la izquierda", "29 mm")
-    assert _fila(p, "dy") == ("Corrido hacia adelante", "12 mm")
+    assert _fila(p, "dx") == ("A la izquierda", "29 mm")
+    assert _fila(p, "dy") == ("Hacia adelante", "12 mm")
     p._calcular_previa()
     assert np.allclose(c.pos[:2], [-29, -12]), "leer la tarjeta no cambia el lado"
     _escribir_en_tarjeta(p, "dx", "40")
@@ -1057,7 +1057,7 @@ def test_sin_negativos_la_palabra_dice_el_lado(abrir):
     _escribir_en_tarjeta(p, "dx", "-5")                    # en contra de la palabra: pasa al otro lado
     assert c.pos[0] == 5
     c.completar()
-    assert _fila(p, "dx") == ("Corrido a la derecha", "5 mm")
+    assert _fila(p, "dx") == ("A la derecha", "5 mm")
 
 
 @pytest.mark.parametrize("eje,grados,clave,fila", [
@@ -1472,3 +1472,85 @@ def test_el_dibujo_abre_el_boceto_con_mover(abrir):
     _menu(c)["El dibujo"].trigger()
     QTest.qWait(50)
     assert v.panel is None and v.modo_boceto.activo and v.modo_boceto.lienzo.herramienta == "mover"
+
+
+def test_tocar_afuera_saca_el_asa_sin_mover(abrir):
+    v, _p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    _tocar(v, (76, -4, 15))
+    assert c.parte is not None
+    _tocar(v, (40, -60, 0))                                          # la cama vacía
+    assert c.parte is None and not c.asas and not c.pendiente()
+
+
+@pytest.mark.parametrize("azimut,elevacion", [(40, 30), (170, 60), (-100, 20)])
+def test_con_la_camara_girada_se_toca_lo_que_se_ve(abrir, azimut, elevacion):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    _iso(v)
+    v.visor.azimut, v.visor.elevacion = azimut, elevacion
+    v.visor.camara_cambiada.emit()
+    QTest.qWait(20)
+    ojo = -np.array(v.visor.rayo(v.visor.proyectar((80, 0, 7.5)))[1])  # de la pieza hacia quien mira
+    k = int(np.argmax(np.abs(ojo[:2])))                              # el costado que más se ve
+    centro = np.array([80.0, 0, 7.5])
+    centro[k] += np.sign(ojo[k]) * 10
+    _tocar(v, tuple(centro + (3 * (k == 1), 3 * (k == 0), 0)))
+    assert c.parte["tipo"] == "lado" and np.isclose(c.parte["r"]["d"][k], np.sign(ojo[k]))
+    assert c.asas["flecha"] and c.asas["arco"]
+
+
+@pytest.mark.parametrize("ancho,alto", [(1280, 720), (1400, 850)])
+def test_la_barra_no_queda_detras_del_navegador_con_letra_grande(abrir, ancho, alto):
+    v, _p, c = abrir()
+    v.resize(ancho, alto)
+    c.barra.setStyleSheet("QToolButton { font-size: 20px; padding: 6px 14px; }")    # como con la letra al 150 %
+    QTest.qWait(50)
+    c.elegir(PIEZA)
+    _iso(v)
+    c.refrescar()
+    assert not [r for r in c._cubierto() if r.intersects(c.barra.geometry())], (c.barra.geometry(), c._cubierto())
+
+
+@pytest.mark.parametrize("vista,punto", [("frente", (83, -10, 7)), ("derecha", (90, 3, 7)), ("arriba", (83, 3, 15))])
+def test_en_las_vistas_rectas_el_asa_esta_a_la_vista(abrir, vista, punto):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    v.visor.vista(vista)
+    v.visor.objetivo, v.visor.distancia = np.array([50.0, 0, 5]), 250.0
+    v.visor.camara_cambiada.emit()
+    QTest.qWait(400)                                                 # la vista llega animada
+    _tocar(v, punto)
+    assert c.parte["tipo"] == "lado"
+    for asa in ("flecha", "arco"):
+        pts = c.asas[asa]
+        assert max(np.hypot(q.x() - pts[0].x(), q.y() - pts[0].y()) for q in pts) > 40, asa
+
+
+def test_editar_no_pierde_la_pieza_del_paso_que_quedo_oculta(abrir):
+    v, p, c = abrir()
+    c.elegir(BASE, ids=[BASE, PIEZA])
+    c.escribir(np.array([0.0, 30, 0, 0, 0, 0]))
+    p.aceptar()
+    op = v.doc.operaciones[-1]
+    v.mostrar_elementos([BASE], False)
+    v.editar_operacion(op.id)
+    QApplication.processEvents()
+    c = v.panel.comando.control
+    assert c.grupo == [PIEZA] and sorted(c.todos) == [BASE, PIEZA]
+    c.escribir(c.pos + (5, 0, 0, 0, 0, 0))
+    v.panel.aceptar()
+    assert sorted(v.doc.operaciones[-1].p["cuerpos"]) == [BASE, PIEZA]
+
+
+def test_ctrl_z_en_medio_de_un_arrastre_no_cierra_la_herramienta(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    _iso(v)
+    pos = v.visor.proyectar((80, 0, 15))
+    _mouse(v, QEvent.MouseButtonPress, pos)
+    _mouse(v, QEvent.MouseMove, pos + QPointF(40, 0))
+    v._deshacer()
+    assert v.panel is p
+    _mouse(v, QEvent.MouseButtonRelease, pos + QPointF(40, 0))

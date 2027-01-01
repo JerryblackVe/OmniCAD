@@ -19,8 +19,8 @@ from . import registrar
 
 class MoverFacil(Comando):
     CLAVE, TITULO, ICONO = "mover_facil", "Mover fácil", "mover_facil"
-    AYUDA = ("Arrastrá la pieza. Tocá un lado: la flecha lo corre y el arco lo gira. Tocá un borde: gira sobre él. Tocá "
-             "una esquina o un agujero: gira desde ahí. Mayús: giro libre. Alt: de a 0,1 y sin imán.")
+    AYUDA = ("Arrastrá la pieza, o tocá un lado, un borde, una esquina o un agujero y usá la flecha o el arco. "
+             "«Llevar a…» la pega a otra y Ctrl+Z vuelve un paso. Mayús: giro libre. Alt: de a 0,1 y sin imán.")
     SIN_OP = True            # no recalcula mientras se arrastra: la vista se mueve sola y el paso se crea al aceptar
     ERROR_EN_UN_RENGLON = True
     TARJETA_SIN_TAPAR = True
@@ -140,7 +140,7 @@ class MoverFacil(Comando):
             # con 6 decimales: una cara apoyada sigue apoyada al reabrir
             medidas = {k: f"{numero(x, 6)} mm" for k, x in zip(("dx", "dy", "dz"), pos[:3], strict=True)}
             giros = {k: f"{numero(x, 6)} deg" for k, x in zip(("rx", "ry", "rz"), pos[3:], strict=True)}
-            que = {"componentes": [c.comp]} if c.comp else {"cuerpos": list(c.grupo)}
+            que = {"componentes": [c.comp]} if c.comp else {"cuerpos": list(c.todos)}
             op = self.crear_op(OpMover, v, ctx, tipo="libre", copiar=c.copiar, **que, **medidas, **giros)
             if ctx.op is None:
                 agregar(op)
@@ -157,7 +157,8 @@ class MoverFacil(Comando):
                                operacion="unir"))
 
     def deshacer_gesto(self, panel):
-        return self.control is not None and self.control.deshacer()
+        c = self.control        # con un arrastre a medias no se deshace ni se cierra
+        return c is not None and (c._drag is not None or c.deshacer())
 
     def al_cerrar(self, ctx):
         if self.control is not None:

@@ -11,6 +11,7 @@ import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QTimer, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QWidget
+from scipy.spatial import cKDTree
 
 from ..nucleo import consultas
 from ..nucleo import geometria as geo
@@ -28,8 +29,8 @@ RASANTE = 0.2          # |componente Z del rayo| menor que esto: el plano se ve 
 CLAVES = ("dx", "dy", "altura", "giro", "rx", "ry")
 EJES = np.identity(3)
 # sin números negativos: la etiqueta dice el lado. clave: (en cero, positivo, negativo)
-LADOS = {"dx": ("Corrido a la derecha", "Corrido a la derecha", "Corrido a la izquierda"),
-         "dy": ("Corrido hacia atrás", "Corrido hacia atrás", "Corrido hacia adelante"),
+LADOS = {"dx": ("A la derecha", "A la derecha", "A la izquierda"),
+         "dy": ("Hacia atrás", "Hacia atrás", "Hacia adelante"),
          "giro": ("Giro", "Giro a la izquierda", "Giro a la derecha"),
          "rx": ("Inclinada hacia adelante", "Inclinada hacia adelante", "Inclinada hacia atrás"),
          "ry": ("Inclinada a la derecha", "Inclinada a la derecha", "Inclinada a la izquierda")}
@@ -79,8 +80,7 @@ def _cerca_de(partes, puntos):
     """Para cada parte, si su punto coincide con alguno de `puntos` (de una vez: con cientos de bordes no se nota)."""
     if not partes or not len(puntos):
         return [False] * len(partes)
-    p, q = np.array([r["p"] for r in partes]), np.array(puntos)
-    return (np.linalg.norm(p[:, None] - q[None], axis=2) < 1e-3).any(1)
+    return cKDTree(puntos).query([r["p"] for r in partes], distance_upper_bound=1e-3)[0] < 1e-3
 
 
 def _base_de(u):
@@ -203,7 +203,8 @@ class ControlMoverFacil(QObject):
         super().__init__(panel)
         self.panel, self.visor, self.ctx = panel, panel.visor, panel.ctx
         self.estado = self.pieza = None
-        self.grupo, self.comp = [], None       # los cuerpos que se mueven y el componente, si es uno entero
+        self.grupo, self.comp = [], None       # los cuerpos a la vista que se mueven y el componente, si es uno entero
+        self.todos = []                        # esos y los ocultos que van con ellos: los que guarda el paso
         self.tocado_grupo = self.a_mano = False   # ya se tocó el componente una vez / se eligió en el menú
         self.piezas = {}
         self.pos = np.zeros(6)                 # (dx, dy, dz, rx, ry, rz)
@@ -236,7 +237,10 @@ class ControlMoverFacil(QObject):
         for clave in CLAVES:
             panel.widgets[clave].editingFinished.connect(self.completar)
         self.cargar()
-        ids = [i for i in ids if i in self.piezas]
+        # al editar un paso, sus piezas ocultas siguen siendo del paso
+        ids = [i for i in ids if i in (self.estado.cuerpos if self.ctx.op else self.piezas)]
+        if not any(i in self.piezas for i in ids):
+            ids = []
         if comp in self.estado.componentes and any(i in self.piezas for i in self._del_componente(comp)):
             self.elegir(None, comp=comp)
         elif len(ids) > 1:
@@ -256,8 +260,10 @@ class ControlMoverFacil(QObject):
         for ident in self._mallas:
             self.piezas[ident] = None          # se preparan cuando hacen falta
         if self.pieza:
-            quedan = [i for i in self.grupo if i in self._mallas]
-            self._armar_grupo(quedan, self.comp) if quedan else setattr(self, "pieza", None)
+            if any(i in self._mallas for i in self.todos):
+                self._armar_grupo(self.todos, self.comp)
+            else:
+                self.pieza = None
 
     def preparar(self, ident):
         if self.piezas[ident] is None:
@@ -279,11 +285,12 @@ class ControlMoverFacil(QObject):
 
     def _armar_grupo(self, ids, comp=None):
         """Lo que se mueve: una pieza, varias elegidas o un componente, como si fuera una sola."""
-        self.grupo, self.comp = list(ids), comp
-        if comp is None and len(self.grupo) == 1:
+        self.todos, self.comp = self._del_componente(comp) if comp else [i for i in ids if i in self.estado.cuerpos], comp
+        self.grupo = [i for i in ids if i in self._mallas]
+        if comp is None and len(self.todos) == 1:
             self.pieza = self.preparar(self.grupo[0])
             return
-        cajas = [_caja_de(self.estado.cuerpos[i].forma) for i in (self._del_componente(comp) if comp else self.grupo)]
+        cajas = [_caja_de(self.estado.cuerpos[i].forma) for i in self.todos]
         cajas = [(np.array(c[0]), np.array(c[1])) for c in cajas if c is not None]
         propias = [self.preparar(i) for i in self.grupo]
         mn, mx = np.min([p.mn for p in propias], axis=0), np.max([p.mx for p in propias], axis=0)
@@ -1115,6 +1122,7 @@ class ControlMoverFacil(QObject):
             fila.addWidget(b)
             botones.append(b)
         (self.boton_girar, self.boton_juntar, self.boton_copiar, self.boton_deshacer, self.boton_mas) = botones
+        self.boton_juntar.setObjectName("boton_juntar")      # prendido va en el color del acento
         self.mas = QMenu(self.barra)
         self.mas.setToolTipsVisible(True)
         acciones = []
@@ -1455,10 +1463,11 @@ class ControlMoverFacil(QObject):
             for r in sorted(cubierto, key=lambda r: r.top(), reverse=not arriba):
                 caja = QRect(x, y, ancho, alto)
                 if r.intersects(caja):
-                    if (r.center().y() > v.height() / 2) != arriba:       # la barra de vista o la de explorar
+                    alta = r.height() > 3 * alto                          # la tarjeta o el Navegador
+                    if not alta and (r.center().y() > v.height() / 2) != arriba:    # la barra de vista o la de explorar
                         y = r.bottom() + 8 if arriba else r.top() - alto - 8
-                    else:                                                 # la tarjeta, al costado
-                        x = max(r.left() - ancho - 8, 4)
+                    else:                                                 # al costado, del lado que quede libre
+                        x = r.right() + 8 if r.center().x() < v.width() / 2 else max(r.left() - ancho - 8, 4)
             return QRect(x, y, ancho, alto)
 
         sitios = [en(False), en(True)]
@@ -1492,7 +1501,7 @@ class ControlMoverFacil(QObject):
         boton = self.boton_vuelta
         boton.setEnabled(self.union is not None)
         boton.setToolTip("Dar vuelta sobre la unión" if self.union is not None
-                         else "No disponible: primero usá «Juntar»")
+                         else "No disponible: primero usá «Llevar a…»")
         if self._drag is None:
             otra, motivo = self.para_unir()
             self.boton_unir.setEnabled(otra is not None)
@@ -1812,7 +1821,7 @@ class ControlMoverFacil(QObject):
             return self.apretar(e.position(), e.modifiers())           # el segundo toque de un doble clic vale como otro toque
         elif t in (QEvent.KeyPress, QEvent.ShortcutOverride) and e.key() == Qt.Key_Escape and self.juntando is not None:
             if t == QEvent.KeyPress:
-                self.salir_de_juntar()         # Esc sale de «Juntar»; otro Esc deshace todo
+                self.salir_de_juntar()         # Esc sale de «Llevar a…»; otro Esc deshace todo
             e.accept()
             return True
         elif t == QEvent.MouseMove:
@@ -1846,7 +1855,7 @@ class ControlMoverFacil(QObject):
         """El mouse encima, sin apretar: resalta la parte que se tocaría."""
         tipo, golpe = self.que_hay(pos)
         parte = golpe[1] if tipo == "pieza" else None
-        if parte is not None and self.pieza is not None and golpe[0] != self.pieza.id and self.pendiente():
+        if parte is not None and self.pieza is not None and golpe[0] not in self.grupo and self.pendiente():
             parte = None
         antes = self.resalte
         self.resalte, self.matriz_resalte = parte, None
