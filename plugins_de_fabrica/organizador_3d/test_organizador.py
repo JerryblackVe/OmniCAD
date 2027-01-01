@@ -32,6 +32,17 @@ pieza = {"nombre": "losa", "bounding_box": {"min": [0, 0, 0], "max": [200, 200, 
 puestos = org.organizar([pieza], {"impresora": "a2l", "cantidad": 3})
 assert [p["placa"] for p in puestos] == [0, 1, 2]
 assert org.origen_placa(2, 3, 330, 320) == (0.0, -384.0)
+# P-693: el aviso dice qué pieza y qué le pasa, y el 3MF lleva la misma altura con la que se acomodó.
+for medidas, esperado in (([10, 10, 300], "«Torre» es muy alta: el tope es 256 mm."), ([10, 10, 0], "«Torre» es plana: no se puede imprimir."),
+                          ([300, 300, 5], "«Torre» no entra: placa de 256 × 256.")):
+    try:
+        org.organizar([{"nombre": "Torre", "bounding_box": {"min": [0, 0, 0], "max": medidas}}], {"impresora": "a1"})
+    except ValueError as e:
+        assert str(e) == esperado, e
+    else:
+        raise AssertionError(medidas)
+for boquilla, alto in (("ambas", "256"), ("primera", "260")):
+    assert json.loads(org.proyecto_orca({"impresora": "x2d", "boquilla": boquilla}))["printable_height"] == alto
 # OrcaSlicer necesita el tamaño de la cama y la impresora para respetar las placas.
 ajustes = json.loads(org.proyecto_orca({"impresora": "a2l"}))
 assert ajustes["printable_area"] == ["0x0", "330x0", "330x320", "0x320"]

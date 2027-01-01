@@ -117,6 +117,12 @@ def perfil(valores):
     return ancho, fondo, alto, xmin, xmax, exclusiones
 
 
+def _corto(pieza):
+    """El nombre de la pieza, cortado para que el aviso entre en el renglón de la tarjeta."""
+    nombre = pieza.get("nombre") or "Una pieza"
+    return nombre if len(nombre) <= 16 else nombre[:15] + "…"
+
+
 def cantidades(valores, ids):
     """Cantidad de cada pieza de `ids`: «cantidad», salvo las elegidas en «repetir», que van «veces»."""
     cantidad, veces = valores.get("cantidad", 1), valores.get("veces", 1)
@@ -320,8 +326,10 @@ def organizar(piezas, valores, ocupadas=None):
             raise ValueError("Hay una pieza sin medidas válidas.")
         minimo, maximo = _limites(tri, 0)
         medida = maximo - minimo
-        if min(medida) <= 0 or medida[2] > alto + EPS:
-            raise ValueError("Una pieza es plana o supera la altura permitida.")
+        if min(medida) <= 0:
+            raise ValueError(f"«{_corto(pieza)}» es plana: no se puede imprimir.")
+        if medida[2] > alto + EPS:
+            raise ValueError(f"«{_corto(pieza)}» es muy alta: el tope es {alto:g} mm.")
         triangulos.append(tri)
         altos.append(float(medida[2]))
         rectos.append(enderezar(tri[..., :2].reshape(-1, 2), *util) if girar else 0.0)
@@ -365,8 +373,7 @@ def organizar(piezas, valores, ocupadas=None):
             break
 
     if mejor is None:
-        nombre = piezas[sin_lugar].get("nombre", "Una pieza")
-        raise ValueError(f"«{nombre}» no entra en la placa de {ancho:g} × {fondo:g} mm.")
+        raise ValueError(f"«{_corto(piezas[sin_lugar])}» no entra: placa de {ancho:g} × {fondo:g}.")
     if not mejor:
         raise ValueError("No entra ninguna pieza en la placa.")
     plan = []
@@ -450,7 +457,7 @@ def proyecto_orca(valores):
     clave = valores["impresora"]
     ajustes = {"from": "project", "name": "project_settings", "version": f"{VERSION_ORCA}.0",
                "printable_area": ["0x0", f"{ancho:g}x0", f"{ancho:g}x{fondo:g}", f"0x{fondo:g}"],
-               "printable_height": f"{float(valores['alto']) if clave == 'personalizada' else PERFILES[clave][3]:g}"}
+               "printable_height": f"{perfil(valores)[2]:g}"}      # el mismo tope con el que se acomodó (la boquilla lo cambia)
     if clave != "personalizada":
         ajustes["printer_model"] = PERFILES[clave][0]
         ajustes["printer_settings_id"] = f"{PERFILES[clave][0]} 0.4 nozzle"
