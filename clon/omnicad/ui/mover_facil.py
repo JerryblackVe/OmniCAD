@@ -15,7 +15,6 @@ import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import QApplication, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
-from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from ..nucleo import consultas
 from ..nucleo import geometria as geo
@@ -97,6 +96,7 @@ def _puesta(r, m):
 
 def _cerca_de(partes, puntos):
     """Para cada parte, si su punto coincide con alguno de `puntos` (de una vez: con cientos de bordes no se nota)."""
+    from scipy.spatial import cKDTree      # al usarlo: pesa en el arranque
     if not partes or not len(puntos):
         return [False] * len(partes)
     return cKDTree(puntos).query([r["p"] for r in partes], distance_upper_bound=1e-3)[0] < 1e-3
@@ -105,6 +105,7 @@ def _cerca_de(partes, puntos):
 def _poner_ejes(puntos, redondas):
     """El eje de cada centro de agujero: el de la primera línea redonda con su mismo centro (como `np.allclose`), o el
     suyo. Con un árbol: comparando todos contra todos, 200 agujeros eran 2 s y 800, 20 s."""
+    from scipy.spatial import cKDTree      # al usarlo: pesa en el arranque
     if not puntos:
         return
     p = np.array([r["p"] for r in puntos])
@@ -1958,6 +1959,7 @@ class ControlMoverFacil(QObject):
     def _tapa_la_pieza(self, caja, pos=None):
         """¿`caja` tapa de verdad la pieza (como se ve, o puesta en `pos`)? Más que un roce con su silueta (la de las
         esquinas de su caja)."""
+        from scipy.spatial import ConvexHull, QhullError      # al usarlo: pesa en el arranque
         mn, mx = mf.caja(self.pieza, self.pos_vista() if pos is None else pos)
         mvp = self.visor.matriz_mvp()
         q = [self.visor.proyectar((x, y, z), mvp) for x in (mn[0], mx[0]) for y in (mn[1], mx[1]) for z in (mn[2], mx[2])]
