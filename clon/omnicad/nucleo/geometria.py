@@ -2465,14 +2465,30 @@ def _volumen_creible(forma, exacta, volumen):
     return control is None or abs(volumen - control.Mass()) <= _ERROR_GROSERO * abs(control.Mass())
 
 
+def _solo_helices(forma):
+    """True si toda cara curva que no es analítica es el filete reglado de una rosca modelada."""
+    from OCP.GeomAbs import GeomAbs_BSplineSurface
+    from .solidos_modificar import _es_filete     # local: solidos_modificar carga medio núcleo
+    try:
+        curvas = [(c, s) for c in caras(forma) if (s := BRepAdaptor_Surface(c)).GetType() not in _ANALITICAS]
+        return bool(curvas) and all(s.GetType() == GeomAbs_BSplineSurface
+                                    and min(s.BSpline().NbUPoles(), s.BSpline().NbVPoles()) == 2
+                                    and _es_filete(c, minimo=1.2) for c, s in curvas)
+    except Exception:  # noqa: BLE001 — en la duda, se parte como siempre
+        return False
+
+
 def _medir(forma, funcion):
     """Volumen o área. La integración de OpenCascade es exacta y rápida con caras analíticas y con la mayoría de las
     libres (barridos, recubrimientos, bobinas), pero en superficies libres muy recortadas puede errar mucho: el fuelle
     de un .f3d de Fusion daba 180 791 mm³ contra 124 672 de Fusion (con tolerancia, 125 050 en 27 s). Con caras libres
     se controla contra una malla rápida; si difieren más de 5 % (un error grosero: la malla se equivoca menos de 1,5 %
     incluso en un alambre de 1 mm), vale una malla fina: 124 718 mm³ en ~1 s. La integración exacta va sobre
-    `_partida_en_nudos`."""
-    exacta = _partida_en_nudos(forma)
+    `_partida_en_nudos`, salvo el volumen de una rosca (B-2441): la integral fina da lo mismo sin partir y partir los
+    filetes de una rosca parcial costaba 2 s."""
+    rosca = (funcion is BRepGProp.VolumeProperties_s and _apta_para_integral_fina(forma, _POLOS_REGLADOS)
+             and _solo_helices(forma))
+    exacta = forma if rosca else _partida_en_nudos(forma)
     if not es_forma_libre(forma):
         return _gprop_integral(exacta, funcion)
     volumetrico = funcion is BRepGProp.VolumeProperties_s
