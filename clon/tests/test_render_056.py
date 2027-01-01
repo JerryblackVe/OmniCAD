@@ -406,3 +406,10 @@ def test_los_botones_llevan_nombre_y_los_atajos_se_pueden_elegir(ventana, monkey
     assert not ventana.panel_escena.isHidden()
     QTest.keyClick(ventana.lienzo, Qt.Key_1)
     assert np.allclose(ventana.lienzo.R[2], [0, -1, 0], atol=0.01)
+
+
+def test_una_preferencia_rota_no_impide_saber_la_forma_de_la_foto(ventana, tmp_path):
+    ajustes = QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)
+    ajustes.setValue("render/tamano", "cualquier cosa")
+    ventana.prefs = type("P", (), {"q": ajustes})()
+    assert ventana._marco_recordado() == pytest.approx(16 / 9)

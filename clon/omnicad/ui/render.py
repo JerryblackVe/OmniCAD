@@ -2547,7 +2547,10 @@ class VentanaRender(QMainWindow):
         ajustes = getattr(self.prefs, "q", None)
         if ajustes is None:
             return 16 / 9
-        ancho, alto = map(int, ajustes.value("render/tamano", "1920x1080", type=str).split("x"))
+        try:
+            ancho, alto = map(int, ajustes.value("render/tamano", "1920x1080", type=str).split("x"))
+        except ValueError:                  # preferencia editada a mano: la ventana abre igual
+            return 16 / 9
         if ancho < 0:                       # personalizado
             ancho, alto = ajustes.value("render/ancho", 1920, type=int), ajustes.value("render/alto", 1080, type=int)
         return ancho / alto if ancho and alto else None
