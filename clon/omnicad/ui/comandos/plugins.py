@@ -287,6 +287,8 @@ class _ComandoPlugin(Comando):
                     raise ErrorComando(f"Elegí al menos un cuerpo: {etiqueta}")
                 valor = ids
             elif seleccion := tipos_seleccion(tipo):
+                if not valor and len(seleccion[0]) > 3:       # P-683: la lista de tipos no entra en el renglón
+                    raise ErrorComando(f"Elegí: {etiqueta}")
                 refs = _referencias([h.get("ref") for h in valor], tipo, seleccion, ctx)
                 valor = refs if seleccion[1] else refs[0]
             params[clave] = valor

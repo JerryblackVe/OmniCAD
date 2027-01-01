@@ -1398,7 +1398,16 @@ class PatronPro(Operacion):
         p, previa = self.p, bool(getattr(ctx, "previa_aproximada", False))
 
         valores = _evaluar_valores(p, lambda v, t: num_clave(v, t, p, ctx))
-        calc = _calcular(valores, estado)
+        try:
+            calc = _calcular(valores, estado)
+        except ErrorOperacion as exc:
+            campo = getattr(exc, "campo", None)
+            if campo in self.EXPRESIONES and valores.get(campo) is None:      # P-683: con el motivo («demasiado grande»)
+                try:
+                    ctx.evaluar(p[campo], "angulo" if campo.startswith("angulo") else "longitud")
+                except Exception as motivo:
+                    raise ErrorOperacion(str(motivo), campo=campo) from exc
+            raise
         suprimidas = _suprimidas(p["suprimidas"])
         if calc["duplicadas"]:
             ctx.aviso(f"Se descartaron {calc['duplicadas']} copia(s) repetida(s).")

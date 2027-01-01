@@ -2201,3 +2201,23 @@ def test_p681_muchos_agujeros_son_rapidos(activar):
     _patron(sesion, objetos=[{"tipo": "operacion", "id": h.id, "nombre": h.nombre}], patron="circular", cantidad=48,
             modo="extension", angulo="360 deg", referencia={"tipo": "eje", "id": "Z"})
     assert time.time() - t < 3          # eran 6,6 s
+
+
+def test_p683_los_errores_se_entienden(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _falla(sesion, "run_operation", type=TIPO, params={"objetos": [caja], "distancia": "1e9 mm"})
+    assert "demasiado grande" in str(r), r
+
+
+def test_p683_la_guia_sin_objetos_entra_en_un_renglon(ventana):
+    from PySide6.QtTest import QTest
+
+    from omnicad.ui.comandos import CATALOGO
+
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.aceptar()
+    QTest.qWait(200)
+    assert panel.mensaje.text() == "Elegí: Objetos"
