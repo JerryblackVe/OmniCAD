@@ -1287,6 +1287,8 @@ def _evaluar_valores(valores, evaluar):
             v = valores.get(clave)
             if isinstance(v, str):                   # P-684: «n», «2*3»
                 v = evaluar(v, "escalar")
+            if isinstance(v, float) and not math.isfinite(v):
+                v = None
             if isinstance(v, float) and abs(v - round(v)) > 1e-9:
                 raise ErrorOperacion("La cantidad tiene que ser un número entero.", campo=clave)
             salida[clave] = round(v) if type(v) in (int, float) else None
