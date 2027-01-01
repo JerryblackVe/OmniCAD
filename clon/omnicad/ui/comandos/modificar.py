@@ -1362,6 +1362,15 @@ class MoverCopiar(Comando):
                 E = _ejes_principales(ctx.estado.cuerpos[_cuerpos(v)[0]].forma)
             except Exception:  # noqa: BLE001 — malla o sin masa: la tríada sigue en los ejes del diseño
                 pass
+        freno = None          # P-706: las piezas se frenan al tocarse (solo corridas, sin giro)
+        if imanes and cajas and np.allclose(E, np.identity(3)) and not any(L(k) for k in ("rx", "ry", "rz")):
+            freno = ((np.min([x[0] for x in cajas], axis=0), np.max([x[1] for x in cajas], axis=0)),
+                     _cajas_otros_cuerpos(ctx, ids, geo))
+
+        def triada(centro, **kw):
+            t = mp.Triada(centro, giros=None, compacta=True, imanes=imanes, ejes=E, **kw)
+            t.freno = freno
+            return t
         if tipo == "libre":
             e = mp.entidad(v["pivote"][0], ctx.estado) if v.get("pivote") else None
             pivote = ent.como_punto_centro(e, ctx.estado) if e is not None else centro
@@ -1376,7 +1385,7 @@ class MoverCopiar(Comando):
                        for i, clave in enumerate(("rx", "ry", "rz"))]
             for a in anillos:
                 a.ayuda = ""          # el cartel del anillo es el de la inclinación de Extruir
-            asas = [mp.Triada(c, giros=None, compacta=True, imanes=imanes, ejes=E), *anillos]      # P-151: flechas chicas y grises, anillos afuera
+            asas = [triada(c), *anillos]      # P-151: flechas chicas y grises, anillos afuera
             if v.get("definir_pivote") and e is None:      # P-459: el punto de giro se arrastra con imán
                 for a in asas:
                     a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
@@ -1401,7 +1410,7 @@ class MoverCopiar(Comando):
                 except Exception:  # noqa: BLE001
                     return []
                 return [mp.Flecha("distancia", centro, d)]
-            return [mp.Triada(centro + [L("dx"), L("dy"), L("dz")] @ E, giros=None, compacta=True, imanes=imanes, ejes=E)]   # B-1207: la misma tríada que Libre
+            return [triada(centro + [L("dx"), L("dy"), L("dz")] @ E)]   # B-1207: la misma tríada que Libre
         if tipo == "rotacion" and v.get("eje"):
             try:
                 punto, d = ent.como_eje(mp.entidad(v["eje"][0], ctx.estado))

@@ -71,6 +71,7 @@ def test_b7_la_flecha_se_engancha_solo_en_su_eje(ventana):
     destino = np.array([50.0, t.centro[1], t.centro[2]])                 # el centro de la cara (x = 50) del 2.º cuerpo, sobre el eje X
     assert any(np.allclose(q, destino, atol=1e-6) for q in t.imanes)
     sx, _ = g.pantalla([destino + t.ejes[0] * est["s0"]])               # el cursor lleva el asa: el centro queda en el destino
+    t.freno = None                                                      # P-706: ese punto entierra la pieza; acá se prueba el imán de puntos
     nuevos = t.mover(g, est, QPointF(float(sx[0][0]) + 4.0, float(sx[0][1]) + 3.0))
     assert set(nuevos) == {"dx"}                                         # solo se mueve el eje arrastrado
     assert t._iman_actual is not None

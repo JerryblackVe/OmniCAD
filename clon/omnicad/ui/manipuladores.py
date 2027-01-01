@@ -1502,6 +1502,8 @@ class Triada(Manipulador):
         self.centro, self.claves, self.giros = np.asarray(centro, float), tuple(claves), giros
         self.imanes = [np.asarray(p, float) for p in imanes]      # P-453: puntos de otros cuerpos a los que se engancha el centro
         self._iman_actual = None
+        self.freno = None          # P-706: (caja de lo que se mueve sin correr, cajas de los demás); lo pone Mover
+        self.frenados = ()         # campos que quedaron justo en el contacto: los saltos no los redondean
         self.compacta = compacta
         # largo, desde dónde arranca la flecha y dónde van los cuadraditos (fracciones del largo), punta, radio de la esfera
         self.largo, self.desde, self.cuadro, self.punta, self.r_esfera = (
@@ -1603,6 +1605,55 @@ class Triada(Manipulador):
         ctrl = bool(QApplication.keyboardModifiers() & Qt.ControlModifier)
         return self.imanes[i] if d[i] <= (math.inf if ctrl else ENGANCHE_PX) and math.isfinite(d[i]) else None
 
+    def _mete(self, corrido):
+        """¿La caja de lo que se mueve, corrida `corrido` (mm), se mete en la de otro cuerpo? Tocarse no cuenta."""
+        (lo, hi), otras = self.freno
+        return any(np.all(np.minimum(hi + corrido, b[1]) - np.maximum(lo + corrido, b[0]) > 1e-6) for b in otras)
+
+    def _contacto(self, g, c, antes, corrido, ejes):
+        """P-706: `corrido` con cada eje de `ejes` frenado donde las cajas se tocan. Se frena al llegar y sigue frenado
+        3 enganches más; tirando más allá, pasa (para encimar a propósito). shortcut: cajas envolventes; con piezas
+        curvas o en L el contacto es el de su caja, distancia exacta entre formas si no alcanza."""
+        (lo, hi), otras = self.freno
+        tol = ENGANCHE_PX * self.esc(g, c)
+        corrido, frenados = corrido.copy(), []
+        for k in ejes:
+            lados = [j for j in range(3) if j != k]
+            cerca = []
+            for b in otras:
+                if not all(min(hi[j] + corrido[j], b[1][j]) - max(lo[j] + corrido[j], b[0][j]) > 1e-6 for j in lados):
+                    continue
+                for t, signo in ((b[0][k] - hi[k], 1.0), (b[1][k] - lo[k], -1.0)):
+                    pasa = (corrido[k] - t) * signo                    # > 0: ya se metió por ese lado
+                    venia_de_afuera = (antes[k] - t) * signo <= 1e-6
+                    if -tol <= pasa <= (3 * tol if venia_de_afuera else tol):
+                        cerca.append(t)
+            if cerca:
+                corrido[k] = min(cerca, key=lambda t: abs(t - corrido[k]))
+                frenados.append(k)
+        return corrido, frenados
+
+    def _enganchar(self, g, c, v0, delta, ejes):
+        """El movimiento del arrastre con sus imanes: contacto entre piezas (P-706), después puntos de otros cuerpos
+        (P-453) siempre que no entierren la pieza. Con Ctrl, el punto más cercano, entierre o no."""
+        self._iman_actual, self.frenados = None, ()
+        ctrl = bool(QApplication.keyboardModifiers() & Qt.ControlModifier)
+        if self.freno is not None and not ctrl:
+            antes = self.ejes.T @ v0
+            corrido, frenados = self._contacto(g, c, antes, self.ejes.T @ (v0 + delta), ejes)
+            if frenados:
+                self.frenados = tuple(self.claves[k] for k in frenados)
+                delta = self.ejes @ corrido - v0
+                self._iman_actual = c + self.ejes.T @ delta
+                return delta
+        if self.imanes and (cerca := self._iman(g, c + self.ejes.T @ delta)) is not None:
+            con_iman = self.ejes @ (cerca - c)
+            con_iman = np.where(np.isin(np.arange(3), ejes), con_iman, delta)
+            if ctrl or self.freno is None or not self._mete(self.ejes.T @ (v0 + con_iman)):
+                self._iman_actual = c + self.ejes.T @ con_iman
+                return con_iman
+        return delta
+
     def tocar(self, g, q):
         partes, k = self._partes(g)
         mejor = (math.inf, None)
@@ -1643,7 +1694,7 @@ class Triada(Manipulador):
                 est = _empezar_en_pantalla(g, pos, c, self._dir(g, i))
                 return None if est is None else {**est, "sub": sub, "c": c, "v0": v0, "signo": self._signo(g, i)}
             s0 = recta_rayo(o, r, c, self.ejes[i])
-            return None if s0 is None else {"sub": sub, "c": c, "s0": s0, "v0": v0}
+            return None if s0 is None else {"sub": sub, "c": c, "s0": s0, "v0": v0, "todos": self._valores(g, self.claves)}
         if tipo == "giro":
             _, a, b = self._base(i)
             p = plano_rayo(o, r, c, self.ejes[i])
@@ -1673,11 +1724,10 @@ class Triada(Manipulador):
             s = recta_rayo(o, r, c, self.ejes[i])
             if s is None:
                 return {}
-            self._iman_actual = None
-            if self.imanes and (cerca := self._iman(g, c + self.ejes[i] * (s - estado["s0"]))) is not None:
-                s = float((cerca - c) @ self.ejes[i]) + estado["s0"]     # B7: la flecha también se engancha (solo su eje)
-                self._iman_actual = c + self.ejes[i] * (s - estado["s0"])
-            return {self.claves[i]: estado["v0"] + s - estado["s0"]}
+            delta = np.zeros(3)
+            delta[i] = s - estado["s0"]
+            delta = self._enganchar(g, c, estado["todos"], delta, (i,))     # B7: la flecha también se engancha (solo su eje)
+            return {self.claves[i]: estado["v0"] + float(delta[i])}
         if tipo == "giro":
             if estado.get("pantalla"):
                 return {self.giros[i]: estado["v0"] + math.degrees(_mover_arco_pantalla(estado, pos))}
@@ -1695,14 +1745,7 @@ class Triada(Manipulador):
         delta = self.ejes @ (p - estado["p0"])
         if tipo == "plano":
             delta[i] = 0.0
-        self._iman_actual = None
-        if self.imanes:                    # P-453: el centro se engancha a vértices y centros de otros cuerpos
-            cerca = self._iman(g, c + self.ejes.T @ delta)
-            if cerca is not None:
-                delta = self.ejes @ (cerca - c)
-                if tipo == "plano":
-                    delta[i] = 0.0
-                self._iman_actual = c + self.ejes.T @ delta
+        delta = self._enganchar(g, c, estado["v0"], delta, tuple(k for k in range(3) if tipo != "plano" or k != i))
         nuevos = estado["v0"] + delta
         return {k: float(v) for k, v in zip(self.claves, nuevos, strict=True)}
 
@@ -2621,6 +2664,8 @@ class GestorManipuladores(QObject):
         for k, v in nuevos.items():
             paso = {LONGITUD: lineal, ANGULO: angular}.get(self.tipo(k))
             if not paso or isinstance(v, bool) or not isinstance(v, (int, float)) or isinstance(self.campo(k), Entero):
+                continue
+            if k in getattr(m, "frenados", ()):       # P-706: quedó justo en el contacto
                 continue
             s = round(v / paso) * paso
             mn, mx = getattr(m, "minimo", None), getattr(m, "maximo", None)
