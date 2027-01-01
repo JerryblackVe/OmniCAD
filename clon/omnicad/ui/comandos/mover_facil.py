@@ -96,6 +96,8 @@ class MoverFacil(Comando):
             c.cargar()
         pos = self._leer(v)
         if not np.allclose(pos, c.pos, atol=0.01):      # lo cambiaron escribiendo en la tarjeta
+            antes = c._foto()
+            campo = int(np.argmax(np.abs(pos - c.pos)))
             c.avisar_metida(pos)
             c.caja_medida.setModified(False)
             eje = c.giro_cambiado(pos)
@@ -111,6 +113,7 @@ class MoverFacil(Comando):
             elif abs(pos[2] - c.pos[2]) > 0.01:
                 c.modo, c.parte = "altura", None
             c.pos, c.union = pos, None
+            c.anotar(antes, clave=f"tarjeta {campo}")
         c.refrescar()
 
     def aplicar(self, v, ctx):
@@ -146,6 +149,9 @@ class MoverFacil(Comando):
             nombre = next(n for i in range(1, len(usados) + 2) if (n := f"Combinar{i}") not in usados)
             agregar(OpCombinar(ctx.doc.nuevo_id(), nombre, objetivo=unir, herramientas=nuevas or [ident],
                                operacion="unir"))
+
+    def deshacer_gesto(self, panel):
+        return self.control is not None and self.control.deshacer()
 
     def al_cerrar(self, ctx):
         if self.control is not None:

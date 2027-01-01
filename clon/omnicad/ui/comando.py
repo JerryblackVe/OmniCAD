@@ -327,6 +327,10 @@ class Comando:
         """Tecla pulsada en el visor con la tarjeta abierta; True si la usó (P-455)."""
         return False
 
+    def deshacer_gesto(self, panel):
+        """Ctrl+Z con la tarjeta abierta: True si el comando volvió un paso propio y sigue abierto."""
+        return False
+
     CLAVE = ""
     TITULO = ""
     ICONO = ""

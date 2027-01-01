@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtCore import QEvent, QPointF, QRect, QSettings, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QToolButton
 
 from omnicad import api
 from omnicad.io_archivos import proyecto
@@ -119,7 +119,7 @@ def _asa(v, c, clave, mm=0.0, px=None):
 
 def _boton(c, b):
     assert b.isEnabled(), b.toolTip()
-    b.click()
+    b.trigger() if hasattr(b, "trigger") else b.click()
     QApplication.processEvents()
 
 
@@ -1144,3 +1144,78 @@ def test_en_el_numero_un_negativo_va_para_el_otro_lado(abrir):
     _girar(c, 30, 0)
     assert c.escribir_medida("-45") and c.girado == pytest.approx(-45) and _barra(c) == "45°"
     assert c.escribir_medida("10") and c.girado == pytest.approx(-10)
+
+
+# ---------------------------------------------------------------- ↶, Ctrl+Z y la barra
+def _ctrl_z(v, donde=None):
+    donde = donde or v.visor
+    donde.setFocus()
+    QTest.keyClick(donde, Qt.Key_Z, Qt.ControlModifier)
+    QApplication.processEvents()
+
+
+def test_la_barra_tiene_los_botones_aprobados_y_el_resto_en_mas(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    textos = [b.text() for b in c.barra.findChildren(QToolButton)]
+    assert textos[-5:] == ["Girar 90°", "Llevar a…", "Copiar", "↶", "Más…"]
+    assert [a.text() for a in c.mas.actions()] == ["Apoyar", "Dar vuelta", "Unir", "Girar desde el centro",
+                                                   "Frenar al tocar", "Como estaba"]
+    assert all(b.toolTip() for b in c.barra.findChildren(QToolButton)) and all(a.toolTip() for a in c.mas.actions())
+    _boton(c, c.boton_mas)
+    assert c.mas.isVisible()
+    c.mas.hide()
+
+
+def test_ctrl_z_y_el_boton_deshacen_un_gesto_sin_cerrar(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    assert not c.boton_deshacer.isEnabled()
+    _arrastrar_pieza(v, c, 5, 30)
+    _boton(c, c.boton_girar)
+    _arrastrar_pieza(v, c, 5, 0)
+    assert np.allclose(c.pos, [10, 30, 0, 0, 0, 90])
+    _ctrl_z(v)
+    assert v.panel is p and np.allclose(c.pos, [5, 30, 0, 0, 0, 90])
+    _boton(c, c.boton_deshacer)
+    assert np.allclose(c.pos, [5, 30, 0, 0, 0, 0]) and p.valores["giro"] == "0 deg"
+    v._deshacer()                                       # el botón Deshacer de la ventana hace lo mismo
+    assert v.panel is p and np.allclose(c.pos, 0) and not c.boton_deshacer.isEnabled()
+    pasos = len(v.doc.operaciones)
+    _ctrl_z(v)                                          # sin nada que deshacer: como siempre, cierra la tarjeta
+    assert v.panel is None and len(v.doc.operaciones) == pasos
+
+
+def test_deshacer_un_numero_escrito_la_tarjeta_y_copiar(abrir):
+    v, p, c = abrir()
+    c.elegir(PIEZA)
+    _toque(v, v.visor.proyectar((85, 3, 15)))
+    c.caja_medida.setFocus()
+    c.caja_medida.setText("12")
+    c.caja_medida.setModified(True)
+    QTest.keyClick(c.caja_medida, Qt.Key_Return)
+    assert c.pos[2] == pytest.approx(12)
+    _escribir_en_tarjeta(p, "dx", "25")                 # dos teclas, un solo gesto
+    _boton(c, c.boton_copiar)
+    assert c.copiar
+    _ctrl_z(v)
+    assert not c.copiar and not c.boton_copiar.isChecked() and c.pos[0] == pytest.approx(25)
+    _ctrl_z(v)
+    assert c.pos[0] == 0 and c.pos[2] == pytest.approx(12)
+    _ctrl_z(v, c.caja_medida)                           # con el foco en el número
+    assert v.panel is p and np.allclose(c.pos, 0)
+
+
+def test_como_estaba_se_puede_deshacer_y_frenar_se_puede_apagar(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    _arrastrar_pieza(v, c, -150, 0)
+    assert c.pos[0] == -50
+    _boton(c, c.boton_inicio)
+    assert np.allclose(c.pos, 0) and c.cartel == "Como estaba"
+    _boton(c, c.boton_deshacer)
+    assert c.pos[0] == -50
+    _boton(c, c.boton_inicio)
+    c.boton_frenar.setChecked(False)
+    _arrastrar_pieza(v, c, -80, 0)
+    assert c.pos[0] == -80                              # se mete en la base: el freno está apagado

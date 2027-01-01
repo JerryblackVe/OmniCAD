@@ -8,9 +8,9 @@ Los valores viven en los campos de la tarjeta.
 import math
 
 import numpy as np
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QTimer, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QToolButton, QWidget
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QMenu, QToolButton, QWidget
 
 from ..nucleo import consultas
 from ..nucleo import geometria as geo
@@ -189,6 +189,7 @@ class ControlMoverFacil(QObject):
         self.copiar, self._corrido_copia = False, None
         self.cartel, self.carteles, self.guias, self.asas = "", [], [], None
         self.tocado = False                    # ya se tocó algo: el renglón de ayuda se va
+        self.historia = []                     # cómo estaba antes de cada gesto, para «↶» y Ctrl+Z
         self.fantasma = None                   # puntas de los bordes punteados de adónde va
         self._drag = self._original = None
         self.dibujo = _Dibujo(self)
@@ -249,6 +250,7 @@ class ControlMoverFacil(QObject):
         self.boton_copiar.setChecked(self.copiar)
         self.boton_copiar.setEnabled(False)
         self.escribir(pos)
+        self.inicio = self._foto()
 
     def elegir(self, ident):
         self.pieza = self.preparar(ident)
@@ -258,6 +260,7 @@ class ControlMoverFacil(QObject):
         self.salir_de_juntar()
         self.copiar, self._corrido_copia, self.cartel, self.guias = False, None, "", []
         self.boton_copiar.setChecked(False)
+        self.historia, self.inicio = [], self._foto()
         self.escribir(self.pos)
 
     def movida(self):
@@ -371,6 +374,8 @@ class ControlMoverFacil(QObject):
         return {o.id for o in self.otras() if mf.chocan(self.pieza, self.pos, o)}
 
     def _frenar(self, meta, ignorar):
+        if not self.boton_frenar.isChecked():
+            return meta, None
         return mf.frenar(self.pieza, self.pos, meta, [o for o in self.otras() if o.id not in ignorar])
 
     def mover_a(self, meta, ejes, iman=True, ignorar=()):
@@ -889,10 +894,13 @@ class ControlMoverFacil(QObject):
             self.refrescar()
             return
         self.salir_de_juntar()
+        antes = self._foto()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
         self.union, self.modo, self.parte = union, "plano", None
         self.cartel = motivo or ("¡Juntas!" if toca else "Quedaron alineadas, sin tocarse")
         self.escribir(meta)
+        self.anotar(antes)
+        self.refrescar()
 
     def dar_vuelta(self):
         if self.union is None:
@@ -922,19 +930,87 @@ class ControlMoverFacil(QObject):
         self.caja_medida.hide()
         botones = []
         for texto, ayuda, hacer, marcable in (
-                ("Juntar", "Juntar: tocá una parte de tu pieza y después adónde va", self.juntar, True),
-                ("Dar vuelta", "Dar vuelta sobre la unión", lambda _=False: self.dar_vuelta(), False),
-                ("Girar 90°", "Girar un cuarto de vuelta", lambda _=False: self.girar(90), False),
-                ("Apoyar", "Apoyar: bajar hasta tocar la cama", lambda _=False: self.apoyar(), False),
-                ("Copiar", "Copiar: deja la original y mueve una igual", self.poner_copia, True),
-                ("Unir", "Unir con la pieza que toca", lambda _=False: self.unir(), False)):
+                ("Girar 90°", "Girar un cuarto de vuelta (lo tocado o, sin nada tocado, sobre la cama)",
+                 lambda _=False: self.gesto(self.girar, 90), False),
+                ("Llevar a…", "Llevar a…: tocá una parte de tu pieza y después adónde va", self.juntar, True),
+                ("Copiar", "Copiar: deja la original y mueve una igual", lambda si: self.gesto(self.poner_copia, si), True),
+                ("↶", "Deshacer el último movimiento (Ctrl+Z)", lambda _=False: self.deshacer(), False),
+                ("Más…", "Apoyar, unir, dar vuelta y más", lambda _=False: self.abrir_mas(), False)):
             b = QToolButton(text=texto, toolTip=ayuda, checkable=marcable, focusPolicy=Qt.NoFocus)
+            b.setAccessibleName(ayuda if texto == "↶" else texto)
             b.clicked.connect(hacer)
             fila.addWidget(b)
             botones.append(b)
-        (self.boton_juntar, self.boton_vuelta, self.boton_girar, self.boton_apoyar, self.boton_copiar,
-         self.boton_unir) = botones
+        (self.boton_girar, self.boton_juntar, self.boton_copiar, self.boton_deshacer, self.boton_mas) = botones
+        self.mas = QMenu(self.barra)
+        self.mas.setToolTipsVisible(True)
+        acciones = []
+        for texto, ayuda, hacer in (
+                ("Apoyar", "Apoyar: bajar hasta tocar la cama", lambda: self.gesto(self.apoyar)),
+                ("Dar vuelta", "Dar vuelta sobre la unión", lambda: self.gesto(self.dar_vuelta)),
+                ("Unir", "Unir con la pieza que toca", self.unir),
+                ("Girar desde el centro", "Saca el asa: se gira desde el centro de la pieza", self.desde_el_centro),
+                ("Frenar al tocar", "La pieza se frena contra las otras en vez de meterse", None),
+                ("Como estaba", "Volver a como estaba al empezar", lambda: self.gesto(self.como_estaba))):
+            a = self.mas.addAction(texto)
+            a.setToolTip(ayuda)
+            if hacer is None:
+                a.setCheckable(True)
+                a.setChecked(True)
+            else:
+                a.triggered.connect(lambda _=False, h=hacer: h())
+            acciones.append(a)
+        (self.boton_apoyar, self.boton_vuelta, self.boton_unir, self.boton_centro, self.boton_frenar,
+         self.boton_inicio) = acciones
         self.barra.hide()
+
+    def abrir_mas(self):
+        self.mas.popup(self.boton_mas.mapToGlobal(QPoint(0, -self.mas.sizeHint().height())))
+
+    # ------------------------------------------------------------ deshacer por gesto
+    def _foto(self):
+        return {"pos": self.pos.copy(), "copiar": self.copiar, "union": self.union, "corrido": self._corrido_copia}
+
+    def anotar(self, antes, clave=None):
+        """Guarda cómo estaba antes de un gesto, si el gesto cambió algo. Con `clave`, lo seguido de la misma cosa (cada
+        tecla de un campo) es un solo gesto."""
+        if self.copiar == antes["copiar"] and np.allclose(self.pos, antes["pos"], atol=1e-6):
+            return
+        if clave is None or not self.historia or self.historia[-1].get("clave") != clave:
+            self.historia.append(antes | {"clave": clave})
+
+    def gesto(self, hacer, *a):
+        antes = self._foto()
+        r = hacer(*a)
+        self.anotar(antes)
+        self.refrescar()
+        return r
+
+    def deshacer(self):
+        """Vuelve un gesto atrás sin cerrar la herramienta. False si no hay nada que deshacer."""
+        if not self.historia or self._drag is not None:
+            return False
+        foto = self.historia.pop()
+        self.salir_de_juntar()
+        self.copiar, self.union, self._corrido_copia = foto["copiar"], foto["union"], foto["corrido"]
+        self.boton_copiar.setChecked(self.copiar)
+        self.girado, self.cartel, self.guias = 0.0, "", []
+        if self.modo != "lado":
+            self.modo = "lado" if self.parte and self.parte["tipo"] == "lado" else "plano"
+        self.escribir(foto["pos"])
+        return True
+
+    def como_estaba(self):
+        self.tocar_parte(None)
+        self.copiar, self._corrido_copia, self.union, self.guias = self.inicio["copiar"], None, None, []
+        self.boton_copiar.setChecked(self.copiar)
+        self.modo, self.cartel = "plano", "Como estaba"
+        self.escribir(self.inicio["pos"])
+
+    def desde_el_centro(self):
+        self.tocar_parte(None)
+        self.union, self.eje_giro, self.cartel = None, 2, "Gira desde el centro"
+        self.refrescar()
 
     def _n_del_lado(self):
         """La dirección, en el mundo, del lado tocado."""
@@ -1234,6 +1310,7 @@ class ControlMoverFacil(QObject):
                     asas.append(QRect(int(min(xs)) - 14, int(min(ys)) - 14, int(max(xs) - min(xs)) + 28,
                                       int(max(ys) - min(ys)) + 28))
         zonas += [(r, 40) for r in asas]
+        self.boton_deshacer.setEnabled(bool(self.historia))
         boton = self.boton_vuelta
         boton.setEnabled(self.union is not None)
         boton.setToolTip("Dar vuelta sobre la unión" if self.union is not None
@@ -1377,7 +1454,8 @@ class ControlMoverFacil(QObject):
         self.caja_medida.clearFocus()
         self.visor.setFocus()
         self.tocado = True
-        d = {"tipo": tipo, "pos": pos, "inicio": self.pos.copy(), "ignorar": self._encimadas(), "movido": False}
+        d = {"tipo": tipo, "pos": pos, "inicio": self.pos.copy(), "foto": self._foto(), "ignorar": self._encimadas(),
+             "movido": False}
         if tipo == "pieza":
             rayo = self.visor.rayo(pos)[1]
             d["parte"] = golpe[1]
@@ -1464,6 +1542,8 @@ class ControlMoverFacil(QObject):
         if d and d["tipo"] == "pieza" and not d["movido"]:      # un toque sin arrastrar: el asa de esa parte
             self.tocar_parte(d["parte"])
         else:
+            if d:
+                self.anotar(d["foto"])
             self.refrescar()
 
     def subir(self, mm):
@@ -1482,10 +1562,16 @@ class ControlMoverFacil(QObject):
                     e.accept()
                 elif e.key() == Qt.Key_Escape:
                     self.panel.cancelar()
-                elif self.escribir_medida(self.caja_medida.text()):
+                elif self.gesto(self.escribir_medida, self.caja_medida.text()):
                     self.visor.setFocus()
                     self.refrescar()
                 return True                 # Enter en la medida aplica el número; no sigue hasta la tarjeta
+            if (t in (QEvent.KeyPress, QEvent.ShortcutOverride) and e.matches(QKeySequence.Undo)
+                    and not self.caja_medida.isModified() and self.historia):
+                if t == QEvent.KeyPress:
+                    self.deshacer()
+                e.accept()
+                return True
             if t in (QEvent.FocusIn, QEvent.MouseButtonRelease):
                 # después del clic, que si no deja el cursor en el medio y lo escrito se pega al número que había
                 QTimer.singleShot(0, self.caja_medida.selectAll)
@@ -1541,7 +1627,7 @@ class ControlMoverFacil(QObject):
               and e.modifiers() & Qt.ControlModifier):
             if t == QEvent.KeyPress:
                 paso = 0.1 if e.modifiers() & Qt.AltModifier else 1.0
-                self.subir(paso if e.key() == Qt.Key_Up else -paso)
+                self.gesto(self.subir, paso if e.key() == Qt.Key_Up else -paso)
             e.accept()
             return True
         return False

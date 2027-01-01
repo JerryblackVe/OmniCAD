@@ -3885,7 +3885,8 @@ class VentanaPrincipal(QMainWindow):
     def _deshacer(self):
         # B-429: con un comando abierto el primer Ctrl+Z lo cancela y no toca el timeline; una tarjeta viva (P-603) sigue
         if self.panel is not None and not self.panel.comando.VIVA:
-            self.panel.cancelar()
+            if not self.panel.comando.deshacer_gesto(self.panel):   # Mover fácil vuelve un gesto y sigue
+                self.panel.cancelar()
             return
         if self.modo_boceto.activo:
             self.modo_boceto.lienzo.deshacer()
