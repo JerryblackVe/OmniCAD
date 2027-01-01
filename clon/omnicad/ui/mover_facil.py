@@ -2434,9 +2434,6 @@ class ControlMoverFacil(QObject):
                         self._ctrl_flecha(e)
                     e.accept()
                     return True
-                if tecla == Qt.Key_Delete and t == QEvent.ShortcutOverride:
-                    e.ignore()              # «Suprimir» es de la app, no del número
-                    return True
         # se va a escribir en la tarjeta: lo de acá vale (la tarjeta se lee entera y lo pisaba)
         if (t == QEvent.FocusOut and isinstance(destino := QApplication.focusWidget(), QLineEdit)
                 and self.panel.isAncestorOf(destino)):

@@ -101,10 +101,24 @@ def test_3_la_unidad_escrita_manda_y_un_numero_malo_avisa_sin_mover(abrir):
         assert np.allclose(c.pos[:3], (10, 0, 0))
 
 
-def test_3_suprimir_recien_soltada_sigue_abriendo_suprimir(abrir):
+@pytest.mark.parametrize("tecla", [Qt.Key_Delete, Qt.Key_Backspace], ids=["Supr", "Retroceso"])
+def test_3_supr_y_retroceso_sobre_el_numero_borran_el_numero_no_la_pieza(abrir, tecla):
     v, p, c = _elegida(abrir)
     _tirar(v, (83, 3, 15), (25, 0, 0))
     v.activateWindow()
+    _teclear("", tecla)
+    assert v.panel is p and len(v.doc.operaciones) == 2 and c.caja_medida.text().strip() == "mm"
+    _teclear("")                                                   # Enter sobre lo borrado: avisa, no acepta
+    assert v.panel is p and "Escribí un número" in c.cartel and np.allclose(c.pos[:3], (25, 0, 0))
+    _teclear("30")
+    assert np.allclose(c.pos[:3], (30, 0, 0))
+
+
+def test_3_suprimir_sin_un_numero_en_edicion_sigue_abriendo_suprimir(abrir):
+    v, p, _c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    v.activateWindow()
+    _teclear("", Qt.Key_Escape)                                    # la ventanita cerrada: Supr es de la app
     QTest.keyClick(QApplication.focusWidget(), Qt.Key_Delete)
     QApplication.processEvents()
     assert v.panel is not p and len(v.doc.operaciones) == 3                    # lo movido quedó y abre «Suprimir»
