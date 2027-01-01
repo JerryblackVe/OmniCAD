@@ -2011,3 +2011,20 @@ def test_b2552_sin_aviso_falso_cuando_solo_se_cruzan_las_cajas(activar):
     # en diagonal: las cajas se pisan (8 mm en X y en Y) y los cilindros quedan a 1,3 mm
     r = _patron(sesion, objetos=[cil], cantidad=2, distancia="8 mm", cantidad2=2, distancia2="8 mm", suprimidas="r_1_0_0_0,r_0_1_0_0")
     assert "se tocan" not in str(r), r
+
+
+@pytest.mark.parametrize("ref", [("eje", "X"), ("plano", "XY"), ("punto", "O")])
+def test_b2553_repetir_construccion_no_deja_hojas_para_imprimir(activar, tmp_path, ref):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    _primitiva(sesion)
+    _patron(sesion, objetos=[{"tipo": ref[0], "id": ref[1]}], cantidad=2, distancia="40 mm")
+    copia = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(copia) == 1 and not geo.caras(copia[0].forma)          # sin caras: no hay triángulos que exportar
+    stl = tmp_path / "a.stl"
+    _llamar(sesion, "export", path=str(stl))
+    assert int.from_bytes(stl.read_bytes()[80:84], "little") == 12    # solo la caja
+    if ref[0] == "plano":                                             # un paso de antes sigue dejando la hoja
+        assert len(geo.caras(_cuerpos_del(sesion, _paso_viejo(sesion))[0].forma)) == 1

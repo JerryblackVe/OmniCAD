@@ -412,6 +412,17 @@ def _forma_de_plano(plano):
     return BRepBuilderAPI_MakeFace(poli.Wire(), True).Face()
 
 
+def _aristas(forma):
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    exp, salida = TopExp_Explorer(forma, TopAbs_EDGE), []
+    while exp.More():
+        salida.append(TopoDS.Edge(exp.Current()))
+        exp.Next()
+    return salida
+
+
 def _forma_de_eje(punto, direccion):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
     from OCP.gp import gp_Pnt
@@ -1333,7 +1344,7 @@ class PatronPro(Operacion):
         "simetrico_b": False, "invertir_b": False, "inicio_b": "0 mm", "orientacion_b": "seguir",
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
         # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza, y en un cilindro la fila da la vuelta
-        # 4: un paso con varios cuerpos se copia cuerpo por cuerpo (B-2551)
+        # 4: un paso con varios cuerpos se copia cuerpo por cuerpo (B-2551); un plano queda como marco, sin hoja (B-2553)
         "version_repetir": 4,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
@@ -1470,6 +1481,8 @@ class PatronPro(Operacion):
                         continue
                 if not geo.es_valida(copia):
                     raise ErrorOperacion(f"La copia «{pid}» quedó con geometría inválida.")
+                if getattr(calc["entidades"][idx], "tipo", None) == "plano" and not _antes_de_4(valores):
+                    copia = geo.compuesto(_aristas(copia))        # B-2553: el marco; la hoja salía en el STL
                 contadores[idx] = contadores.get(idx, 0) + 1
                 origen = calc["origenes"][idx]
                 de = {"copia_de": origen, "movimiento": _matriz_4x4(transformacion, idx)} if origen else {}
