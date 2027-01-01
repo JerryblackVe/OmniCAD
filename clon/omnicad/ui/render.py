@@ -39,7 +39,7 @@ from PIL import Image
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap,
                            QRadialGradient, QShortcut)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog,
                                QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox, QTabWidget, QToolButton,
@@ -1526,7 +1526,8 @@ class PanelEscena(PanelFlotante):
             it = QListWidgetItem(icono_entorno(clave), nombre)
             it.setData(Qt.UserRole, clave)
             self.lista_entornos.addItem(it)
-        self.lista_entornos.itemDoubleClicked.connect(lambda it: self._cambiar("entorno", it.data(Qt.UserRole)))
+        for senal in (self.lista_entornos.itemClicked, self.lista_entornos.itemActivated):      # un clic o Enter (P-661)
+            senal.connect(self._usar_entorno)
         vb.addWidget(self.lista_entornos)
         pestanas.addTab(bib, "Biblioteca de entornos")
         self.brillo.cambiado.connect(lambda v: self._cambiar("brillo", v))
@@ -1540,6 +1541,21 @@ class PanelEscena(PanelFlotante):
         self.focal.cambiado.connect(lambda v: self._cambiar("focal", v))
         self.exposicion.cambiado.connect(lambda v: self._cambiar("exposicion", v))
         self.preset.currentIndexChanged.connect(self._cambiar_preset)
+        for clase in (QSlider, QAbstractSpinBox, QComboBox):        # P-661: la rueda desplaza el panel, no cambia
+            for w in self.findChildren(clase):                      # un valor que nadie tocó
+                w.setFocusPolicy(Qt.StrongFocus)
+                w.installEventFilter(self)
+        QShortcut(Qt.Key_Escape, self, activated=self.cerrar)
+
+    def eventFilter(self, w, e):
+        if e.type() == QEvent.Wheel and not w.hasFocus():
+            e.ignore()
+            return True
+        return super().eventFilter(w, e)
+
+    def _usar_entorno(self, it):
+        if it.data(Qt.UserRole) != self._escena["entorno"]:
+            self._cambiar("entorno", it.data(Qt.UserRole))
 
     def set_escena(self, escena):
         self._cargando = True

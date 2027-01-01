@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from omnicad import api
@@ -290,3 +291,25 @@ def test_renderizar_recuerda_tamano_calidad_motor_y_carpeta(ventana, monkeypatch
     v = vistos[1]
     assert (v["ancho"], v["alto"], v["supermuestreo"], v["motor"]) == (300, 200, 1, "cpu")
     assert v["ruta"].startswith(str(tmp_path / "fotos"))
+
+
+def test_la_rueda_no_cambia_la_escena_sin_foco_un_clic_usa_el_entorno_y_esc_cierra(ventana):
+    """P-661: la rueda cambiaba un valor que nadie había tocado, el entorno pedía doble clic y Esc no cerraba."""
+    ventana.show()
+    ventana.activateWindow()
+    ventana.mostrar_escena()
+    p = ventana.panel_escena
+    antes = (p.brillo.valor(), p.preset.currentIndex())
+    for w in (p.brillo.slider, p.brillo.caja, p.preset):
+        QApplication.sendEvent(w, QWheelEvent(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, 120), Qt.NoButton,
+                                              Qt.NoModifier, Qt.NoScrollPhase, False))
+    assert (p.brillo.valor(), p.preset.currentIndex()) == antes
+    it = next(p.lista_entornos.item(i) for i in range(p.lista_entornos.count())
+              if p.lista_entornos.item(i).data(Qt.UserRole) != ventana.lienzo.escena["entorno"])
+    p.lista_entornos.itemClicked.emit(it)
+    assert ventana.lienzo.escena["entorno"] == it.data(Qt.UserRole)
+    ventana.activateWindow()
+    p.brillo.caja.setFocus()
+    QApplication.processEvents()
+    QTest.keyClick(p.brillo.caja, Qt.Key_Escape)
+    assert p.isHidden()
