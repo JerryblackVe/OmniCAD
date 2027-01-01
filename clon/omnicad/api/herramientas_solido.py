@@ -122,6 +122,18 @@ def _agregar(sesion, op, combina=False):
     return _informe(sesion, op, antes, combina)
 
 
+def _nombrar(sesion, res, name):
+    """B-23: nombra el cuerpo recién creado (el paso sigue con su nombre). Con varios no se repite el nombre."""
+    if not name or not name.strip():
+        return
+    if len(res["bodies_created"]) != 1:
+        sesion.avisar(f"«name» no se aplicó: el paso creó {len(res['bodies_created'])} cuerpos; usá rename.")
+        return
+    cuerpo = res["bodies_created"][0]
+    sesion.doc.set_propiedad([cuerpo["id"]], "nombre", name.strip())
+    cuerpo["name"] = name.strip()
+
+
 def _ref_perfil(sop, perfil, br):
     return dict(OpExtrusion.referencia_perfil(perfil, br), tipo="perfil", boceto=sop.id)
 
@@ -194,7 +206,8 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
             taper_angle2: Expr | None = None, open_curves: list[int] | None = None, body: str | None = None,
             tangent_chain: bool = True,
             side2_extent: Literal["distance", "to_object", "all"] = "distance", side2_to: str | None = None,
-            profiles: list[dict] | None = None, face_shape: Literal["curved", "flat"] = "curved"):
+            profiles: list[dict] | None = None, face_shape: Literal["curved", "flat"] = "curved",
+            name: str | None = None):
     """
     sketch: id o nombre del boceto de los perfiles; vacío si el perfil son solo caras (faces) o si usás profiles.
     profile: perfil(es): índice (get_sketch los lista), lista de índices, "all", "largest", "text" (las letras de los textos, sin sus huecos), "text:<id>" o "sketch" (todos los perfiles sin esos huecos). Se ignora con open_curves.
@@ -229,6 +242,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular.
     body: cuerpo donde se evalúan los selectores de faces, start_object, to y side2_to; vacío = el único cuerpo.
     face_shape: sobre cara curva: "curved" (envuelve el perfil) o "flat" (frente plano y lados paralelos; join o cut, una distancia).
+    name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
     """
     if sketch is None and profiles is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile), profiles (varios bocetos) o faces "
@@ -355,6 +369,8 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     resultado["profiles_used"] = [br_i.perfiles.index(x) for _sop, br_i, elegidos in grupos for x in elegidos]
     if auto:
         resultado["operation"] = operation
+    if operation in ("new_body", "auto"):
+        _nombrar(sesion, resultado, name)
     return resultado
 
 
@@ -397,7 +413,8 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
             direction: Literal["one_side", "two_sides", "symmetric"] = "one_side",
             angle2: Expr | None = None, target: Cuerpos | None = None, reverse: bool = False,
             faces: Cuerpos | None = None, body: str | None = None, to_object: str | dict | list[float] | None = None,
-            project_axis: bool = True, to_object2: str | dict | list[float] | None = None):
+            project_axis: bool = True, to_object2: str | dict | list[float] | None = None,
+            name: str | None = None):
     """
     sketch: id o nombre del boceto de los perfiles; vacío si el perfil son solo caras (faces).
     profile: perfil(es): índice, lista de índices, "all", "largest", "text", "text:<id>" o "sketch".
@@ -413,6 +430,7 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
     to_object: vértice ([x, y, z] o selector), plano (XY/XZ/YZ o de construcción), cara plana (selector o id) o cuerpo (id o nombre) hasta donde gira el perfil; reemplaza a angle.
     project_axis: true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
     to_object2: con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
+    name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
     """
     if sketch is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile) o faces (caras planas).")
@@ -454,6 +472,8 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
         p["direccion"] = "simetrica"
     op = OpRevolucion(doc.nuevo_id(), nombre_nuevo(doc, "Revolución", OpRevolucion), **p)
     resultado = _agregar(sesion, op, operation != "new_body")
+    if operation == "new_body":
+        _nombrar(sesion, resultado, name)
     resultado["profiles_used"] = [br.perfiles.index(x) for x in perfiles] if br is not None else []
     return resultado
 
@@ -480,7 +500,8 @@ def sweep(sesion, sketch: str | None = None, profile: Perfiles = 0, path_sketch:
           rail_curves: list[int] | None = None, rail_scale: Literal["scale", "stretch", "none"] = "scale",
           path_distance: Expr = 1, body: str | None = None, align_axis: str | dict | None = None,
           guide_surface: Cuerpos | None = None, sweep_bodies: Cuerpos | None = None, chain: bool = False,
-          extent: Literal["perpendicular", "full"] = "perpendicular", rail_distance: Expr = 1):
+          extent: Literal["perpendicular", "full"] = "perpendicular", rail_distance: Expr = 1,
+          name: str | None = None):
     """
     sketch: id o nombre del boceto con el perfil; vacío si el perfil es una cara (faces).
     profile: perfil(es): índice, lista de índices, "all", "largest", "text", "text:<id>" o "sketch".
@@ -504,6 +525,7 @@ def sweep(sesion, sketch: str | None = None, profile: Perfiles = 0, path_sketch:
     body: cuerpo donde se evalúan los selectores de faces y path_edges; vacío = el único cuerpo.
     sweep_bodies: cuerpo(s) (id o nombre) que se barren por la ruta (Solid Sweep) en vez de un perfil; sin carril, superficie guía, torsión ni conicidad.
     chain: true suma a cada arista de path_edges y a cada curva de path_sketch las que le siguen tangentemente (Chain Selection).
+    name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
     """
     cuerpos_barrido = _ids_cuerpos(sesion, sweep_bodies)
     if cuerpos_barrido and (sketch is not None or faces or rail_sketch is not None or guide_surface
@@ -560,7 +582,10 @@ def sweep(sesion, sketch: str | None = None, profile: Perfiles = 0, path_sketch:
                    conicidad=texto_expr(taper_angle), torsion=texto_expr(twist_angle),
                    operacion=OPERACIONES[operation], objetivos=_objetivos(sesion, operation, target),
                    cuerpos=cuerpos_barrido, cadena=bool(chain))
-    return _agregar(sesion, op, operation != "new_body")
+    resultado = _agregar(sesion, op, operation != "new_body")
+    if operation == "new_body":
+        _nombrar(sesion, resultado, name)
+    return resultado
 
 
 def _curvas_de_boceto(sesion, boceto, curvas, que):
@@ -629,7 +654,8 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
          closed: bool = False, target: Cuerpos | None = None, sections: list[str | dict | list[float]] | None = None, rails: list[str | dict] | None = None,
          center_line: list[str | dict] | None = None, body: str | None = None, start_condition: dict | None = None,
          end_condition: dict | None = None, merge_tangent_edges: bool = False, section_conditions: dict | None = None,
-         chain: bool = False):
+         chain: bool = False,
+         name: str | None = None):
     """
     sketches: ids o nombres de los bocetos, en el orden de las secciones; vacío si se da sections.
     profiles: un perfil por boceto (índice o "largest"); vacío = el perfil 0 de cada boceto.
@@ -646,6 +672,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
     merge_tangent_edges: true une las caras tangentes (Tangent Edges › Merge), también las de aristas tangentes de los perfiles (misma cantidad en cada uno; con center_line, proporcionales).
     chain: true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
+    name: nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
     """
     if rails and center_line:
         raise error("INVALID_ARGUMENTS", "Pasá rails (carriles) o center_line (línea central), no los dos.")
@@ -703,6 +730,8 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
                       operacion="componente_nuevo" if operation == "new_component" else OPERACIONES[operation],
                       objetivos=[] if operation == "new_component" else _objetivos(sesion, operation, target), **guias)
     resultado = _agregar(sesion, op, operation not in ("new_body", "new_component"))
+    if operation == "new_body":
+        _nombrar(sesion, resultado, name)
     if operation == "new_component":
         from .herramientas_ensamble import info_componente
         resultado["component"] = info_componente(sesion, op.id)
@@ -729,11 +758,8 @@ def _primitiva(sesion, forma, base, medidas, x, y, z, operation, target, name=No
     p.update(extra)
     op = OpPrimitiva(doc.nuevo_id(), nombre_nuevo(doc, base, OpPrimitiva, lambda o: o.p["forma"] == forma), **p)
     res = _agregar(sesion, op, operation != "new_body")
-    if name and operation == "new_body":          # B-23: nombrar el cuerpo al crearlo (el paso sigue «Caja N»)
-        creados = [c["id"] for c in res["bodies_created"]]
-        doc.set_propiedad(creados, "nombre", name.strip())
-        for c in res["bodies_created"]:
-            c["name"] = name.strip()
+    if operation == "new_body":
+        _nombrar(sesion, res, name)
     return res
 
 
