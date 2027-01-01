@@ -1023,6 +1023,17 @@ def test_la_barra_muestra_lo_girado_con_dos_giros(abrir):
     assert _barra(c) == ("Ladear derecha", "45°")
 
 
+def test_volver_cambiando_de_eje_deja_la_cuenta_en_cero(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    for grados, eje in ((-30, 0), (15, 1), (-15, 1), (30, 0)):
+        c.girar(grados, eje)
+    assert _barra(c) == ("Inclinar", "0°") and np.allclose(c.pos, 0, atol=1e-5)
+    c.subir(1)
+    c.girar(15, 0)
+    assert _barra(c) == ("Inclinar adelante", "15°")
+
+
 # ---------------------------------------------------------------- B-2601: la flecha sigue la vertical
 def _rodar(v, grados):
     a, R = np.radians(grados), v.visor.R.copy()

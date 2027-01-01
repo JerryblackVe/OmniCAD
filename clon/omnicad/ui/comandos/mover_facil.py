@@ -100,8 +100,8 @@ class MoverFacil(Comando):
             c.caja_medida.setModified(False)
             eje = c.giro_cambiado(pos)
             if eje is not None:                         # la medida sigue lo último que se cambió
-                c.modo, c.eje_giro = "giro", eje
-                c.angulo = float(signado(pos[3 + eje]))
+                c.empezar_giro(eje)
+                c.girado[eje] = float(signado(pos[3 + eje]))
                 if c.pivote is not None:                # al girar sobre el punto de giro el centro se corre
                     c.panel.set_valores(c.textos(pos, ("dx", "dy", "altura")))
             elif not np.allclose(pos[:2], c.pos[:2], atol=0.01):

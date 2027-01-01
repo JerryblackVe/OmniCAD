@@ -144,7 +144,7 @@ class ControlMoverFacil(QObject):
         self.piezas = {}
         self.pos = np.zeros(6)                 # (dx, dy, dz, rx, ry, rz)
         self.lados = dict.fromkeys(LADOS, 0)   # el lado que dice la etiqueta de cada campo: 1, −1 o 0 (en cero)
-        self.eje_giro, self.angulo = 2, 0.0    # el último eje con que se giró y cuánto lleva en ese gesto
+        self.eje_giro, self.girado = 2, [0.0] * 3   # el último eje con que se giró y lo girado en cada uno mientras solo se gira
         self.fuerte = None                     # el aro bajo el mouse
         self.pivote = None                     # punto de giro en coordenadas de la pieza; None = su centro
         self.juntando = self.previa = None     # el paso de «Juntar» y la posición que muestra antes del segundo clic
@@ -219,7 +219,7 @@ class ControlMoverFacil(QObject):
     def elegir(self, ident):
         self.pieza = self.preparar(ident)
         self.pos, self.direccion, self.modo = np.zeros(6), np.array([1.0, 0.0]), "plano"
-        self.eje_giro, self.angulo, self.fuerte = 2, 0.0, None
+        self.eje_giro, self.girado, self.fuerte = 2, [0.0] * 3, None
         self.pivote = self.union = self.lugar_barra = self._ancla = None
         self.salir_de_juntar()
         self.copiar, self._corrido_copia, self.cartel, self.guias = False, None, "", []
@@ -401,9 +401,7 @@ class ControlMoverFacil(QObject):
         if eje is not None:
             self.union = None
         eje = self.eje_giro if eje is None else eje
-        if self.modo != "giro" or eje != self.eje_giro:
-            self.angulo = 0.0
-        self.modo, self.eje_giro = "giro", eje
+        self.empezar_giro(eje)
         punto, u = union[:2] if union else (self.centro_giro(), EJES[eje])
         self.eje_giro = int(np.argmax(np.abs(u)))       # sobre una unión, la barra muestra el eje que de verdad gira
         libre, altura, apoyos = self._base_giro()
@@ -426,7 +424,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para girar: chocaría con {otra.nombre}. Correla un poco."
             self.refrescar()
             return False
-        self.angulo += grados if u[self.eje_giro] > 0 else -grados
+        self.girado[self.eje_giro] += grados if u[self.eje_giro] > 0 else -grados
         self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
                        else "La subí para que entre el giro" if levantada
                        else "" if abs(ajuste) < 1e-6
@@ -435,6 +433,12 @@ class ControlMoverFacil(QObject):
         self.guias = []
         self.escribir(meta)
         return True
+
+    def empezar_giro(self, eje):
+        """La barra pasa a contar lo girado en `eje`; después de otra cosa (arrastrar, subir…) la cuenta empieza de cero."""
+        if self.modo != "giro":
+            self.girado = [0.0] * 3
+        self.modo, self.eje_giro = "giro", eje
 
     def _subir_para_girar(self, punto, u, grados, meta, otras):
         """`meta` subida lo justo para que el giro no choque con lo que tiene debajo, o None si no es cuestión de subir
@@ -790,7 +794,7 @@ class ControlMoverFacil(QObject):
             return
         self.salir_de_juntar()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
-        self.union, self.modo, self.angulo = union, "plano", 0.0
+        self.union, self.modo = union, "plano"
         self.cartel = motivo or ("¡Juntas!" if toca else "Quedaron alineadas, sin tocarse")
         self.escribir(meta)
 
@@ -806,7 +810,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra else 'la cama'}"
             self.refrescar()
             return
-        self.cartel, self.modo, self.angulo = "", "plano", 0.0
+        self.cartel, self.modo = "", "plano"
         self.escribir(meta)
 
     # ------------------------------------------------------------ medida y barra
@@ -840,7 +844,7 @@ class ControlMoverFacil(QObject):
 
     def valor_medida(self):
         if self.modo == "giro":
-            grados = numero(signado(self.angulo), 1)
+            grados = numero(signado(self.girado[self.eje_giro]), 1)
             lado = "" if grados == "0" else " " + LADO_GIRO[self.eje_giro][grados.startswith("-")]
             return NOMBRE_GIRO[self.eje_giro] + lado, f"{grados.lstrip('-')}°"
         if self.modo == "altura":
@@ -870,7 +874,7 @@ class ControlMoverFacil(QObject):
             return False
         self.caja_medida.setStyleSheet("")
         if self.modo == "giro":          # el número dice cuánto girar para el lado que muestra la barra
-            antes = signado(self.angulo)
+            antes = signado(self.girado[self.eje_giro])
             self.girar((-x if numero(antes, 1).startswith("-") else x) - antes, self.eje_giro, frenar=False)
             return True
         self.avisar_metida(meta)
@@ -1196,10 +1200,9 @@ class ControlMoverFacil(QObject):
             d["rasante"] = abs(float(rayo[2])) < RASANTE
             d["punto"] = None if d["rasante"] else self._en_plano(pos, d["z"])
         elif tipo == "giro":
-            if self.modo != "giro" or golpe != self.eje_giro:
-                self.angulo = 0.0
-            self.modo, self.eje_giro, self.fuerte, self.union = "giro", golpe, golpe, None
-            d["angulo"], d["girado"] = self._angulo(pos, golpe), self.angulo
+            self.empezar_giro(golpe)
+            self.fuerte, self.union = golpe, None
+            d["angulo"], d["girado"] = self._angulo(pos, golpe), self.girado[golpe]
         elif tipo == "flecha":
             base, punta = self.asas["flecha"]
             d["arriba"] = (punta - base) / ALTO_FLECHA
@@ -1273,7 +1276,7 @@ class ControlMoverFacil(QObject):
             eje = self.eje_giro
             a = (self._angulo(pos, eje) - d["angulo"] + 180) % 360 - 180
             paso = 1.0 if mods & Qt.ShiftModifier else 15.0
-            falta = signado(round(a / paso) * paso - (self.angulo - d["girado"]))
+            falta = signado(round(a / paso) * paso - (self.girado[eje] - d["girado"]))
             if falta:
                 self.girar(falta, eje, d["ignorar"])
 
