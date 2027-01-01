@@ -349,7 +349,7 @@ def _trazar(sesion, valores):
         raise motor.ErrorTrazado("«Reemplazar» tiene que ser sí o no.")
     # la app crea vacío el archivo a guardar antes de llamar al plugin (sdk._abrir_elegidos): 0 bytes = todavía no existe
     if salida in ("svg", "ambos") and not reemplazar and os.path.exists(destino) and os.path.getsize(destino):
-        raise motor.ErrorTrazado("Ese SVG ya existe: marcá «Reemplazar».", "Marcá «Reemplazar si existe» (reemplazar=true) para pisarlo.")
+        raise motor.ErrorTrazado("Ese SVG ya existe: «Reemplazar si existe».", "Ese SVG ya existe: marcá la casilla (reemplazar=true) para pisarlo.")
     try:
         detalle = float(valores.get("detalle", 50))
     except (TypeError, ValueError):
