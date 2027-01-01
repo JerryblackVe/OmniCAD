@@ -9,6 +9,10 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.
+- **Render, filamentos:** tres aspectos para ver la pieza como sale de la impresora: PLA mate, PLA seda y PETG translúcido.
+- **Render sin placa de video:** la Configuración de escena muestra una vista previa de cómo va a quedar.
+- **Agentes de IA:** Patrones PRO tiene su propia herramienta.
 - **Exportar 3MF:** el archivo lleva una imagen chica de la pieza, para reconocerlo sin abrirlo.
 - **Rosca:** la tarjeta dice para qué tornillo o tuerca es y avisa si en ese agujero el tornillo de la misma medida no agarra, con el agujero que hace falta.
 - **Agentes de IA:** `omnicad setup` también conecta Codex.
@@ -19,6 +23,11 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
+- **Render:** los botones llevan su nombre, sus atajos se eligen en Preferencias y cada control explica qué hace; recuerda tamaño, calidad, motor y carpeta; Esc cierra la escena y un clic elige el entorno.
+- **Acomodar para imprimir:** se ve dónde va cada pieza antes de aceptar; «Llenar la placa» mete más piezas redondas; los avisos dicen qué pieza no entra, por qué no entran más y cuándo se guardó.
+- **Patrones PRO:** repetir agujeros y cortes es mucho más rápido (48 agujeros: de 6,2 a 0,6 s) y las flechas dejan medidas redondas.
+- **Asistente:** la lista de modelos dice por qué algunos están en gris y qué hacer.
+- **Rosca:** avisa si la cara elegida ya está roscada.
 - **Rosca:** una rosca corta se calcula 10 veces más rápido (de 2,8 a 0,3 s) y la del cuello de un frasco de 95 mm baja de 18,5 a 1,5 s.
 - **Empalme y chaflán:** volver a editar uno con cientos de bordes abre en la mitad de tiempo: de 0,32 a 0,16 s con 225 bordes.
 - **Cortar y unir:** dice cómo apoyar cada parte para imprimirla sin soportes.
@@ -26,6 +35,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Patrones PRO:** un paso que creó varios cuerpos se repite cuerpo por cuerpo; «unir» junta las copias con la original; repetir un plano ya no deja una hoja al exportar; el aviso de copias que se tocan cuenta la original.
+- **Plugins:** un aviso que impide aceptar se ve en rojo.
 - **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío.
 - **Avisos:** el aviso de la operación anterior se va al abrir otra herramienta.
 - **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
