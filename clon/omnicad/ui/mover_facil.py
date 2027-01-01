@@ -590,8 +590,9 @@ class ControlMoverFacil(QObject):
 
     # ------------------------------------------------------------ botones
     def centro(self):
-        """El centro de la pieza, en el mundo."""
-        return sum(mf.caja(self.pieza, self.pos)) / 2
+        """El centro de giro, en el mundo: un punto fijo de la pieza (`mf.matriz` lleva `pieza.centro` ahí). No el medio
+        de su caja, que en una pieza despareja se corre al girar y arrastraba el eje."""
+        return self.pieza.centro + self.pos[:3]
 
     def girar(self, grados, punto=None, u=None, ignorar=None, frenar=True):
         """Gira `grados` sobre el eje (`punto`, `u`) del mundo. Sin ellos: el de lo tocado; sin nada tocado, recién
@@ -600,7 +601,8 @@ class ControlMoverFacil(QObject):
             return False
         if u is None and self.parte is not None:
             punto, u = self.eje_de_la_parte()
-        if u is None and self.union is not None:
+        por_la_union = u is None and self.union is not None
+        if por_la_union:
             punto, u = self.union[:2]
         elif u is None:
             punto, u = self.centro(), EJES[self.eje_giro]
@@ -635,6 +637,9 @@ class ControlMoverFacil(QObject):
                        else "" if abs(ajuste) < 1e-6
                        else "Sigue apoyada" if altura is not None else "La subí para que no atraviese la cama")
         self._ancla = (meta.copy(), libre, altura, apoyos)
+        if por_la_union:       # el punto de la unión va con la pieza: si subió o bajó por la cama, él también
+            sube = meta[2] - libre[2] - corrida[2]
+            self.union = (punto + (0, 0, sube), *self.union[1:3 if abs(sube) > 1e-6 else None])
         self.guias = []
         self.escribir(meta)
         return True
@@ -1467,7 +1472,8 @@ class ControlMoverFacil(QObject):
         ancla = m[:3, :3] @ r["p"] + m[:3, 3]
         asas = {"flecha": None, "arco": None, "punto": None, "centro": punto, "eje": u}
         arriba = QPointF(0, -1)
-        hacia_centro = self._direccion_en_pantalla(ancla, self.centro(), mvp) or arriba
+        medio = sum(mf.caja(self.pieza, self.pos)) / 2                 # de qué lado se dibuja el arco: el de lo que se ve
+        hacia_centro = self._direccion_en_pantalla(ancla, medio, mvp) or arriba
         if tipo == "lado":
             a = v.proyectar(ancla, mvp)
             b = v.proyectar(ancla + 10 * u, mvp)
