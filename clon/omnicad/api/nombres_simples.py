@@ -70,7 +70,7 @@ FRASES = {
     "cilindro": "Arma un tubo macizo y redondo. Elegí dónde ponerlo y escribí el diámetro y la altura.",
     "toroide": "Arma una dona. Elegí dónde ponerla y escribí el tamaño del aro y del grosor.",
     "pulsar_tirar": "Empuja o estira una cara de la pieza. Elegí la cara y arrastrá la flecha o escribí cuánto.",
-    "dividir_cuerpo": "Parte una pieza en dos con un plano o una superficie. Elegí la pieza y con qué cortarla.",
+    "dividir_cuerpo": "Parte una pieza con planos, superficies o líneas de un boceto. Elegí la pieza y con qué cortarla.",
     "simetria_3d": "Hace el espejo de una pieza respecto de un plano. Elegí la pieza y el plano.",
     "patron_rectangular_3d": "Repite una pieza en filas y columnas. Elegí la pieza y escribí cuántas y cada cuánto.",
     "patron_circular_3d": "Repite una pieza alrededor de un eje, como los agujeros de una rueda. Escribí cuántas copias.",

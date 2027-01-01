@@ -1,6 +1,6 @@
 [project]
 name = "omnicad-plugin-organizador-3d"
-version = "0.5.9"
+version = "0.5.10"
 description = "Organiza piezas en placas de impresión 3D y guarda un 3MF para OrcaSlicer."
 requires-python = ">=3.12"
 license = { text = "GPL-3.0-or-later" }

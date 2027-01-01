@@ -32,6 +32,17 @@ pieza = {"nombre": "losa", "bounding_box": {"min": [0, 0, 0], "max": [200, 200, 
 puestos = org.organizar([pieza], {"impresora": "a2l", "cantidad": 3})
 assert [p["placa"] for p in puestos] == [0, 1, 2]
 assert org.origen_placa(2, 3, 330, 320) == (0.0, -384.0)
+# P-693: el aviso dice qué pieza y qué le pasa, y el 3MF lleva la misma altura con la que se acomodó.
+for medidas, esperado in (([10, 10, 300], "«Torre» es muy alta: el tope es 256 mm."), ([10, 10, 0], "«Torre» es plana: no se puede imprimir."),
+                          ([300, 300, 5], "«Torre» no entra: placa de 256 × 256.")):
+    try:
+        org.organizar([{"nombre": "Torre", "bounding_box": {"min": [0, 0, 0], "max": medidas}}], {"impresora": "a1"})
+    except ValueError as e:
+        assert str(e) == esperado, e
+    else:
+        raise AssertionError(medidas)
+for boquilla, alto in (("ambas", "256"), ("primera", "260")):
+    assert json.loads(org.proyecto_orca({"impresora": "x2d", "boquilla": boquilla}))["printable_height"] == alto
 # OrcaSlicer necesita el tamaño de la cama y la impresora para respetar las placas.
 ajustes = json.loads(org.proyecto_orca({"impresora": "a2l"}))
 assert ajustes["printable_area"] == ["0x0", "330x0", "330x320", "0x320"]
@@ -48,6 +59,14 @@ def hoja(giro):
     tri = np.concatenate([tri, np.zeros((*tri.shape[:2], 1))], 2)
     tri[0, 0, 2] = 3.7
     return {"id": f"h{giro}", "nombre": "hoja", "tri": tri @ org._giro_z(giro)}
+
+
+# P-692: llenar con un disco de 40 en una A1 mini: entran 4 × 4 (encastrando quedaban 14).
+a = np.linspace(0, 2 * np.pi, 72, endpoint=False)
+borde = 20 * np.stack([np.cos(a), np.sin(a), np.zeros(72)], 1)
+disco = np.array([[borde[0], borde[i], borde[i + 1]] for i in range(1, 71)])
+disco[0, 0, 2] = 10
+assert len(org.organizar([{"nombre": "disco", "tri": disco}], {"impresora": "a1_mini", "modo": "llenar"})) == 16
 
 
 def sin_pisarse(hojas, puestos, esquina=(0, 0)):
@@ -209,8 +228,17 @@ def de_punta_a_punta(carpeta):
     for cantidad in (2, 60, 2):
         valores_vista = {**org.VALORES, "cantidad": cantidad}
         dibujos = org.vista(valores_vista, sesion.doc.estado_final)
+        piezas = [d for d in dibujos if hasattr(d, "discontinua") and not d.discontinua]
+        assert len(piezas) == 2 * cantidad, (cantidad, len(piezas))      # P-701: un recuadro por pieza (son 2 piezas)
+        dibujos = [d for d in dibujos if d not in piezas]
         placas = int(org.resumen(valores_vista, sesion.doc.estado_final).split(" en ")[1].split()[0])
         assert len(dibujos) == 2 * placas, (cantidad, placas, len(dibujos))
+    # P-692: al llenar con otra pieza en la placa, se avisa que saca lugar.
+    otra_sesion = api.Sesion()
+    primera = pedir(otra_sesion, "create_box", length=40, width=40, height=5)["bodies_created"][0]["id"]
+    pedir(otra_sesion, "create_box", length=40, width=40, height=5, x=100)
+    hecho = api.llamar(otra_sesion, "plugin_organizador_3d__organizar", {"values": {"modo": "llenar", "cuerpos": [primera]}})
+    assert "Las otras piezas le sacan lugar en la placa." in str(hecho), hecho
     # Con un aviso en vez de plan (Llenar sin pieza, más del máximo) la vista no deja las placas de antes.
     for aviso in ({"modo": "llenar"}, {"cantidad": org.LIMITE + 1}):
         org.vista({**org.VALORES, "cantidad": 60}, sesion.doc.estado_final)          # antes: 3 placas

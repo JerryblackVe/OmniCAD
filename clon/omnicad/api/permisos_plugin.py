@@ -24,7 +24,7 @@ LEE = frozenset("""
     find_redundant_constraints find_similar_components find_snap_points find_underconstrained fit_tolerance gear_info
     get_animation_frame get_assembly get_browser_state get_camera get_contact_sets get_cursor_ray get_drawing
     get_drawing_geometry get_drawing_image get_entity_origin get_face_grid get_guide get_mesh_info get_parameter_units
-    get_parameters get_physical_properties get_plugin_capabilities get_plugin_job get_plugin_overlays
+    get_parameters get_physical_properties get_plugin_capabilities get_plugin_job get_plugin_overlays get_print_clearance
     get_profile_sketches get_properties get_recipe get_render_scene get_scene_info get_selection get_separated_image
     get_sketch get_sketch_organization get_spline_curvature get_storyboard get_timeline get_vector_objects
     get_vector_regions get_viewport_image infer_sketch_snap infer_sketch_snap_3d inspect_stitch list_appearances
@@ -94,7 +94,7 @@ ARCHIVOS = frozenset("""
     delete_material delete_plastic_rule edit_appearance edit_canvas export export_animation_video
     export_drawing export_hidden_line_svg export_mesh export_parameters export_sketch export_viewer
     get_bill_of_materials get_import_report import_parameters insert_canvas insert_derive insert_dxf insert_file
-    insert_svg inspect_f3d inspect_svg manage_appearance render_image run_graph save_document set_decal
+    insert_svg inspect_f3d inspect_svg list_render_gallery manage_appearance render_image run_graph save_document set_decal
     trace_image
 """.split())
 

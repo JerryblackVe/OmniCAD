@@ -344,9 +344,11 @@ def test_la_triada_mueve_un_cuerpo(app_qt):
     assert triada.centro == pytest.approx((10, 10, 10))           # pivote: centro del cuerpo
     gestor = panel.manipuladores
     k = gestor.escala(triada.centro)
-    # P-151: como Fusion, las flechas son chicas y grises y los anillos de giro quedan por afuera
+    # P-151: como Fusion, las flechas quedan chicas (P-708: con color) y los anillos de giro quedan por afuera
     assert triada.compacta and triada.largo * 1.2 < mp.AnilloAngulo.RADIO
-    assert all(p[2] == triada.GRIS for p in triada.dibujar(gestor, None) if p[0] == "tris")
+    from omnicad.ui import colores_boceto                          # P-708: un color por eje
+    ejes = {tuple(colores_boceto.rgb(f"triada_{n}")) for n in "xyz"}
+    assert {tuple(p[2]) for p in triada.dibujar(gestor, None) if p[0] == "tris"} >= ejes
     # flecha X: se arrastra a lo largo de su dirección en pantalla
     a, b = gestor.pantalla([triada.centro + [30 * k, 0, 0], triada.centro + [40 * k, 0, 0]])[0]
     d = (b - a) / np.linalg.norm(b - a)
@@ -1332,6 +1334,38 @@ def test_b345_el_asa_frena_donde_la_pieza_lo_admite(app_qt, caso):
     panel.cancelar()
 
 
+def test_b2572_soltar_sin_ninguna_previa_en_el_camino_tambien_frena(app_qt):
+    """B-2572: con la previa atrasada el arrastre llega a soltarse sin que el freno haya corrido: se prueba lo soltado."""
+    from omnicad.ui.comandos.modificar import Empalme
+    doc = _doc_caja()
+    panel, visor, _estados = _panel(Empalme(), doc, {"aristas": [_arista_de_arriba(doc)], "radio": "2 mm"})
+    panel._calcular_previa()
+    medio, d = _sobre_flecha(panel, "flecha:radio")
+    _arrastrar(visor, medio, medio + d * 300)
+    panel._calcular_previa()
+    assert panel._previa_ok and panel.ctx.evaluar(panel.valores["radio"]) > 2, panel.mensaje.text()
+    panel.cancelar()
+
+
+@pytest.mark.parametrize("pendiente", [True, False])
+def test_b2572_agarrar_la_flecha_antes_de_la_primera_previa_tambien_frena(app_qt, pendiente):
+    """B-2572: agarrada antes de que llegue la primera vista previa, el freno quedaba apagado y el valor quedaba en uno que
+    no sirve (Aceptar gris). Con `pendiente=False` la primera previa ya salió sana: lo de siempre."""
+    from omnicad.ui.comandos.modificar import Empalme
+    doc = _doc_caja()
+    panel, visor, _estados = _panel(Empalme(), doc, {"aristas": [_arista_de_arriba(doc)], "radio": "2 mm"})
+    if pendiente:
+        panel._previa_ok = False
+        panel._t_previa.start()
+    else:
+        panel._calcular_previa()
+    medio, d = _sobre_flecha(panel, "flecha:radio")
+    _arrastrar(visor, medio, medio + d * 300)
+    panel._calcular_previa()
+    assert panel._previa_ok and panel.ctx.evaluar(panel.valores["radio"]) > 2, (panel.valores["radio"], panel.mensaje.text())
+    panel.cancelar()
+
+
 def _cara_lateral(doc):
     from omnicad.nucleo import referencias as refs
     from omnicad.ui.comando import hit_desde_ref
@@ -1703,10 +1737,10 @@ def test_p202_con_desplazamiento_incremental_las_asas_saltan_de_a_un_incremento(
     _arrastrar(visor, s[0], s[0] + (s[1] - s[0]) / np.linalg.norm(s[1] - s[0]) * 120)
     rz = panel.ctx.evaluar(panel.valores["rz"], "angulo")
     assert rz != 0 and rz % 30 == pytest.approx(0)
-    visor.config.incremental = False                                    # sin la opción: libre
+    visor.config.incremental = False                                    # sin la opción: Mover salta lo suyo (P-707)
     nuevos = {"dx": 3.7, "rz": 12.3}
     gestor._a_incrementos(triada, nuevos)
-    assert nuevos == {"dx": 3.7, "rz": 12.3}
+    assert nuevos == {"dx": 4.0, "rz": 15.0}
     panel.cancelar()
 
 

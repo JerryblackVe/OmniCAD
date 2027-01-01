@@ -129,7 +129,7 @@ def _lengueta(w, d, g, _extra):
     avisos = ()
     if 2 * d * k > 0.6 * w:         # la punta no baja de 0,4 de la base: más alta, se achica (así «Aceptar» sin tocar anda)
         d = 0.3 * w / k
-        avisos = (f"Alto de la lengüeta: {d:.1f} mm, el máximo con ese ancho.",)
+        avisos = (f"Alto de la lengüeta: {m.coma(d)} mm, el máximo posible.",)
     punta = w - 2 * d * k
     gh = g / math.cos(math.radians(m.FLANCO))
     largo = 2 * w
@@ -139,7 +139,7 @@ def _lengueta(w, d, g, _extra):
                   radio=w + g, orientado=True, avisos=avisos)    # la mitad de su largo: así la pared mínima vale en toda la lengüeta
 
 
-def _bayoneta(w, d, g, _extra):
+def _bayoneta(w, d, g, _extra, version):
     """Perno con 3 levas que entra por 3 canales con la pieza girada GIRO_BAYONETA° y traba al alinearla. La cara de abajo de cada leva y el techo de
     la ranura de la otra parte son rampas de ANG_REV: no piden soporte."""
     r, t = w / 2, math.tan(math.radians(ANG_REV))
@@ -151,7 +151,8 @@ def _bayoneta(w, d, g, _extra):
     za = 0.3 * d
     perfil = [(r - 0.2, za), (r + dr, za + rampa), (r + dr, za + rampa + 1.0), (r - 0.2, za + rampa + 1.0)]
     zc = perfil[2][1]
-    gt = max(1.0, math.degrees(g / (r + dr)))
+    # P-688: el giro que deja `g` se mide donde la leva es más angosta (la cara del perno), no en su punta
+    gt = max(1.0, math.degrees(g / (r if version >= 2 else r + dr)))
     levas = [_revolucion(perfil, ARCO_LENGUETA, 120 * i + GIRO_BAYONETA) for i in range(3)]   # ya giradas: alineada = trabada
     canales = [_revolucion([(0, 0), (r + dr + g, 0), (r + dr + g, zc + g), (0, zc + g)], ARCO_LENGUETA + 2 * gt, 120 * i - gt)
                for i in range(3)]
@@ -189,34 +190,43 @@ def _encastre(w, d, g, _extra):
 
 
 def _escalar(forma, centro, sxy, sz):
+    """`sxy`: un factor para los dos ejes de la base, o (sx, sy)."""
+    sx, sy = sxy if isinstance(sxy, tuple) else (sxy, sxy)
     gt = gp_GTrsf()
-    for i, (s, c) in enumerate(((sxy, centro[0]), (sxy, centro[1]), (sz, centro[2])), 1):
+    for i, (s, c) in enumerate(((sx, centro[0]), (sy, centro[1]), (sz, centro[2])), 1):
         gt.SetValue(i, i, float(s))
         gt.SetValue(i, 4, float(-s * c))
     return BRepBuilderAPI_GTransform(forma, gt, True).Shape()
 
 
-def _propio(w, d, g, forma):
+def _propio(w, d, g, forma, version):
     """Cualquier cuerpo como conector: su eje vertical (Z) es el de inserción. Se centra sobre el corte y se escala para
     que lo más largo de su base mida `w` y su alto `2 d`; los bolsillos son el mismo cuerpo un poco más grande."""
     if forma is None:
-        raise m.ErrorMotor("Elegí el cuerpo que va de conector (en «Más opciones»).")
+        raise m.ErrorMotor("Elegí el cuerpo que va de conector.")
     lo, hi = m.caja(forma)
     centro, e = (lo + hi) / 2, hi - lo
     if min(e) < 1e-6:
         raise m.ErrorMotor("El cuerpo elegido es plano: no sirve de conector.")
     base = max(e[0], e[1])
     suelta = _escalar(forma, centro, w / base, 2 * d / e[2])
-    grande = _escalar(forma, centro, (w + 2 * g) / base, 2 * (d + g) / e[2])
+    if version < 2:
+        grande = _escalar(forma, centro, (w + 2 * g) / base, 2 * (d + g) / e[2])
+    else:       # B-2560: la holgura por lado es la misma en los dos ejes de la base, no proporcional a cada lado
+        # shortcut: exacta en cajas y cilindros; en lados inclinados varía con la pendiente (exacto sería un desfase OCC)
+        sx, sy = (w * e[i] / base + 2 * g for i in (0, 1))
+        grande = _escalar(forma, centro, (sx / e[0], sy / e[1]), 2 * (d + g) / e[2])
     avisos = []
     if m.volumen(m._comun(suelta, grande)) < m.volumen(suelta) * (1 - 1e-3):     # con huecos o rincones, escalar no alcanza
         grande = m._compuesto([grande, suelta])
-        avisos.append("El conector propio tiene huecos: ahí no hay holgura.")
+        avisos.append("Tu conector tiene huecos: ahí no hay holgura.")
     mitad = lambda z0, z1: BRepPrimAPI_MakeBox(gp_Pnt(-1e4, -1e4, z0), gp_Pnt(1e4, 1e4, z1)).Shape()      # noqa: E731
     cortar_A, cortar_B = m._comun(grande, mitad(-1e4, 0)), m._comun(grande, mitad(0, 1e4))
     peor = max(m.voladizo_herramienta(cortar_A, True, 0.0), m.voladizo_herramienta(m.mover(cortar_B, m._girar_180_x()), True, 0.0))
     if peor > m.TOPE_VOLADIZO:
-        avisos.append(f"El conector propio pide soporte en los bolsillos ({peor:.0f}°).")
+        if version >= 2:        # B-2563: queda trabado o sin imprimir; un paso de antes se calcula como estaba
+            raise m.ErrorMotor(f"No disponible: el conector pide soporte ({peor:.0f}°).")
+        avisos.append(f"Tu conector pide soporte en los huecos ({peor:.0f}°).")
     return Piezas(cortar_A=cortar_A, cortar_B=cortar_B, suelta=suelta, nombre="Conector", avisos=tuple(avisos),
                   radio=math.hypot(e[0], e[1]) / 2 * (w + 2 * g) / base)
 
@@ -225,5 +235,6 @@ PUNTUALES = {"clavija_suelta": _tarugo, "clavija_integral": _perno, "iman": _ima
              "bayoneta": _bayoneta, "encastre": _encastre, "propio": _propio}
 
 
-def construir(tipo, ancho, prof, holgura, extra=None):
-    return PUNTUALES[tipo](float(ancho), float(prof), float(holgura), extra)
+def construir(tipo, ancho, prof, holgura, extra=None, version=m.VERSION_CALCULO):
+    extras = (extra, version) if tipo in ("propio", "bayoneta") else (extra,)
+    return PUNTUALES[tipo](float(ancho), float(prof), float(holgura), *extras)

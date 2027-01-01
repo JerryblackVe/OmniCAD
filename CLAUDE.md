@@ -123,6 +123,8 @@ Se aplican antes que cualquier otra regla, en el coordinador, E1–E11, OpenCode
   completas están en verde en Linux y Windows y el instalador está probado.
 - **Apenas se cumplen, se le recuerda a Gerardo que publique**, y en cada reporte de estado mientras no publique
   (chat maestro, coordinador y Organizador). Publicar sigue pidiendo su «sí».
+- **La página web va con cada versión, obligatorio (Gerardo, 2027-01-01)**: publicar no termina hasta que la página está
+  actualizada, publicada y comprobada en vivo, en el mismo turno. Cómo: `instalador/README.md` › «Publicar una versión».
 
 ## Regla: una pregunta no frena el trabajo (Gerardo, 2026-12-29)
 - Esperar una respuesta de Gerardo (o un permiso) no frena lo demás: la pregunta queda abierta y se sigue con todo lo

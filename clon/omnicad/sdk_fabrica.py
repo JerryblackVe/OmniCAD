@@ -25,17 +25,17 @@ _LOG = logging.getLogger(__name__)
 # `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Administrar plugins.
-DE_FABRICA = {"patrones_pro": {"version": "1.17.0", "permisos": ("lee", "cambia", "eventos"),
-                               "sha256": "12190062d6f77947afd063e5fab8179a46d35d8a0ffe815d585f8bdf18640b2e"},
-              "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),
-                              "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
-              "cortar_unir": {"version": "2.1.7", "permisos": ("lee", "cambia"),
-                              "sha256": "9507aade55271b0f438e76f0fa5b2fe16de547d023b7c425e3b7070a7cc39b65"},
+DE_FABRICA = {"patrones_pro": {"version": "1.19.0", "permisos": ("lee", "cambia", "eventos"),
+                               "sha256": "b54a0ee2bcf309e4c14423654b50296f3dd980b94062d44703ea3bd3cb28ce65"},
+              "anotaciones": {"version": "1.0.7", "permisos": ("lee", "cambia", "datos", "eventos"),
+                              "sha256": "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"},
+              "cortar_unir": {"version": "2.1.8", "permisos": ("lee", "cambia"),
+                              "sha256": "cf49ab85369f18017ff1fced3f5b2160dc1321af4f814648b07529857e13a016"},
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
-              "trace_pro": {"version": "1.4.5", "permisos": ("lee", "cambia", "archivos"),
-                            "sha256": "07651aa221f7598b602f5bfead7c1278ca537772cf58ff87c3fe36994ab2ebca"},
-              "organizador_3d": {"version": "0.5.9", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
-                                 "sha256": "5cae7c514eb6e57d9c5c50d1ba168710cbf021366aa8c5becc2b6b5a53e02d78"}}
+              "trace_pro": {"version": "1.4.7", "permisos": ("lee", "cambia", "archivos"),
+                            "sha256": "a6fb5d0ef3d6f875f872bd040322641c5821a41fd369f9ac7bb751d3c7e62136"},
+              "organizador_3d": {"version": "0.5.10", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
+                                 "sha256": "c3cf5ec098d7921cd4a54c937220a738fbf4a1d84831d3d836498e952ffdf11d"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)
@@ -53,7 +53,8 @@ ANTERIORES = {
                     "2b3a2b07356d83f9d1381a2836171542da3e3cbeca98184d0db9dd6cc2c2b344",
                     "0e91a095ee5bc4795528a3968645ad9cbf0aaab4c50ffa8b38dad45dac3d478c",
                     "ad84dffdf1264e879fafd08a1b321de10a8486a56c0a29c1268db2edddf3f818",
-                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"),
+                    "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f",
+                    "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"),
 }
 PENDIENTES = {}      # id → permisos que la versión nueva pide de más: no se puso sola
 

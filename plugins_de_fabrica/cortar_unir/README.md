@@ -4,7 +4,7 @@ Parte una pieza con un plano (o una línea recta de boceto) y le pone conectores
 
 > «Sin soportes» vale con la cara de corte hacia arriba y la parte B dada vuelta (así se mide). Con el corte apoyado en la cama, los huecos quedan con techo plano y sí piden soporte. Con dos cortes, la parte que queda con dos caras de corte pide soporte en una.
 
-- **Tarjeta única** (Sólido › Modificar): Pieza, Corte, Tipo de unión, Ancho, Profundidad. «Más opciones»: Holgura, Cuerpo conector (solo «Un cuerpo tuyo»), Cantidad, Separación entre centros, Puntos, Saliente en la otra parte y Posición del corte.
+- **Tarjeta única** (Sólido › Modificar): Pieza, Corte, Tipo de unión, Ancho, Profundidad (y Cuerpo conector, solo con «Un cuerpo tuyo»). «Más opciones»: Holgura, Cantidad, Separación entre centros, Puntos, Saliente en la otra parte y Posición del corte.
 - **10 uniones:**
 
   | Clave | Qué es | Sale como |

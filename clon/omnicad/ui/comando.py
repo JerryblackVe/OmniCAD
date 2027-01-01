@@ -13,6 +13,7 @@ timeline. Acá:
 Las selecciones se guardan como referencias serializables (`timeline.entidades`), así la
 operación sigue apuntando a "su" cara o arista al recalcular.
 """
+import html
 import os
 import re
 import logging
@@ -235,13 +236,28 @@ class Alternar(Casilla):
         self.icono_boton, self.icono_marcado = icono_boton, icono_marcado
 
 
+def entero_de(evaluar, texto, minimo, maximo):
+    """P-684: lo que da la cuenta `texto` (`evaluar(texto, tipo)`), si es un entero entre `minimo` y `maximo`; si no,
+    ValueError con el motivo en un renglón."""
+    try:
+        x = evaluar(texto, ESCALAR)
+    except ErrorExpresion as exc:
+        raise ValueError(str(exc)) from exc
+    if abs(x - round(x)) > 1e-9:
+        raise ValueError("tiene que dar un número entero")
+    if not minimo <= round(x) <= maximo:
+        raise ValueError(f"tiene que dar de {minimo} a {maximo}")
+    return round(x)
+
+
 class Entero(Campo):
     """Control entero con `validar(valor)` opcional, igual que Expresion."""
 
-    def __init__(self, clave, etiqueta, defecto=1, minimo=1, maximo=10000, validar=None, **kw):
+    def __init__(self, clave, etiqueta, defecto=1, minimo=1, maximo=10000, validar=None, expresion=False, **kw):
         super().__init__(clave, etiqueta, defecto, **kw)
         self.minimo, self.maximo = minimo, maximo
         self.validar = validar
+        self.expresion = expresion      # P-684: además de un número acepta cuentas y parámetros
 
 
 class Deslizador(Entero):
@@ -494,6 +510,10 @@ class Comando:
         la selección taparía su material: el panel lo quita mientras dure la previa."""
         return False
 
+    # True: con la previa a la vista se eligen los vértices de los cuerpos como estaban (los que crea la previa no se
+    # pueden guardar como referencia). Lo demás se sigue eligiendo sobre la previa, que es lo que tapa.
+    VERTICES_DE_ANTES = False
+
 
 # Las mallas del visor mientras una tarjeta lee la operación que se edita: los `desde_op` no las tienen a mano (VEL-22)
 _mallas_de_edicion = ContextVar("mallas_de_edicion", default=None)
@@ -652,6 +672,8 @@ def acepta(filtros, hit):
     firma = ref.get("firma")
     geom = firma.get("geom") if isinstance(firma, dict) else None
     if t == "cara":
+        if "solo_cilindros" in filtros and geom != "cilindro":       # B-2445: Rosca
+            return False
         return "cara" in filtros or (bool(filtros & {"cara_plana", "plano"}) and hit.get("plano") is not None) or \
             ("eje" in filtros and geom in ("cilindro", "cono"))
     if t == "arista":
@@ -1228,6 +1250,10 @@ class PanelComando(QFrame):
                                   and ventana.width() < ANCHO_VENTANA_CHICA)
         if self.tarjeta_chica:              # B-1200: en una ventana chica la tarjeta ocupa menos y no tapa la pieza
             self.ancho_panel = min(self.ancho_panel, ANCHO_TARJETA_CHICA)
+        if self.tarjeta_chica:      # B-2584: en 300 px no entran etiqueta y control en la misma fila: salían cortados
+            for c in self.campos:
+                if isinstance(c, Botones):
+                    c.etiqueta_arriba = True
         self._por_clave = {c.clave: c for c in self.campos}
         self.boton_preajustes = self.boton_estrella = None
         if preajustes_ui.tiene_preajustes(self):      # UI-4: los preajustes van en la cabecera, no en una fila aparte
@@ -1388,6 +1414,8 @@ class PanelComando(QFrame):
         # de qué clase es: instrucción pendiente, valor inválido, advertencia, cálculo en curso o error.
         zona, self.icono_mensaje, self.mensaje = fila_mensaje(self.ancho_panel, self.fontMetrics().height() + 8)
         self._zona_mensaje = zona
+        self._accion_aviso = None
+        self.mensaje.linkActivated.connect(self._remedio_del_aviso)
         v.addWidget(zona)
         pie = QHBoxLayout()
         pie.setContentsMargins(10, 4, 10, 8)
@@ -1399,14 +1427,15 @@ class PanelComando(QFrame):
             self.boton_info.clicked.connect(self._abrir_info)
             pie.addWidget(self.boton_info)
         pie.addStretch(1)
-        self.boton_ok = QPushButton(comando.TEXTO_ACEPTAR, objectName="boton_primario", toolTip="Aceptar (Enter)")
+        self.boton_ok = QPushButton(comando.TEXTO_ACEPTAR, objectName="boton_primario", toolTip="Cerrar (Esc)" if comando.VIVA else "Aceptar (Enter)")
         self.boton_ok.clicked.connect(self.aceptar)
         self.boton_cancelar = QPushButton("Cancelar", toolTip="Cancelar (Esc)")
         self.boton_cancelar.clicked.connect(self.cancelar)
         pie.addWidget(self.boton_cancelar)      # UX-6: Aceptar abajo a la derecha, Cancelar a su izquierda, en todas las tarjetas
         pie.addWidget(self.boton_ok)
         v.addLayout(pie)
-        QWidget.setTabOrder(self.boton_cancelar, self.boton_ayuda)       # Tab empieza en los campos: «?» y «⋯» van al final
+        QWidget.setTabOrder(self.boton_cancelar, self.boton_ok)          # P-703: de Cancelar a Aceptar, no a «?»
+        QWidget.setTabOrder(self.boton_ok, self.boton_ayuda)             # Tab empieza en los campos: «?» y «⋯» van al final
         if self.boton_preajustes is not None:
             QWidget.setTabOrder(self.boton_ayuda, self.boton_preajustes)
 
@@ -1424,6 +1453,9 @@ class PanelComando(QFrame):
                 if self.cerrando or estado is not None and comando.oculta_seleccion(self.valores) else self._refrescar_seleccion())
             self.previa.connect(lambda estado: setattr(self.visor, "formas_para_elegir", None if self.cerrando or estado is None
                                                        or not comando.oculta_seleccion(self.valores)
+                                                       else {k: c.forma for k, c in self.ctx.estado.cuerpos.items()}))
+        if comando.VERTICES_DE_ANTES:
+            self.previa.connect(lambda estado: setattr(self.visor, "formas_de_vertices", None if self.cerrando or estado is None
                                                        else {k: c.forma for k, c in self.ctx.estado.cuerpos.items()}))
         self._choque_pendiente = False       # P-460: soltó un asa y falta avisar si choca
         self.manipuladores = None            # GestorManipuladores si el comando tiene asas en la vista
@@ -1695,7 +1727,10 @@ class PanelComando(QFrame):
             return w
         if isinstance(campo, Entero):
             w = NumeroEntero(minimum=campo.minimo, maximum=campo.maximo)
-            w.setValue(int(val))
+            if campo.expresion:
+                w.evaluar = lambda t, c=campo: entero_de(self.ctx.evaluar, t, c.minimo, c.maximo)
+                w.al_escribir = lambda v, c=campo: self._cambiar(c.clave, v)
+            w.poner(val)
             w.valueChanged.connect(lambda n, c=campo: self._cambiar(c.clave, n))
             if campo.validar is not None:
                 w.lineEdit().textChanged.connect(lambda _t: self._validar_expresiones(solo_reglas=True))
@@ -1847,7 +1882,8 @@ class PanelComando(QFrame):
         et = _Etiqueta(_texto_seguro(campo.etiqueta_si, self.valores, campo.etiqueta)
                        if campo.etiqueta_si else campo.etiqueta,
                        objectName="etiqueta_cmd", wordWrap=True)
-        et.setFixedWidth(ANCHO_ETIQUETA)
+        if not (self.tarjeta_chica and getattr(campo, "etiqueta_arriba", False)):      # B-2584: arriba, a todo el ancho
+            et.setFixedWidth(ANCHO_ETIQUETA)
         if campo.ayuda:
             et.setToolTip(campo.ayuda)
         w = self._widget(campo)
@@ -2080,6 +2116,9 @@ class PanelComando(QFrame):
             vacios = {c.clave for c in self.campos if isinstance(c, Expresion) and not c.defecto
                       and not (str(self.valores.get(c.clave) or "") if c.clave in self._pendientes else self.widgets[c.clave].text()).strip()}
             self.boton_ok.setEnabled(self.comando.VIVA or not self.invalidos - vacios)     # «Cerrar» siempre anda
+            for c in self.campos if self.invalidos - vacios else ():      # B-2579: sin la cuenta del valor anterior
+                if getattr(c, "derivado", False) and (w := dict.get(self.widgets, c.clave)) is not None and "No disponible" not in w.text():
+                    w.setText("—")
         return primera
 
     def _sin_foco(self, w):
@@ -2118,9 +2157,12 @@ class PanelComando(QFrame):
             w.setCurrentIndex(max(w.findData(valor), 0))
         elif isinstance(w, (QCheckBox, QToolButton)):
             w.setChecked(bool(valor))
+        elif isinstance(w, NumeroEntero):
+            w.poner(valor)
+            valor = w.dato()        # B-2574: el freno del asa manda 6.0; se guarda el entero que se ve
         elif isinstance(w, QSpinBox):
             w.setValue(round(float(valor)))
-            valor = w.value()       # B-2574: el freno del asa manda 6.0; se guarda el entero que se ve
+            valor = w.value()
         elif isinstance(campo, (Porcentaje, Deslizador)):
             w.numero.setValue(valor)
         elif isinstance(campo, DosTopes):
@@ -2158,6 +2200,8 @@ class PanelComando(QFrame):
                     w.setCurrentIndex(max(w.findData(valor), 0))
                 elif isinstance(w, (QCheckBox, QToolButton)):
                     w.setChecked(bool(valor))
+                elif isinstance(w, NumeroEntero):
+                    w.poner(valor)
                 elif isinstance(w, QSpinBox):
                     w.setValue(int(valor))
             finally:
@@ -2406,7 +2450,18 @@ class PanelComando(QFrame):
         if (obj is self.visor and e.type() == QEvent.KeyPress and self.isVisible()
                 and self.comando.tecla(self, e)):       # P-455: flechas del teclado mueven (Mover/copiar)
             return True
+        if obj is self.visor and e.type() == QEvent.KeyPress and e.key() == Qt.Key_Tab and self.isVisible():
+            self._tab_a_la_tarjeta()                    # P-703: Tab desde la vista entra a la tarjeta
+            return True
         return super().eventFilter(obj, e)
+
+    def _tab_a_la_tarjeta(self):
+        w = self.nextInFocusChain()
+        while w is not self:
+            if self.isAncestorOf(w) and w.isVisibleTo(self) and w.isEnabled() and w.focusPolicy() & Qt.TabFocus:
+                w.setFocus(Qt.TabFocusReason)
+                return
+            w = w.nextInFocusChain()
 
     def _ofrecer_planos(self, activo=True):
         """B-2378: sin cuerpos ni plano elegido no hay nada que tocar: se ofrecen los planos de origen como en Crear
@@ -3054,6 +3109,22 @@ class PanelComando(QFrame):
         poner_mensaje(self.icono_mensaje, self.mensaje, corto, tipo)
         self.mensaje.setToolTip(texto if corto != texto else "")
         self._reubicar()                       # el mensaje puede agrandar el panel: que siga entrando en el visor
+
+    def avisar_con_detalle(self, texto, detalle, accion=None, tipo="aviso"):
+        """Un aviso con un segundo renglón (P-732 a P-734); con `accion` ese renglón es un remedio de un clic."""
+        self._mostrar(texto, tipo=tipo)
+        if self.mensaje.text() != texto:        # mandó otro mensaje más urgente (`comando.falta`)
+            return
+        segundo = html.escape(detalle)
+        if accion is not None:
+            segundo = f'<a href="#" style="color:{temas.color("acento")}">{segundo}</a>'
+        self._accion_aviso = accion
+        self.mensaje.setText(f"{html.escape(texto)}<br>{segundo}")
+        self._reubicar()
+
+    def _remedio_del_aviso(self, _enlace):
+        if self._accion_aviso is not None:
+            self._accion_aviso()
 
     # ------------------------------------------------------------ cierre
     def aceptar(self):

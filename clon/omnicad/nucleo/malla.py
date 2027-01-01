@@ -800,6 +800,8 @@ _RELS_3MF = ('<?xml version="1.0" encoding="UTF-8"?>\n'
              '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
              '<Relationship Target="/3D/3dmodel.model" Id="rel0" '
              'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>')
+_REL_MINIATURA = ('<Relationship Target="/Metadata/thumbnail.png" Id="rel1" '
+                  'Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"/>')
 _NS_3MF = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02"
 
 # Tope de cada miembro del ZIP al abrir un .3mf (512 MB): el archivo es de OTRO (o hostil) y un miembro
@@ -817,11 +819,12 @@ def _leer_miembro_3mf(z, nombre):
     return z.read(nombre)
 
 
-def escribir_3mf(m, ruta, *, unidades="mm", nombres=None, colores=None):
+def escribir_3mf(m, ruta, *, unidades="mm", nombres=None, colores=None, miniatura_png=None):
     """Guardar como 3MF [MESH-SAVE-AS-MESH]: un objeto por malla (`m` es una malla o una lista de mallas: así cada
     cuerpo exportado queda como una pieza aparte), unidad declarada en el archivo. `nombres` va en `name` de cada
     `<object>`; `colores` (r, g, b 0..1) va en `m:colorgroup` (extensión Materials), uno por color distinto:
-    OrcaSlicer y Bambu Studio leen ese elemento, con ese prefijo, y no `basematerials`. Devuelve los triángulos."""
+    OrcaSlicer y Bambu Studio leen ese elemento, con ese prefijo, y no `basematerials`. `miniatura_png` es la imagen
+    del paquete (3MF Core 6.1): la muestran el explorador de archivos y el laminador. Devuelve los triángulos."""
     mallas = _lista_mallas(m)
     hexas = [_hexa(c) for c in colores] if colores else []
     grupos = {h: i for i, h in enumerate(dict.fromkeys(hexas), 1)}        # los id de recursos son únicos
@@ -844,8 +847,13 @@ def escribir_3mf(m, ruta, *, unidades="mm", nombres=None, colores=None):
     partes.append("</resources><build>" + "".join(f'<item objectid="{k}"/>' for k in ids)
                   + "</build></model>")
     with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("[Content_Types].xml", _TIPOS_3MF)
-        z.writestr("_rels/.rels", _RELS_3MF)
+        tipos, rels = _TIPOS_3MF, _RELS_3MF
+        if miniatura_png:
+            tipos = tipos.replace("</Types>", '<Default Extension="png" ContentType="image/png"/></Types>')
+            rels = rels.replace("</Relationships>", _REL_MINIATURA + "</Relationships>")
+            z.writestr("Metadata/thumbnail.png", miniatura_png, zipfile.ZIP_STORED)
+        z.writestr("[Content_Types].xml", tipos)
+        z.writestr("_rels/.rels", rels)
         z.writestr("3D/3dmodel.model", "\n".join(partes))
     return sum(len(malla.caras) for malla in mallas)
 

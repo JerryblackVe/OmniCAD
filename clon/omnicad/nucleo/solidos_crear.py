@@ -58,7 +58,7 @@ from .solidos_crear_repujado import (  # noqa: F401
 from .solidos_crear_agujeros import (  # noqa: F401
     AJUSTES_PASO_LIBRE, PASO_LIBRE_ISO273, _herramienta_agujero, _perfil_agujero, _rosca_en_origen, agujero,
     agujero_sin_pellizco, diametro_paso_libre, exigir_agujero_sin_pellizco, exigir_agujeros_separados,
-    exigir_profundidad_agujero, herramienta_agujero, profundidad_hasta, punto_por_referencias,
+    exigir_profundidad_agujero, herramienta_agujero, herramienta_agujero_en, profundidad_hasta, punto_por_referencias,
 )
 from .solidos_crear_roscas import (  # noqa: F401
     FAMILIAS_ROSCA, TABLA_ROSCAS, _ACME, _ANCHO_LIMITE, _ANCHO_TOPE, _ANCHO_TORNO, _BSP, _BSP_CONICA, _EPS_ROSCA,
@@ -68,7 +68,7 @@ from .solidos_crear_roscas import (  # noqa: F401
     _cilindro_liso, _cortar_helicoidal, _desfases_clase, _en_tramos, _exigir_volumen, _f, _fase_rosca, _fila, _helice,
     _holgura_rosca, _ordenar_familias, _perfil_clase, _perfil_surco, _primera, _radio_cilindro, _radio_hueco,
     _rosca_directa, _surco_en_origen, _surco_rosca, _torno_surco, _tramo_axial, _trapecio_surco, _varilla_roscada,
-    _volumen_ok, _volumen_surco, analizar_rosca, caras_sobre_cilindro, datos_rosca, designaciones_rosca,
+    _volumen_ok, _volumen_surco, analizar_rosca, caras_sobre_cilindro, datos_rosca, designaciones_rosca, esta_roscada,
     diametro_taladro_rosca, familia_de, rosca, tamanos_rosca,
 )
 from .solidos_crear_bobina_tuberia import _espiral, _seccion_bobina, _seccion_tuberia, bobina, tuberia  # noqa: F401

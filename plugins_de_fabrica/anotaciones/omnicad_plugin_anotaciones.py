@@ -280,6 +280,17 @@ def _apagar(doc):
     _pintar(doc)
 
 
+def _separacion(doc, valor):
+    """P-699: la separación del plano en mm; admite «2,5», «1 cm» o un parámetro, y topa en ±1 km."""
+    try:
+        mm = float(doc.parametros.evaluar(valor, "longitud") if isinstance(valor, str) else valor)
+    except Exception:      # noqa: BLE001  (texto vacío o que no es una medida)
+        raise ValueError("Separación: escribí una medida, como 2,5 o 1 cm.") from None
+    if not abs(mm) <= 1e6:
+        raise ValueError("Separación: es demasiado grande.")
+    return mm
+
+
 # un solo botón en la cinta; 5 campos a la vista (Texto y Desplazamiento aparecen cuando hacen falta)
 @plugin.accion("anotar", "Anotar", [
     ("herramienta", "Herramienta", "opciones", {"opciones": HERRAMIENTAS, "por_fila": 2, "etiqueta_arriba": True, "inicial_de": "herramienta",
@@ -293,7 +304,7 @@ def _apagar(doc):
     ("grosor", "Grosor", "entero", {"minimo": 1, "maximo": 40, "inicial_de": "grosor",
         "visible_si": {"herramienta": ["pincel", "resaltador", "flecha"]},
         "ayuda": "Ancho del pincel, la flecha y el resaltador (x6)."}),
-    ("desplazamiento", "Separación (mm)", "entero", {"minimo": -1000000, "maximo": 1000000,
+    ("desplazamiento", "Separación", "longitud", {
         "visible_si": {"dibujar_en": list(EJES_PLANO)},
         "ayuda": "Cuánto se corre el plano a lo largo de su eje normal (0 = el plano del origen)."}),
     ("letra", "Tamaño de letra", "entero", {"minimo": 8, "maximo": 96, "visible_si": {"herramienta": "texto"},
@@ -320,7 +331,8 @@ def anotar(sesion, valores):
     nota.letra = int(valores["letra"])
     nota.caja = _caja_del_diseno(sesion.doc)
     nota.dibujar_en = valores["dibujar_en"]
-    nota.desplazamiento = float(valores["desplazamiento"])
+    separacion = _separacion(sesion.doc, valores["desplazamiento"])
+    nota.desplazamiento = separacion
     nota.trazo, nota.cara = [], None
     try:
         plugin.guardar_preferencias({k: valores[k] for k in RECORDADOS      # el grosor que no se vio no se recuerda

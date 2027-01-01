@@ -123,8 +123,9 @@ class _MenuGrupo(QMenu):
 FIJOS_AL_COMPACTAR = ("boceto", "sk_circulo", "sk_rectangulo", "sk_cota", "sk_simetria")   # B-2316, B-2340: ceden al final
 
 
-def grupo_secundario(owner, acciones, no_disponibles, titulo, rapidos, items):
-    """Grupo de cinta secundaria (CintaDibujo y CintaEspacio): botones rápidos con ícono solo y menú «Título ▾»."""
+def grupo_secundario(owner, acciones, no_disponibles, titulo, rapidos, items, nombres=False):
+    """Grupo de cinta secundaria (CintaDibujo y CintaEspacio): botones rápidos con ícono y menú «Título ▾».
+    `nombres`: cada botón lleva su nombre (`iconText`) debajo."""
     w = QWidget()
     v = QVBoxLayout(w)
     v.setContentsMargins(2, 2, 2, 0)
@@ -134,10 +135,14 @@ def grupo_secundario(owner, acciones, no_disponibles, titulo, rapidos, items):
     for clave in rapidos:
         b = QToolButton()
         b.setDefaultAction(accion_secundaria(owner, acciones, no_disponibles, clave))
-        b.setIconSize(QSize(30, 30))
-        b.setFixedSize(38, 38)
-        b.setToolButtonStyle(Qt.ToolButtonIconOnly)
-        botones.addWidget(b)
+        if nombres:
+            b.setIconSize(QSize(26, 26))
+            b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        else:
+            b.setIconSize(QSize(30, 30))
+            b.setFixedSize(38, 38)
+            b.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        botones.addWidget(b, 0, Qt.AlignHCenter)
     v.addLayout(botones)
     t = QToolButton(objectName="titulo_grupo", text=f"{titulo} ▾")
     t.setPopupMode(QToolButton.InstantPopup)

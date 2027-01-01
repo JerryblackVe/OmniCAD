@@ -420,7 +420,7 @@ def test_sol40_alinear_mueve_todos_los_cuerpos_del_componente():
     campo = next(c for c in Alinear().campos(ContextoComando(doc)) if c.clave == "objeto")
     assert "componentes" in campo.opciones
     antes = g.caja_envolvente(_cuerpo(doc, cid).forma)
-    op = _ejecutar(doc, Alinear, objeto="componentes", origen=[_hit_sub(doc, "cara", (10, 10, 20))],
+    op = _ejecutar(doc, Alinear, centrar=True, objeto="componentes", origen=[_hit_sub(doc, "cara", (10, 10, 20))],
                    destino=[_hit(doc, {"tipo": "plano", "id": "XY"})])
     assert set(op.p["cuerpos"]) == {"op1.c1", cid}
     comp = r["result"]["feature"]["id"]
@@ -463,7 +463,7 @@ def test_sol40_editar_desde_cambia_de_componente(caso):
         assert doc.agregar(comp).estado == "ok"
     desde_b = _hit_sub(doc, "cara", (70, 10, 20), "op3.c1")
     extras = [] if caso == "sin_otros" else [_hit(doc, {"tipo": "cuerpo", "cuerpo": "op5.c1"})]
-    _ejecutar(doc, Alinear, objeto="componentes", cuerpos=extras, origen=[_hit_sub(doc, "cara", (10, 10, 20))],
+    _ejecutar(doc, Alinear, centrar=True, objeto="componentes", cuerpos=extras, origen=[_hit_sub(doc, "cara", (10, 10, 20))],
               destino=[_hit(doc, {"tipo": "plano", "id": "XY"})])
     receta = doc.a_dict()
     if caso == "receta_anterior":
@@ -493,7 +493,7 @@ def test_sol40_pose_copia_y_modo_sobreviven_a_guardar(objeto, copiar):
     doc = _doc_caja()
     comp = OpComponente(doc.nuevo_id(), "Pieza", cuerpos=["op1.c1"])
     doc.agregar(comp)
-    op = _ejecutar(doc, Alinear, objeto=objeto, copiar=copiar,
+    op = _ejecutar(doc, Alinear, centrar=True, objeto=objeto, copiar=copiar,
                    origen=[_hit_sub(doc, "cara", (10, 10, 20))],
                    destino=[_hit(doc, {"tipo": "plano", "id": "XY"})])
     sesion = api.Sesion()

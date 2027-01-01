@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QBoxLayout, QComboBox, QFrame, QGridLayout, QHBox
 
 from .. import llavero
 from ..asistente import config, modelos
-from ..asistente.mensajes import para_mostrar
+from ..asistente.mensajes import detalle, para_mostrar
 from ..asistente.proveedores import agente_local
 from ..asistente.proveedores.anthropic import CON_ESFUERZO
 from . import basura, iconos, temas
@@ -280,7 +280,7 @@ class SeccionIA(QWidget):
         motivo = self._lista["motivo"] if self._pedido and self._pedido[0] == self.proveedor else ""
         self.modelo.setToolTip("<br>".join(t for t in (
             elegido or (f"El de siempre: {fabrica}" if fabrica else "El que use el programa."),
-            f"No pude traer la lista: {para_mostrar(motivo)}" if motivo else "") if t))
+            f"No pude traer la lista: {para_mostrar(motivo)}" if motivo else "", detalle(motivo)) if t))
         self.modelo.blockSignals(False)
         self._mostrar_chips()
 
@@ -358,7 +358,8 @@ class SeccionIA(QWidget):
         p = self.proveedor
         ruta = self.prefs[f"asistente/ruta_{p}"] if p in config.AGENTES_LOCALES else ""
         pedido = (p, ruta, self.prefs["asistente/base_url"], config.origen_clave(p))
-        if pedido == self._pedido or not self.lista(p):
+        # B-2618: una lista que falló se vuelve a pedir la próxima vez que se muestra el panel
+        if (pedido == self._pedido and not self._lista["motivo"]) or not self.lista(p):
             return
         self._pedido, self._lista = pedido, {"modelos": [], "variantes": {}, "motivo": ""}
 
@@ -384,12 +385,19 @@ class SeccionIA(QWidget):
 
 
 def poner_en_gris(combo, no_van):
-    """P-655: los modelos que esa IA rechaza desde OmniCAD se ven, pero no se pueden elegir."""
-    for m in no_van:
-        i = combo.findData(m)
-        if i >= 0:
-            combo.model().item(i).setEnabled(False)
-            combo.setItemData(i, "No disponible: OpenCode no lo deja usar desde OmniCAD.", Qt.ToolTipRole)
+    """P-655: los modelos que esa IA rechaza desde OmniCAD se ven, pero no se pueden elegir. P-746: un renglón
+    antes del primero dice por qué y qué hacer, sin tener que pasar el mouse."""
+    grises = sorted(i for i in map(combo.findData, no_van) if i >= 0)
+    for i in grises:
+        combo.model().item(i).setEnabled(False)
+        combo.setItemData(i, "No disponible: OpenCode no lo deja usar desde OmniCAD.", Qt.ToolTipRole)
+    if grises:
+        hay_otro = any(combo.itemData(i) and combo.itemData(i) not in no_van for i in range(combo.count()))
+        # empieza con «↓»: la lista escribible de Preferencias no lo autocompleta al teclear
+        combo.insertItem(grises[0], "↓ En gris no andan acá: " + ("elegí uno de arriba" if hay_otro else
+                                                                  "conectá una cuenta"))
+        combo.model().item(grises[0]).setEnabled(False)
+        combo.view().setMinimumWidth(combo.view().sizeHintForColumn(0) + 24)
 
 
 class TarjetaFaltaIA(QFrame):

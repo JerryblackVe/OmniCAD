@@ -94,6 +94,8 @@ HERRAMIENTAS = {
     "tabla": "add_drawing_table", "globo": "add_drawing_balloon", "exportar_pdf": "export_drawing",
     "exportar_dxf": "export_drawing", "exportar_svg": "export_drawing", "hoja": "set_drawing_sheet",
     "escena": "set_render_scene", "config_lienzo": "set_render_scene", "renderizar": "render_image",
+    "vista_iso": "set_render_camera", "vista_frente": "set_render_camera", "vista_arriba": "set_render_camera",
+    "vista_derecha": "set_render_camera",
     "galeria": "render_image",             # las imágenes vuelven en la respuesta (o a path); no hay galería de sesión
     "Calcomanía": "set_decal",
     "calcular": "recompute_all",
@@ -142,7 +144,7 @@ HERRAMIENTAS = {
     "sk_romper_vinculo": "break_projection_link",
     "sk_proyecciones_perdidas": "manage_lost_projections", "sk_editar_patron": "edit_sketch_pattern",
     "sk_soltar_desfase": "release_offset", "sk_limpiar": "clean_sketch",
-    "sk_alargar": "extend_sketch_curve", "sk_partir": "split_sketch_curve", "sk_manija": "edit_sketch_spline", "capturar": "capture_viewport",
+    "sk_alargar": "extend_sketch_curve", "sk_partir": "split_sketch_curve", "sk_manija": "edit_sketch_spline", "capturar": "capture_viewport", "foto": "render_image",
 }
 
 # clave → motivo por el que no tiene herramienta.

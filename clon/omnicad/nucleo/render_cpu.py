@@ -116,6 +116,10 @@ BIBLIOTECA_ASPECTOS = dict([
     _asp("Plástico", "Plástico - Mate (Naranja)", (0.95, 0.42, 0.07), 0.0, 0.60),
     _asp("Plástico", "Plástico - Translúcido mate (Azul)", (0.30, 0.55, 0.90), 0.0, 0.40, 0.55),
     _asp("Plástico", "Plástico - Transparente", (0.95, 0.96, 0.97), 0.0, 0.05, 0.85),
+    # Filamentos de impresión (P-670): cómo se ve la pieza recién salida de la impresora.
+    _asp("Plástico", "Filamento - PLA mate", (0.90, 0.40, 0.12), 0.0, 0.75),
+    _asp("Plástico", "Filamento - PLA seda", (0.83, 0.64, 0.24), 0.45, 0.22),
+    _asp("Plástico", "Filamento - PETG translúcido", (0.25, 0.68, 0.82), 0.0, 0.18, 0.50),
     _asp("Vidrio", "Vidrio - Transparente", (0.96, 0.99, 0.99), 0.0, 0.0, 0.93),
     _asp("Vidrio", "Vidrio - Ahumado", (0.33, 0.35, 0.36), 0.0, 0.0, 0.78),
     _asp("Vidrio", "Vidrio - Esmerilado", (0.92, 0.94, 0.95), 0.0, 0.45, 0.65),
@@ -216,6 +220,12 @@ def cielo_de(entorno):
     """(arriba, abajo, intensidad) del entorno de ENTORNOS (sRGB)."""
     _n, arriba, abajo, luz = ENTORNOS.get(entorno, ENTORNOS["fotomaton"])
     return tuple(arriba), tuple(abajo), float(luz)
+
+
+# «Foto de la pieza» (P-668): 4:3 para publicar, fondo claro y la pieza con aire alrededor.
+TAMANO_FOTO = (1600, 1200)
+MARGEN_FOTO = 1.15                 # cuánto más lejos que el encuadre justo
+ESCENA_FOTO = {"fondo": "color", "color_fondo": [0.96, 0.96, 0.96], "reflejos": False}
 
 
 def escena_normalizada(datos=None):
@@ -1306,12 +1316,31 @@ def renderizar(objetos, cam, escena=None, ancho=800, alto=600, supermuestreo=2, 
     return (np.clip(salida, 0, 1) * 255 + 0.5).astype(np.uint8)
 
 
+EXTENSIONES_JPG = (".jpg", ".jpeg")
+
+
+def codificar_jpg(imagen):
+    """Los bytes JPEG de una imagen RGBA/RGB uint8. JPEG no guarda transparencia."""
+    from PIL import Image
+    imagen = np.asarray(imagen, np.uint8)
+    if imagen.shape[2] == 4 and imagen[..., 3].min() < 255:
+        raise geo.ErrorGeometria("El JPG no guarda transparencia: usá PNG.")
+    buf = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(imagen[..., :3])).save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
 def guardar_png(imagen, ruta):
-    """Guarda una imagen RGBA/RGB uint8 (alto, ancho, 3|4) como PNG."""
+    """Guarda una imagen RGBA/RGB uint8 (alto, ancho, 3|4) como PNG, o como JPG si la ruta termina en .jpg o .jpeg."""
     from PIL import Image
     imagen = np.asarray(imagen, np.uint8)
     modo = "RGBA" if imagen.ndim == 3 and imagen.shape[2] == 4 else "RGB"
     try:
-        Image.fromarray(imagen, modo).save(str(ruta), "PNG")
+        if str(ruta).lower().endswith(EXTENSIONES_JPG):
+            datos = codificar_jpg(imagen)
+            with open(ruta, "wb") as archivo:
+                archivo.write(datos)
+        else:
+            Image.fromarray(imagen, modo).save(str(ruta), "PNG")
     except OSError as e:
         raise geo.ErrorGeometria(f"No se pudo guardar la imagen: {e}") from e

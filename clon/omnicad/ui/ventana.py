@@ -2428,6 +2428,27 @@ class VentanaPrincipal(QMainWindow):
         v.activateWindow()
         return v
 
+    def _espacio_render(self):
+        v = self._espacios.get("render")
+        return v if v is not None and v.doc is self.doc else None
+
+    def render_por_placa(self, **pedido):
+        """Lo que `render_image` con engine="gpu" le pide a la ventana: dibuja con el lienzo de Renderizar, que tiene que
+        estar abierto (abrirlo solo le cambiaría la pantalla a la persona), y el render queda en su Galería."""
+        from ..api.errores import error
+        v = self._espacio_render()
+        if v is None or not v.isVisible():
+            raise error("APP_NOT_RUNNING", "Para renderizar por placa de video tiene que estar abierto Renderizar "
+                        "en OmniCAD.", "Pedile a la persona que lo abra, o usá engine='cpu'.")
+        if not v.lienzo.gl_disponible():
+            raise error("ENGINE_NOT_AVAILABLE", "Esta computadora no tiene placa de video utilizable.")
+        v._vista()      # el diseño pudo cambiar recién y el lienzo se recarga más tarde
+        return v.renderizar(motor="gl", callado=True, **pedido)
+
+    def galeria_render(self):
+        v = self._espacio_render()
+        return [] if v is None else v.renders
+
     def _guardar_posicion_panel(self, pos):
         """Dónde dejó la persona los paneles de comando (None: vuelven al lugar de siempre)."""
         self.prefs["vista/posicion_panel_comando"] = ",".join(map(str, pos)) if pos else ""
@@ -4075,6 +4096,7 @@ class VentanaPrincipal(QMainWindow):
             if unico:                              # B-471: Fusion toma solo el perfil cuando es el único a la vista
                 valores = dict(valores or {}, perfiles=unico)
         self._seleccionar([])
+        self.area.toast.hide()          # B-2594: el aviso de lo anterior parecería de esta operación
         self._ultimo_comando = type(comando) if op is None else self._ultimo_comando
         self.area.set_vistas_multiples(False)
         if op is not None:                     # al editar se ve el modelo como estaba antes de ese paso

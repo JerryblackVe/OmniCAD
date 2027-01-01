@@ -58,7 +58,8 @@ def test_la_tarjeta_viva_como_una_persona(ventana, monkeypatch, anotar):  # noqa
     _esperar()
     assert anotar == [("", "")] and len(doc._deshacer) == 1          # al abrir corre; sin cambios no deja paso
     deshacer, borrar = (panel.findChild(QPushButton, f"boton_viva_{c}") for c, _ in BOTONES)
-    assert panel.boton_ok.text() == "Cerrar" and panel.boton_cancelar.isHidden() and not deshacer.isEnabled()
+    assert panel.boton_ok.text() == "Cerrar" and panel.boton_cancelar.isHidden()
+    assert deshacer.isEnabled()                                      # B-2573: lo último de antes también se deshace
     for _ in range(3):
         _trazo(doc)
     assert deshacer.isEnabled()
@@ -74,10 +75,15 @@ def test_la_tarjeta_viva_como_una_persona(ventana, monkeypatch, anotar):  # noqa
     deshacer.click()                                        # trae de vuelta todo lo borrado
     _esperar()
     assert _trazos(doc) == ["de antes", "negro", "negro", "negro"]
-    for _ in range(5):
+    for _ in range(3):
         deshacer.click()
         _esperar()
-    assert _trazos(doc) == ["de antes"] and not deshacer.isEnabled()     # nunca lo de antes de abrir
+    assert _trazos(doc) == ["de antes"] and deshacer.isEnabled()         # B-2573: también lo de antes de abrir...
+    for _ in range(3):
+        deshacer.click()
+        _esperar()
+    assert _trazos(doc) == [] and not deshacer.isEnabled()               # ...y ahí para: nada que no sea del plugin
+    _trazo(doc, "de antes")
     antes = len(anotar)
     _poner(panel, "color", "mal")                           # Enter confirma lo tecleado y no cierra
     QTest.keyClick(panel.widgets["color"], Qt.Key_Return)

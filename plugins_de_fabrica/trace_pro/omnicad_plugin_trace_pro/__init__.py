@@ -17,7 +17,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from . import motor
 from .base import ErrorAPI
 from .icono_b64 import PNG as _ICONO
-from .salida import desplazar_entidades
+from .salida import ajustar_entidades_al_ancho, caja_de_entidades, desplazar_entidades
 
 plugin = sdk.Plugin(sdk.VERSION_API, sdk_minimo="1.68",
                     descripcion="Convertí imágenes en bocetos editables y archivos SVG de alta calidad.")
@@ -60,6 +60,9 @@ _MINIATURAS = {}     # (ruta, mtime_ns, tamaño) -> miniatura de esa imagen (o e
 _DECODIFICANDO = {}  # lo mismo -> el hilo que la está decodificando
 _ESPERA_DECODIFICAR = 0.12   # lo que espera la vista a una imagen que no es JPEG (tiene 0,25 s en total)
 _LADO_VISTA = 400
+# B-2581: parte de los píxeles que cambian de lado contra el vecino, a lo ancho y a lo alto. El ruido da 0,41 o más en los
+# dos sentidos; un texto chico, 0,22; una cuadrícula cada 4 píxeles, 0,37.
+_RUIDO_VISTA = 0.39
 _BORDES_VISTA = 2500     # bordes de píxel que la previa traza holgada dentro del tope (~40 ms)
 # La vista tiene 0,25 s o el anfitrión detiene el plugin: `en_plano` carga OpenCascade la primera vez (~0,5 s),
 # así que se paga acá, al cargar el plugin (tope de 40 s), y no en la primera vista.
@@ -69,6 +72,8 @@ sdk.en_plano("XY", sdk.Polilinea(((0.0, 0.0), (1.0, 0.0))))
 def _ancho_mm_accion(sesion, valores):
     """El ancho final evaluado con las unidades del documento, sin interpretar a mano."""
     crudo = valores.get("ancho_final", "60 mm")
+    if isinstance(crudo, str):      # B-2567: «60 MM» es 60 mm
+        crudo = re.sub(r"(?i)^(\s*[\d.,]+\s*)(mm|cm|m|in|ft)(\s*)$", lambda m: m[1] + m[2].lower() + m[3], crudo)
     try:
         return float(sesion.doc.parametros.evaluar(crudo))
     except Exception as exc:  # noqa: BLE001 — se reformula en una línea, no se tapa
@@ -192,7 +197,10 @@ def _miniatura(ruta):
     canales = np.concatenate([np.asarray(fondo.convert("RGB"), dtype=np.int16),
                               np.asarray(rgba.getchannel("A"), dtype=np.int16)[:, :, None]], axis=2)
     fg = canales < canales.mean(axis=(0, 1))
-    bordes = int((fg[:, 1:] != fg[:, :-1]).any(axis=2).sum() + (fg[1:] != fg[:-1]).any(axis=2).sum())
+    a_lo_ancho, a_lo_alto = (fg[:, 1:] != fg[:, :-1]).any(axis=2), (fg[1:] != fg[:-1]).any(axis=2)
+    img.info["ruido"] = bool(a_lo_ancho.size and a_lo_alto.size
+                             and min(a_lo_ancho.mean(), a_lo_alto.mean()) > _RUIDO_VISTA)
+    bordes = int(a_lo_ancho.sum() + a_lo_alto.sum())
     if bordes > _BORDES_VISTA:   # foto con mucho detalle: menos píxeles, o la vista pasa el tope
         lado = max(64, int(_LADO_VISTA * _BORDES_VISTA / bordes))
         img.thumbnail((lado, lado), Image.BILINEAR)
@@ -307,6 +315,8 @@ def _vista(valores, estado):
         listas = [[(x + dx, y + dy) for x, y in pts] for pts in listas]
     dibujos = [sdk.Polilinea(tuple(pts), color="aviso") for pts in listas]
     dibujos = sdk.en_plano(plano_geo, *dibujos) if dibujos else []
+    if img.info.get("ruido"):      # B-2581: se dice antes de Aceptar, que con ruido tarda minutos o falla
+        dibujos.append(_rotulo("Aviso: parece puro ruido: usá otra imagen"))
     if aviso:
         dibujos.append(_rotulo(f"Aviso: {aviso}"))
     if aviso_cara:
@@ -328,9 +338,7 @@ def trace_pro(sesion, valores):
     """Imagen -> modelo vectorial -> boceto y/o SVG, según «¿Qué querés crear?»."""
     try:
         return _trazar(sesion, valores)
-    except motor.ErrorTrazado as exc:
-        if not exc.detalle:
-            raise
+    except motor.ErrorTrazado as exc:      # B-2567: un dato mal puesto no es «falló el plugin»
         # la tarjeta muestra el mensaje corto; el detalle viaja en las pistas del resultado de MCP/CLI
         raise ErrorAPI(str(exc), exc.detalle) from None
 
@@ -349,7 +357,7 @@ def _trazar(sesion, valores):
         raise motor.ErrorTrazado("«Reemplazar» tiene que ser sí o no.")
     # la app crea vacío el archivo a guardar antes de llamar al plugin (sdk._abrir_elegidos): 0 bytes = todavía no existe
     if salida in ("svg", "ambos") and not reemplazar and os.path.exists(destino) and os.path.getsize(destino):
-        raise motor.ErrorTrazado("Ese SVG ya existe: marcá «Reemplazar».", "Marcá «Reemplazar si existe» (reemplazar=true) para pisarlo.")
+        raise motor.ErrorTrazado("Ese SVG ya existe: «Reemplazar si existe».", "Ese SVG ya existe: marcá la casilla (reemplazar=true) para pisarlo.")
     try:
         detalle = float(valores.get("detalle", 50))
     except (TypeError, ValueError):
@@ -375,8 +383,9 @@ def _trazar(sesion, valores):
             raise motor.ErrorTrazado("No se generó ninguna entidad.")
         plane_arg, body_arg = _plano_para_spec(valores.get("plano"), sesion)
         hueco = _hueco_del_dibujo(valores.get("plano"), sesion.doc.estado_final)
+        entidades = ajustar_entidades_al_ancho(entidades, modelo["ancho_dibujo_mm"])      # B-2565
         if hueco:
-            dx, dy, aviso_cara = _centrar(hueco, motor.caja_del_dibujo(modelo))
+            dx, dy, aviso_cara = _centrar(hueco, caja_de_entidades(entidades))
             entidades = desplazar_entidades(entidades, dx, dy)
         resultado["plano"] = plane_arg
         args_spec = {"plane": plane_arg, "entities": entidades, "name": "Trace PRO"}

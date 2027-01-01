@@ -30,7 +30,8 @@ def sesion():
 def test_catalogo_y_descripciones():
     herramientas = api.catalogo("render")
     assert {h["nombre"] for h in herramientas} == {
-        "list_render_environments", "get_render_scene", "set_render_scene", "set_render_camera", "render_image"}
+        "list_render_environments", "get_render_scene", "set_render_scene", "set_render_camera", "render_image",
+        "list_render_gallery"}
     for h in herramientas:
         assert h["modifica"] == (h["nombre"] in {"set_render_scene", "set_render_camera"})
         assert all(p.get("description") for p in h["esquema"]["properties"].values())
@@ -278,7 +279,7 @@ def test_sin_cuerpos():
 
 
 def test_rutas_invalidas_antes_de_renderizar(sesion, tmp_path):
-    for ruta, kind in ((tmp_path / "imagen.jpg", "INVALID_ARGUMENTS"),
+    for ruta, kind in ((tmp_path / "imagen.bmp", "INVALID_ARGUMENTS"),
                        (tmp_path / "no_existe" / "imagen.png", "FILE_NOT_FOUND")):
         r = api.llamar(sesion, "render_image", {"path": str(ruta), "width": 32, "height": 24})
         assert not r["ok"] and r["error_kind"] == kind, r

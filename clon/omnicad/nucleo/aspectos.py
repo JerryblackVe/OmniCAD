@@ -8,7 +8,7 @@ translucidez (profundidad y color del grosor), emisividad (luminancia y color de
 corte (una imagen cada uno) y los controles avanzados de resaltes. El render usa color, metálico, aspereza,
 transparencia, barniz y patrón (`acabado_de`); lo demás se guarda con el aspecto.
 
-La biblioteca junta los 45 aspectos del render (`render_cpu.BIBLIOTECA_ASPECTOS`) con otros propios, repartidos en
+La biblioteca junta los 48 aspectos del render (`render_cpu.BIBLIOTECA_ASPECTOS`) con otros propios, repartidos en
 las familias de la biblioteca de Fusion. «Mis aspectos» y los favoritos se guardan en «aspectos_usuario.json» de la
 carpeta de datos (o en la ruta de la variable OMNICAD_ASPECTOS), como los materiales propios.
 """

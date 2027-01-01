@@ -32,6 +32,7 @@ FLANCO = 30.0           # grados desde la vertical de los flancos de cola de mil
 TOPE_VOLADIZO = 45.0    # grados desde la vertical; más pide soporte (Prusa y Fab Lab Melbourne, plan §3)
 TOPE_PROFUNDIDAD = 0.6  # la profundidad no pasa del 60 % del espesor detrás de la cara (plan §8)
 MAX_CONECTORES = 12
+VERSION_CALCULO = 2     # un paso guardado con la 1 se calcula como antes (`PARAMS_AL_ABRIR` en `__init__`)
 MAX_MEDIDA = 500.0           # mm: un ancho o una profundidad mayor no es un conector y tumba el cálculo
 ANCHO_MIN = 1.0         # mm: más fino no se imprime ni se coloca
 PARED_MIN = 1.2         # mm de material que queda entre un conector y el borde de la sección (nunca se perfora la cáscara)
@@ -97,6 +98,11 @@ def n_solidos(s):
     while e.More():
         n, _ = n + 1, e.Next()
     return n
+
+
+def coma(x, decimales=1):
+    """Número para un mensaje, con coma decimal."""
+    return f"{x:.{decimales}f}".replace(".", ",")
 
 
 def caja(forma):
@@ -445,7 +451,7 @@ def _validar(tipo, ancho, prof, holgura, cantidad, distancia=0.0):
     if not holgura >= 0:
         raise ErrorMotor("La holgura no puede ser negativa.")
     if holgura > ancho / 2:
-        raise ErrorMotor(f"Holgura muy grande: máximo {ancho / 2:.2f} mm.")
+        raise ErrorMotor(f"Holgura muy grande: máximo {coma(ancho / 2, 2)} mm.")
     if not 1 <= cantidad <= MAX_CONECTORES:
         raise ErrorMotor(f"La cantidad de conectores va de 1 a {MAX_CONECTORES}.")
 
@@ -538,7 +544,7 @@ def _pared(hueco, afuera):
 
 
 def dividir(forma, punto, normal, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, invertir=False,
-             distancia=0.0):
+             distancia=0.0, version=VERSION_CALCULO):
     """Parte `forma` por el plano (punto, normal) y le pone conectores `tipo`. Devuelve un `Resultado`; si algo no entra
     lanza `ErrorMotor` con el motivo y la medida máxima. Equivale en Fusion a Dividir cuerpo más las uniones a mano.
     `cantidad` y `puntos` (lugares 3D elegidos; con ellos manda la persona) valen para los conectores puntuales;
@@ -551,11 +557,13 @@ def dividir(forma, punto, normal, tipo, ancho, prof, holgura, cantidad=2, puntos
     fr = marco(punto, -_unit(normal) if invertir else normal)
     A0, B0, semi = cortar_con_plano(forma, fr)
     if n_solidos(A0) == 0 or n_solidos(B0) == 0:
+        if caras_de_corte(forma, fr):      # P-697: recién elegida, una cara de la pieza no corta nada
+            raise ErrorMotor("Es una cara de la pieza: mové la flecha adentro.")
         raise ErrorMotor("El plano no corta la pieza: movelo adentro.")
     caras = _seccion(A0, B0, fr)
     if not caras:
         raise ErrorMotor("No hallo la sección: probá otra posición.")
-    return _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia)
+    return _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia, version)
 
 
 def _numeros(tipo, ancho, prof, holgura, cantidad, distancia):
@@ -610,7 +618,8 @@ def _cara_de_contacto(a, b):
     return mejor
 
 
-def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, distancia=0.0):
+def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos=(), conector=None, distancia=0.0,
+                version=VERSION_CALCULO):
     """Le pone conectores `tipo` a dos piezas que ya se tocan en una cara plana (no corta nada). El saliente va en
     `forma_a` (`A` del `Resultado`) y el hueco en `forma_b`."""
     ancho, prof, holgura, cantidad, distancia = _numeros(tipo, ancho, prof, holgura, cantidad, distancia)
@@ -620,25 +629,90 @@ def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos
     if contacto is None:
         raise ErrorMotor("Las piezas no se tocan en una cara plana.")
     fr, caras = contacto
-    return _conectar(forma_a, forma_b, None, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia)
+    return _conectar(forma_a, forma_b, None, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia,
+                     version)
 
 
-def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia):
+def _ancho_que_entra(caras, fr, pz, ancho):
+    """P-688: el ancho (entero, mm) que deja la pared mínima en el punto más holgado de la sección; 0 si ninguno."""
+    lugar = 0.0
+    for cara in caras:
+        segs = _segmentos(cara, fr)
+        if len(segs):
+            _pu, _pv, dentro, dist, _caja = _cuadricula(segs)
+            lugar = max(lugar, float(dist[dentro].max(initial=0.0)))
+    return max(int(ancho * (lugar - PARED_MIN) / pz.radio), 0)      # el radio crece en proporción al ancho
+
+
+def _otro_lugar(caras, fr, pz, cantidad, probar, intentos=60):
+    """Recorre la sección probando de a un conector, de lo más holgado y centrado a lo demás, hasta juntar `cantidad`.
+    shortcut: `intentos` puntos por cara, separados entre sí; en una sección enorme puede quedar un rincón sin probar."""
+    piso, hallados, salidos = pz.radio + PARED_MIN, [], 0
+    for cara in caras:
+        segs = _segmentos(cara, fr)
+        if len(segs) == 0:
+            continue
+        pu, pv, dentro, dist, (u0, v0, u1, v1) = _cuadricula(segs)
+        idx = np.flatnonzero(dentro & (dist >= piso))
+        puntaje = np.minimum(dist[idx], 2.0 * piso) - 1e-3 * np.hypot(pu[idx] - (u0 + u1) / 2, pv[idx] - (v0 + v1) / 2)
+        paso, probados, aqui = max(pz.radio, 0.1 * max(u1 - u0, v1 - v0)), [], []
+        for i in idx[np.argsort(-puntaje, kind="stable")]:
+            x, y = float(pu[i]), float(pv[i])
+            if len(hallados) >= min(cantidad, MAX_CONECTORES) or len(probados) >= intentos:
+                break
+            if any(math.hypot(x - a, y - b) < paso for a, b in probados) \
+                    or any(math.hypot(x - a, y - b) < 2 * piso for a, b in aqui):
+                continue
+            probados.append((x, y))
+            puestos, salio, _finas = probar(segs, [(x, y)])
+            salidos += salio
+            if puestos:
+                hallados += puestos
+                aqui.append((x, y))
+    return hallados, salidos
+
+
+def _riel_en(cara, segs, fr, fr_c, tipo, ancho, prof, holgura, A0, B0):
+    """El riel (o la mariposa) corriendo a lo largo del eje u de `fr_c` sobre `cara`: (centro, saliente, hueco en A,
+    hueco en B, sueltas); None si la ranura se sale de la pieza y `ErrorMotor` si la sección es angosta."""
+    _p, uu, vv, _n = fr_c
+    todas = np.concatenate([segs[:, :2], segs[:, 2:]])
+    xyz = fr[0] + todas[:, :1] * fr[1] + todas[:, 1:] * fr[2]
+    along, perp = (xyz - fr[0]) @ uu, (xyz - fr[0]) @ vv
+    largo, ancho_seccion = float(along.max() - along.min()), float(perp.max() - perp.min())
+    hace_falta = 2 * _medidas_milano(ancho, prof, holgura)[3] + 2 * _MARGEN_RIEL
+    if ancho_seccion < hace_falta:
+        raise ErrorMotor(f"No entra: hay {ancho_seccion:.0f} mm y piden {hace_falta:.0f}.")
+    centro = fr[0] + uu * float((along.max() + along.min()) / 2) + vv * float((perp.max() + perp.min()) / 2)
+    t = a_global((centro, uu, vv, fr[3]))
+    huella = mover(BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * (2 * prof + 4.0)))).Shape(), _traslacion(-fr[3] * (prof + 2.0)))
+    ranura_B = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0), t), huella)      # solo dentro de la sección
+    ranura_A = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0, espejo=True), t), huella) if tipo != "riel" else None
+    if not (_cabe(ranura_B, B0) and _cabe(ranura_A, A0)):
+        return None
+    if tipo == "riel":
+        prisma_seccion = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * prof))).Shape()
+        return centro, _comun(mover(riel(ancho, prof, largo + 2.0), t), prisma_seccion), None, ranura_B, []
+    doble = mover(BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * 2 * prof))).Shape(), _traslacion(-fr[3] * prof))
+    return centro, None, ranura_A, ranura_B, [("Mariposa", _comun(mover(llave(ancho, prof, largo + 2.0), t), doble))]
+
+
+def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, puntos, conector, distancia, version):
     """Arma los conectores sobre `caras` (el apoyo entre `A0`, lado -n, y `B0`, lado +n)."""
     espesor = min(_espesor(A0, fr), _espesor(B0, fr))
     maximo = min(TOPE_PROFUNDIDAD * espesor, espesor - PARED_MIN - conectores.FONDO_EXTRA)
     if maximo <= 0:
-        raise ErrorMotor(f"Una parte mide solo {espesor:.1f} mm: corré el corte.")
+        raise ErrorMotor(f"Una parte mide solo {coma(espesor)} mm: corré el corte.")
     if prof > maximo + 1e-9:
-        raise ErrorMotor(f"No entra: profundidad máxima {maximo:.1f} mm.")
-    pz = conectores.construir(tipo, ancho, prof, holgura, conector) if tipo in conectores.PUNTUALES else None
+        raise ErrorMotor(f"No entra: profundidad máxima {coma(maximo)} mm.")
+    pz = conectores.construir(tipo, ancho, prof, holgura, conector, version) if tipo in conectores.PUNTUALES else None
     if tipo != "propio":
         peor = max((voladizos_de(pz) if pz else voladizos_conectores(tipo, ancho, prof, holgura)).values())
         if peor > TOPE_VOLADIZO + 1e-6:
             raise ErrorMotor(f"No disponible: pediría soporte ({peor:.0f}°).")
 
     if pz is not None and cantidad > 1 and distancia > 0 and distancia < 2 * pz.radio + PARED_MIN:
-        raise ErrorMotor(f"Separación mínima: {2 * pz.radio + PARED_MIN:.1f} mm entre centros.")
+        raise ErrorMotor(f"Separación mínima: {coma(2 * pz.radio + PARED_MIN)} mm entre centros.")
     herramientas = {"unir_A": [], "cortar_A": [], "cortar_B": [], "sueltas": []}
     centros, avisos = [], []
     if tipo == "bayoneta" and (cantidad > 1 or len(puntos) > 1):    # para trabarla se gira la pieza sobre ella: solo una
@@ -652,7 +726,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
     sobre = set()           # los puntos elegidos que caen sobre alguna parte de la sección
     elegidos = [((np.asarray(q, float) - fr[0]) @ fr[1], (np.asarray(q, float) - fr[0]) @ fr[2]) for q in puntos]
     afuera_A, afuera_B = (_afuera(A0, fr), _afuera(B0, fr)) if pz is not None else (None, None)
-    hubo_fina = False
+    hubo_fina = hubo_salida = False
 
     def probar(segs, lugares):
         """(los que entran [(centro, herramientas)], cuántos se salen de la pieza, los de pared fina [(pared, x, y)])."""
@@ -676,6 +750,18 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             puestos.append((centro, fuera))
         return puestos, salidos, finas
 
+    def poner(puestos):
+        libres = max(MAX_CONECTORES - len(centros), 0)
+        if len(puestos) > libres:
+            avisos.append(f"Se pusieron {MAX_CONECTORES} conectores: es el máximo en total.")
+        for centro, fuera in puestos[:libres]:
+            centros.append(centro)
+            for clave in ("unir_A", "cortar_A", "cortar_B"):
+                if fuera[clave] is not None:
+                    herramientas[clave].append(fuera[clave])
+            if fuera["suelta"] is not None:
+                herramientas["sueltas"].append((pz.nombre, fuera["suelta"]))
+
     for cara in caras:
         segs = _segmentos(cara, fr)
         if len(segs) == 0:
@@ -695,7 +781,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                             continue
                         sobre.add(k)
                         if lejos < pz.radio + PARED_MIN - 1e-6:
-                            avisos.append(f"El punto {k} queda a menos de {PARED_MIN:g} mm del borde: se omitió.")
+                            avisos.append(f"Punto {k} muy cerca del borde: se omitió.")
                         elif any(math.hypot(x - a, y - b) < 2 * pz.radio + PARED_MIN for a, b in lugares):
                             avisos.append(f"El punto {k} toca a otro conector: se omitió.")
                         else:
@@ -707,10 +793,16 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                         lugares = _fila(segs, centro_s, eje, cantidad, distancia, pz.radio + PARED_MIN) or None
                     else:
                         lugares = None
-                        if cantidad > 2:                    # tres o más: primero en fila pareja a lo largo de la sección
-                            paso = ((u1 - u0) if eje == 0 else (v1 - v0)) / cantidad
-                            fila = _fila(segs, centro_s, eje, cantidad, paso, m) if paso >= separacion else []
-                            lugares = fila if len(fila) == cantidad else None
+                        parejo = ((u1 - u0) if eje == 0 else (v1 - v0)) / cantidad
+                        if version >= 2:        # P-687: primero en fila pareja, centrada: uno va al medio y dos, simétricos
+                            pasos = (max(parejo, separacion), separacion)
+                        else:                   # un paso de antes: solo con tres o más
+                            pasos = (parejo,) if cantidad > 2 and parejo >= separacion else ()
+                        for paso in pasos:
+                            fila = _fila(segs, centro_s, eje, cantidad, paso, m)
+                            if len(fila) == cantidad:
+                                lugares = fila
+                                break
                         lugares = lugares or _repartir(pu, pv, dentro, dist, m, separacion, centro_s, cantidad)
                 if lugares is None:
                     break
@@ -730,67 +822,65 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                 else:
                     m += 2.0
             if mejor is None:
-                avisos.append("Una parte de la sección es muy chica: sin unión.")
+                avisos.append("Una parte de la sección es chica: sin unión.")
                 continue
             lugares, puestos, salidos, finas = mejor
             if not elegidos and len(lugares) < cantidad:
                 avisos.append(f"En una parte entraron solo {len(lugares)} de {cantidad}.")
-            avisos += ["Un conector se salía de la pared de la pieza: se omitió."] * salidos
-            avisos += ["Un conector dejaba menos de 1,2 mm de pared: se omitió."] * len(finas)
+            avisos += ["Un conector se salía de la pieza: se omitió."] * salidos
+            avisos += ["Conector con menos de 1,2 mm de pared: omitido."] * len(finas)
             hubo_fina = hubo_fina or bool(finas)
-            libres = max(MAX_CONECTORES - len(centros), 0)
-            if len(puestos) > libres:
-                avisos.append(f"Se pusieron {MAX_CONECTORES} conectores: es el máximo en total.")
-            for centro, fuera in puestos[:libres]:
-                centros.append(centro)
-                for clave in ("unir_A", "cortar_A", "cortar_B"):
-                    if fuera[clave] is not None:
-                        herramientas[clave].append(fuera[clave])
-                if fuera["suelta"] is not None:
-                    herramientas["sueltas"].append((pz.nombre, fuera["suelta"]))
+            hubo_salida = hubo_salida or bool(salidos)
+            poner(puestos)
             continue
         if len(centros) >= MAX_CONECTORES:
             break
-        fr_c = fr_riel    # el riel corre a lo largo del lado más corto
-        _p, uu, vv, _n = fr_c
-        todas = np.concatenate([segs[:, :2], segs[:, 2:]])
-        xyz = fr[0] + todas[:, :1] * fr[1] + todas[:, 1:] * fr[2]
-        along, perp = (xyz - fr[0]) @ uu, (xyz - fr[0]) @ vv
-        largo, ancho_seccion = float(along.max() - along.min()), float(perp.max() - perp.min())
-        tope = _medidas_milano(ancho, prof, holgura)[3]
-        hace_falta = 2 * tope + 2 * _MARGEN_RIEL
-        if ancho_seccion < hace_falta:
-            raise ErrorMotor(f"No entra: hay {ancho_seccion:.0f} mm y piden {hace_falta:.0f}.")
-        centro = fr[0] + uu * float((along.max() + along.min()) / 2) + vv * float((perp.max() + perp.min()) / 2)
-        fr_t = (centro, uu, vv, fr[3])
-        t = a_global(fr_t)
-        huella = mover(BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * (2 * prof + 4.0)))).Shape(), _traslacion(-fr[3] * (prof + 2.0)))
-        ranura_B = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0), t), huella)      # solo dentro de la sección
-        ranura_A = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0, espejo=True), t), huella) if tipo != "riel" else None
-        if not (_cabe(ranura_B, B0) and _cabe(ranura_A, A0)):
-            avisos.append("La ranura se salía de la pared de la pieza: se omitió.")
-            continue
-        centros.append(centro)
-        prisma_seccion = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * prof))).Shape()
-        if tipo == "riel":
-            r_ = _comun(mover(riel(ancho, prof, largo + 2.0), t), prisma_seccion)
-            herramientas["unir_A"].append(r_)
-            herramientas["cortar_B"].append(ranura_B)
+        # P-686: si por el lado corto no entra (un cilindro cortado a lo largo), se prueba por el otro
+        sentidos = (fr_riel, _girado(fr_riel)) if version >= 2 else (fr_riel,)
+        motivo = None
+        for fr_c in sentidos:
+            try:
+                riel_ = _riel_en(cara, segs, fr, fr_c, tipo, ancho, prof, holgura, A0, B0)
+            except ErrorMotor as exc:
+                if fr_c is sentidos[0]:      # solo el de siempre corta todo; el otro es un intento de más
+                    motivo = exc
+                continue
+            if riel_ is not None:
+                break
         else:
-            doble = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * 2 * prof))).Shape()
-            doble = mover(doble, _traslacion(-fr[3] * prof))
-            herramientas["cortar_B"].append(ranura_B)
-            herramientas["cortar_A"].append(ranura_A)
-            herramientas["sueltas"].append(("Mariposa", _comun(mover(llave(ancho, prof, largo + 2.0), t), doble)))
+            if motivo is not None:
+                raise motivo
+            avisos.append("Una ranura se salía de la pieza: se omitió.")
+            continue
+        centro, unir_r, cortar_A, cortar_B, sueltas = riel_
+        centros.append(centro)
+        for clave, forma in (("unir_A", unir_r), ("cortar_A", cortar_A), ("cortar_B", cortar_B)):
+            if forma is not None:
+                herramientas[clave].append(forma)
+        herramientas["sueltas"] += sueltas
+    if pz is not None and not centros and not elegidos and not (distancia > 0 and cantidad > 1):
+        # B-2562: el lugar automático no sirvió en ninguna cara
+        encontrados, salidos = _otro_lugar(caras, fr, pz, cantidad, probar)
+        hubo_salida = hubo_salida or bool(salidos)
+        if encontrados:
+            avisos = [a for a in avisos if not a.endswith(("omitió.", "omitido.", "sin unión.")) and "entraron solo" not in a]
+            avisos.append("Se buscó otro lugar: el automático no servía.")
+            if len(encontrados) < cantidad:
+                avisos.append(f"Entraron solo {len(encontrados)} de {cantidad}.")
+            poner(encontrados)
     if puntos and pz is None:
-        avisos.append("Los puntos elegidos no se usan con este tipo de unión.")
+        avisos.append("Con este tipo no se usan los puntos.")
     avisos += [f"El punto {k} no está sobre la sección de corte: se omitió." for k in range(1, len(elegidos) + 1)
                if pz is not None and k not in sobre]
     if not centros:
         if elegidos and pz is not None and not sobre:
-            raise ErrorMotor("Ningún punto elegido está sobre la sección de corte.")
+            raise ErrorMotor("Ningún punto está sobre la sección de corte.")
         if hubo_fina:
-            raise ErrorMotor("Quedaba menos de 1,2 mm de pared: achicá o elegí Puntos.")
+            raise ErrorMotor("Menos de 1,2 mm de pared: achicá o usá Puntos.")
+        if hubo_salida:
+            raise ErrorMotor("No entra: toca un hueco o pared. Usá Puntos.")
+        if pz is not None and not elegidos and (hasta := _ancho_que_entra(caras, fr, pz, ancho)) and hasta < ancho:
+            raise ErrorMotor(f"No entra: probá un ancho de hasta {hasta} mm.")
         raise ErrorMotor("Sección muy chica: probá un ancho menor." if not avisos else "Sección muy chica: probá otra medida o posición.")
     if pz is not None:
         avisos.extend(pz.avisos)

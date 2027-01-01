@@ -8,14 +8,16 @@ OCP se importa dentro de las funciones solo para lo que `sdk.geo` no expone
 la matriz de compatibilidad del proyecto lo detalla.
 """
 import base64
+import functools
 import math
 import re
+from typing import Literal
 from weakref import WeakKeyDictionary
 
 from omnicad import sdk
 from omnicad.sdk import ErrorOperacion, Operacion, geo
 
-plugin = sdk.Plugin(2, sdk_minimo="1.91",
+plugin = sdk.Plugin(2, sdk_minimo="1.92",
                     descripcion="Repite piezas en filas, círculo o por una trayectoria.")
 
 TOPE_COPIAS = 1000          # posiciones máximas por patrón (aviso claro al pasar)
@@ -411,6 +413,17 @@ def _forma_de_plano(plano):
     return BRepBuilderAPI_MakeFace(poli.Wire(), True).Face()
 
 
+def _aristas(forma):
+    from OCP.TopAbs import TopAbs_EDGE
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    exp, salida = TopExp_Explorer(forma, TopAbs_EDGE), []
+    while exp.More():
+        salida.append(TopoDS.Edge(exp.Current()))
+        exp.Next()
+    return salida
+
+
 def _forma_de_eje(punto, direccion):
     from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
     from OCP.gp import gp_Pnt
@@ -615,19 +628,23 @@ def _perpendicular(direccion):
     return _unit(_cross(aux, direccion))
 
 
+def _solidos(forma):
+    from OCP.TopAbs import TopAbs_SOLID
+    from OCP.TopExp import TopExp_Explorer
+    from OCP.TopoDS import TopoDS
+    exp, salida = TopExp_Explorer(forma, TopAbs_SOLID), []
+    while exp.More():
+        salida.append(TopoDS.Solid(exp.Current()))
+        exp.Next()
+    return salida
+
+
 def _cuerpos_de_forma(forma, estado):
     """Ids de los sólidos del estado que son parte de `forma` (misma caja y volumen). Un corte con el cuerpo
     automático no nombra el cuerpo en sus parámetros: la app resuelve el paso a los sólidos que tocó (B-1322)."""
-    from OCP.TopAbs import TopAbs_SOLID
-    from OCP.TopExp import TopExp_Explorer
-
     if forma is None:
         return []
-    partes, explorador = [], TopExp_Explorer(forma, TopAbs_SOLID)
-    while explorador.More():
-        sol = explorador.Current()
-        partes.append((geo.volumen(sol), geo.caja_envolvente(sol)))
-        explorador.Next()
+    partes = [(geo.volumen(sol), geo.caja_envolvente(sol)) for sol in _solidos(forma)]
 
     def igual(a, b):
         return a is not None and b is not None and all(abs(x - y) < 1e-6 for p, q in zip(a, b, strict=True)
@@ -701,6 +718,21 @@ def _forma_origen(ent, estado):
 
 
 # ------------------------------------------------------------------ motor
+def _antes_de_4(num):
+    """¿Es un paso guardado con la versión 3 o una anterior? Se calcula como entonces. Sin la clave (la tarjeta, las
+    pruebas del motor) vale la de ahora."""
+    return num.get("version_repetir") in (1, 2, 3)
+
+
+def _por_cuerpo(ent, estado):
+    """B-2551: un paso elegido que creó varios cuerpos se repite cuerpo por cuerpo, no como un solo bloque."""
+    if getattr(ent, "tipo", None) == "operacion":
+        suyos = [c.id for c in estado.cuerpos.values() if c.op_id == ent.cuerpo]
+        if len(suyos) > 1:
+            return _resolver(suyos, estado, TIPO_OBJETOS, "objetos")
+    return [ent]
+
+
 def _mat_matvec(m, v):
     return tuple(sum(m[i][k] * v[k] for k in range(3)) for i in range(3))
 
@@ -872,8 +904,9 @@ def _transforms_b(num, estado, centro0):
     if num["inicio_b"] is None:
         raise ErrorOperacion("El inicio del segundo patrón no es un número válido.", campo="inicio_b")
     inicio = float(num["inicio_b"])
+    base = ruta.total - inicio if num["invertir_b"] and not _antes_de_4(num) else inicio      # B-2554: dónde está el original
     try:
-        p_ini, _t = ruta.punto_en(inicio)
+        p_ini, _t = ruta.punto_en(base)
     except ErrorOperacion as exc:
         raise ErrorOperacion(str(exc), campo="inicio_b") from exc
     seguir = num["orientacion_b"] == "seguir"
@@ -887,7 +920,7 @@ def _transforms_b(num, estado, centro0):
         except ErrorOperacion as exc:
             raise ErrorOperacion(str(exc), campo="distancia_b") from exc
         if seguir:
-            eje_giro, ang_giro = ruta.rotacion_desde(s, inicio)
+            eje_giro, ang_giro = ruta.rotacion_desde(s, base)
             datos = (p_ini, eje_giro, ang_giro, _sub(p_hasta, p_ini))
         else:
             datos = (p_ini, (1.0, 0.0, 0.0), 0.0, _sub(p_hasta, p_ini))
@@ -947,6 +980,8 @@ def _calcular(num, estado):
     if not entidades:
         raise ErrorOperacion("Elegí al menos un cuerpo, una cara o un elemento de construcción para repetir.",
                              campo="objetos")
+    if not _antes_de_4(num):
+        entidades = [s for e in entidades for s in _por_cuerpo(e, estado)]
     formas = [_forma_origen(e, estado) for e in entidades]
     # Operaciones elegidas: en «ejecutar» la operación se aplica en sitio sobre los objetos que ya están
     # en cada posición (sin crear cuerpos nuevos); esta es la fuente que no se toca.
@@ -1147,7 +1182,8 @@ def _calcular(num, estado):
         if num["inicio"] is None:
             raise ErrorOperacion("El inicio no es un número válido: revisá el valor o la expresión.", campo="inicio")
         inicio = float(num["inicio"])
-        p_ini, _t_ini = ruta.punto_en(inicio)
+        base = ruta.total - inicio if num["invertir"] and not _antes_de_4(num) else inicio      # B-2554
+        p_ini, _t_ini = ruta.punto_en(base)
         seguir = num["orientacion"] == "seguir"
         for i, off in enumerate(_offsets(n, paso, si)):
             s = inicio + off
@@ -1155,7 +1191,7 @@ def _calcular(num, estado):
                 s = ruta.total - s
             p_hasta, _t_hasta = ruta.punto_en(s)
             if seguir:
-                eje_giro, ang_giro = ruta.rotacion_desde(s, inicio)
+                eje_giro, ang_giro = ruta.rotacion_desde(s, base)
                 datos = (p_ini, eje_giro, ang_giro, _sub(p_hasta, p_ini))
             else:
                 datos = (p_ini, (1.0, 0.0, 0.0), 0.0, _sub(p_hasta, p_ini))
@@ -1221,7 +1257,10 @@ _DEFECTOS_TXT = {"patron": "rectangular", "en": "auto", "modo": "espaciado",
                  "orientacion": "seguir", "bordes": "dentro", "suprimidas": "",
                  "completo": True, "simetrico": False, "invertir": False, "unir": False,
                  "patron_b": "ninguno", "modo_b": "espaciado", "orientacion_b": "seguir",
-                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 3}
+                 "completo_b": True, "simetrico_b": False, "invertir_b": False, "version_repetir": 4}
+
+
+_CANTIDADES = ("cantidad", "cantidad2", "cantidad3", "cantidad4", "cantidad_b")
 
 
 def _evaluar_valores(valores, evaluar):
@@ -1241,13 +1280,34 @@ def _evaluar_valores(valores, evaluar):
                   "patron_b", "referencia_b", "trayectoria_ref_b", "modo_b", "orientacion_b",
                   "completo_b", "simetrico_b", "invertir_b", "version_repetir"):
         salida[clave] = valores.get(clave, _DEFECTOS_TXT.get(clave))
-    for clave in ("cantidad", "cantidad2", "cantidad3", "cantidad4", "cantidad_b"):
+    for clave in _CANTIDADES:
         if clave not in valores:
             salida[clave] = _DEFECTOS_NUM[clave]
         else:
             v = valores.get(clave)
-            salida[clave] = int(v) if type(v) is int else None
+            if isinstance(v, str):                   # P-684: «n», «2*3»
+                v = evaluar(v, "escalar")
+            if isinstance(v, float) and not math.isfinite(v):
+                v = None
+            if isinstance(v, float) and abs(v - round(v)) > 1e-9:
+                raise ErrorOperacion("La cantidad tiene que ser un número entero.", campo=clave)
+            salida[clave] = round(v) if type(v) in (int, float) else None
+    if not _antes_de_4(salida):
+        for clave in ("completo", "simetrico", "invertir", "unir", "completo_b", "simetrico_b", "invertir_b"):
+            salida[clave] = _si_o_no(salida[clave], clave)
     return salida
+
+
+def _si_o_no(valor, campo):
+    """B-2554: por API «no» llegaba como texto y contaba como sí."""
+    if isinstance(valor, str):
+        texto = valor.strip().lower()
+        if texto in ("sí", "si", "true", "1"):
+            return True
+        if texto in ("no", "false", "0", ""):
+            return False
+        raise ErrorOperacion(f"«{valor[:20]}» no se entiende: {campo} va con sí o no.", campo=campo)
+    return bool(valor)
 
 
 def _misma_pieza(cand, pieza, agregadas=()):
@@ -1315,7 +1375,9 @@ class PatronPro(Operacion):
         "simetrico_b": False, "invertir_b": False, "inicio_b": "0 mm", "orientacion_b": "seguir",
         # 2: un paso que no crea cuerpos se repite con su herramienta si no hay una pieza igual en el lugar
         # 3: lo mismo un chaflán o empalme, con lo que le quitó o agregó a la pieza, y en un cilindro la fila da la vuelta
-        "version_repetir": 3,
+        # 4: un paso con varios cuerpos se copia cuerpo por cuerpo (B-2551); un plano queda como marco, sin hoja (B-2553)
+        # y además: «unir» junta con el original, «invertir» en trayectoria no suma una copia y «no» es no (B-2554)
+        "version_repetir": 4,
     }
     PARAMS_AL_ABRIR = {"version_repetir": 1}       # SDK 1.90: un paso guardado sin la clave se calcula como antes
     EXPRESIONES = ("distancia", "angulo", "inicio", "distancia2", "distancia3", "distancia4",
@@ -1346,11 +1408,26 @@ class PatronPro(Operacion):
         p, previa = self.p, bool(getattr(ctx, "previa_aproximada", False))
 
         valores = _evaluar_valores(p, lambda v, t: num_clave(v, t, p, ctx))
-        calc = _calcular(valores, estado)
+        for campo in _CANTIDADES:
+            if valores[campo] is None and isinstance(p.get(campo), str):      # P-684: el motivo de la cuenta
+                try:
+                    ctx.evaluar(p[campo], "escalar")
+                except Exception as motivo:
+                    raise ErrorOperacion(str(motivo), campo=campo) from motivo
+        try:
+            calc = _calcular(valores, estado)
+        except ErrorOperacion as exc:
+            campo = getattr(exc, "campo", None)
+            if campo in self.EXPRESIONES and valores.get(campo) is None:      # P-683: con el motivo («demasiado grande»)
+                try:
+                    ctx.evaluar(p[campo], "angulo" if campo.startswith("angulo") else "longitud")
+                except Exception as motivo:
+                    raise ErrorOperacion(str(motivo), campo=campo) from exc
+            raise
         suprimidas = _suprimidas(p["suprimidas"])
         if calc["duplicadas"]:
             ctx.aviso(f"Se descartaron {calc['duplicadas']} copia(s) repetida(s).")
-        if len(calc["posiciones"]) > 200:
+        if previa and len(calc["posiciones"]) > 200:
             ctx.aviso("Patrón grande: la vista previa es simplificada.")
         # Sin opción de boceto en Objetos (ver TIPO_OBJETOS): las curvas de boceto
         # quedan solo como Referencia/trayectoria, que no crea cuerpos.
@@ -1375,6 +1452,11 @@ class PatronPro(Operacion):
         nuevas, fuera = [], calc["fuera_de_cara"]
         contadores = {}                    # nombre simple en el navegador: «Cuerpo1 1», «Cuerpo1 2»…
         reclamados, sin_objeto = set(), 0
+        # P-681: si todo lo que se repite corta, los cortes se juntan por pieza y van en una sola booleana. El resultado es
+        # el mismo (el orden de los cortes no cambia nada) y cada copia se mide contra la pieza sin las otras.
+        juntar = not _antes_de_4(valores) and all(o == "cortar" for suyas, *_ in calc["op_herramientas"].values()
+                                                  for _h, o in suyas)
+        cortes = {}
         for pid, transformacion in calc["posiciones"]:
             if pid == calc["original"] or pid in suprimidas:
                 continue
@@ -1436,10 +1518,13 @@ class PatronPro(Operacion):
                         # primero los cuerpos del paso; si la copia no los toca, otra pieza igual. Nunca una distinta, y sin
                         # tocar nada no se aplica: «unir» dejaría un cuerpo en el aire
                         solidos = [c for c in estado.cuerpos.values() if c.tipo == "solido"]
-                        destinos = [c for c in solidos if c.id in fuentes and geo.se_tocan(c.forma, copia)] \
-                            or [c for c in solidos if c.id in iguales and geo.se_tocan(c.forma, copia)]
+                        destinos = [c for c in solidos if c.id in fuentes and _toca(c.forma, copia)] \
+                            or [c for c in solidos if c.id in iguales and _toca(c.forma, copia)]
                         if destinos:
-                            sdk.aplicar_resultado(estado, ctx, self.id, copia, operacion, [c.id for c in destinos])
+                            if juntar:
+                                cortes.setdefault(tuple(c.id for c in destinos), []).append(copia)
+                            else:
+                                sdk.aplicar_resultado(estado, ctx, self.id, copia, operacion, [c.id for c in destinos])
                             aplicada = True
                     sin_objeto += not aplicada
                     continue
@@ -1451,10 +1536,16 @@ class PatronPro(Operacion):
                         continue
                 if not geo.es_valida(copia):
                     raise ErrorOperacion(f"La copia «{pid}» quedó con geometría inválida.")
+                if getattr(calc["entidades"][idx], "tipo", None) == "plano" and not _antes_de_4(valores):
+                    copia = geo.compuesto(_aristas(copia))        # B-2553: el marco; la hoja salía en el STL
                 contadores[idx] = contadores.get(idx, 0) + 1
                 origen = calc["origenes"][idx]
                 de = {"copia_de": origen, "movimiento": _matriz_4x4(transformacion, idx)} if origen else {}
                 nuevas.append((copia, tipo, f"{nombre} {contadores[idx]}"[:80], de))
+        for destinos, copias in cortes.items():
+            # las herramientas que se pisan entre sí no van en un mismo compuesto: de a una
+            for herramienta in [geo.compuesto(copias)] if len(copias) > 1 and _separadas(copias) else copias:
+                sdk.aplicar_resultado(estado, ctx, self.id, herramienta, "cortar", list(destinos))
         if fuera:
             ctx.aviso(f"{fuera} copia(s) fuera de la cara: no se crearon.")
         if sin_objeto:
@@ -1465,7 +1556,10 @@ class PatronPro(Operacion):
         if tocan:
             ctx.aviso(f"{tocan}{'+' if recortado else ''} par(es) de copias se tocan.")
 
-        if p["unir"] and nuevas and all(t == "solido" for _f, t, _n, _de in nuevas) and not previa:
+        if valores["unir"] and nuevas and all(t == "solido" for _f, t, _n, _de in nuevas) and not previa:
+            if not _antes_de_4(valores):
+                _unir_con_el_original(estado, ctx, self.id, calc["origenes"], nuevas)
+                return
             unida = geo.unir_todos([f for f, _t, _n, _de in nuevas]) if len(nuevas) > 1 else nuevas[0][0]
             if not geo.es_valida(unida):
                 raise ErrorOperacion("Al unir las copias quedó geometría inválida.")
@@ -1476,6 +1570,56 @@ class PatronPro(Operacion):
         for forma_nueva, tipo, nombre, de in nuevas:
             estado.nuevo_cuerpo(self.id, forma_nueva, tipo, nombre=nombre, k=k, **de)
             k += 1
+
+
+def _unir_con_el_original(estado, ctx, op_id, origenes, nuevas):
+    """B-2554: «unir» junta cada copia con la pieza original que toca; las que no llegan quedan como cuerpos aparte."""
+    originales = [o for o in dict.fromkeys(origenes) if o and estado.cuerpos[o].tipo == "solido"]
+    antes = {o: estado.cuerpos[o].forma for o in originales}
+    todo = geo.unir_todos([*antes.values(), *(f for f, _t, _n, _de in nuevas)])
+    k = 0
+    for pieza in _solidos(todo):
+        if not geo.es_valida(pieza):
+            raise ErrorOperacion("Al unir las copias quedó geometría inválida.")
+        duenos = [o for o, forma in antes.items() if geo.se_tocan(forma, pieza)
+                  and geo.volumen(geo.booleano(pieza, forma, "intersecar")) > 1e-6]
+        if duenos:
+            sdk.aplicar_resultado(estado, ctx, op_id, pieza, "unir", duenos)
+            continue
+        k += 1
+        estado.nuevo_cuerpo(op_id, pieza, "solido", nombre=nuevas[min(k, len(nuevas)) - 1][2], k=k,
+                            **(nuevas[0][3] if len(nuevas) == 1 else {}))
+
+
+def _toca(pieza, herramienta):
+    """`geo.se_tocan`, con un atajo (P-681): la mitad de una arista de la herramienta adentro de la pieza ya lo prueba y
+    cuesta cien veces menos que medir la distancia."""
+    from OCP.BRep import BRep_Tool
+    from OCP.BRepClass3d import BRepClass3d_SolidClassifier
+    from OCP.TopAbs import TopAbs_IN, TopAbs_ON
+    clasificadores = [BRepClass3d_SolidClassifier(s) for s in _solidos(pieza)]
+    for arista in _aristas(herramienta) if clasificadores else ():
+        if BRep_Tool.Degenerated_s(arista):
+            continue
+        curva = _adaptador(arista)
+        medio = curva.Value((curva.FirstParameter() + curva.LastParameter()) / 2)
+        for c in clasificadores:
+            c.Perform(medio, 1e-6)
+            if c.State() in (TopAbs_IN, TopAbs_ON):
+                return True
+    return geo.se_tocan(pieza, herramienta)
+
+
+def _separadas(formas):
+    """¿Ningún par de cajas envolventes se cruza ni se toca?"""
+    cajas = sorted(geo.caja_envolvente(f) for f in formas)
+    for i, (lo, hi) in enumerate(cajas):
+        for lo2, hi2 in cajas[i + 1:]:
+            if lo2[0] > hi[0] + 1e-6:
+                break
+            if all(lo2[e] <= hi[e] + 1e-6 and lo[e] <= hi2[e] + 1e-6 for e in (1, 2)):
+                return False
+    return True
 
 
 def num_clave(valor, tipo, params, ctx):
@@ -1491,9 +1635,9 @@ def num_clave(valor, tipo, params, ctx):
 
 
 def _colisiones(calc, suprimidas):
-    """Pares de posiciones cuyas cajas se solapan (la caja de cada forma en cada posición)."""
-    todas = [(pid, tr) for pid, tr in calc["posiciones"]
-             if pid != calc["original"] and pid not in suprimidas]
+    """(pares que se tocan, ¿quedaron sin mirar?), contando el original (B-2552). Las cajas descartan los lejanos y los
+    demás se miden de verdad: dos cajas pueden cruzarse sin que las piezas se toquen."""
+    todas = [(pid, tr) for pid, tr in calc["posiciones"] if pid == calc["original"] or pid not in suprimidas]
     posiciones = todas[:500]
     if len(posiciones) < 2:
         return 0, False
@@ -1509,13 +1653,27 @@ def _colisiones(calc, suprimidas):
             pts = [_centro_transformado(c, transformacion, idx_f) for c in esquinas]
             cajas.append((tuple(min(p[i] for p in pts) for i in range(3)),
                           tuple(max(p[i] for p in pts) for i in range(3))))
-        cajas_por_forma.append(cajas)
-    tocan = 0
+        cajas_por_forma.append((idx_f, forma0, cajas))
+
+    @functools.cache
+    def copia(k, i):
+        idx_f, forma0, _cajas = cajas_por_forma[k]
+        return _aplicar(forma0, posiciones[i][1], idx_f)
+
+    tocan = medidos = 0
     for i in range(len(posiciones)):
         for j in range(i + 1, len(posiciones)):
-            if any(all(cajas[i][0][k] < cajas[j][1][k] - 1e-9 and cajas[j][0][k] < cajas[i][1][k] - 1e-9
-                       for k in range(3)) for cajas in cajas_por_forma):
-                tocan += 1
+            for k, (_idx, _forma, cajas) in enumerate(cajas_por_forma):
+                if not all(cajas[i][0][e] < cajas[j][1][e] - 1e-9 and cajas[j][0][e] < cajas[i][1][e] - 1e-9
+                           for e in range(3)):
+                    continue
+                # shortcut: se miden hasta 60 pares (en piezas pesadas cada uno cuesta segundos); después el aviso lleva «+»
+                if medidos == 60:
+                    return tocan, True
+                medidos += 1
+                if geo.se_tocan(copia(k, i), copia(k, j)):
+                    tocan += 1
+                    break
     return tocan, len(todas) > 500
 
 
@@ -1609,7 +1767,8 @@ def _asa_distancia(cuenta, medida, direccion, segunda=False):
 
     def mover(m, v):
         signo, factor, lado, margen = escala(v)
-        return {medida: round(signo * max(0.1, (lado * m - margen) / factor), 2)}
+        paso = 1.0 if _px(v) > 0.02 else 0.1      # P-682: de a 1 mm; de a 0,1 con el zoom muy cerca (1 mm = 50 px o más)
+        return {medida: round(signo * max(paso, round((lado * m - margen) / factor / paso) * paso), 2)}
 
     return donde, mover
 
@@ -1912,7 +2071,8 @@ def _etiqueta_distancia(valores):
 
 def _hay_fila_2(valores):
     """La separación de la 2ª dirección solo aparece si hay una 2ª fila."""
-    return valores.get("patron") == "rectangular" and _numero(valores.get("cantidad2"), 1) > 1
+    cantidad = valores.get("cantidad2")      # una cuenta escrita («n») cuenta como repetición
+    return valores.get("patron") == "rectangular" and (isinstance(cantidad, str) or _numero(cantidad, 1) > 1)
 
 
 def _bordes_visible(valores):
@@ -1957,7 +2117,7 @@ _CAMPOS = [
                  "Se reparte por el largo real."}),
     ("cantidad", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": _grupo_dir1, "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "asa": _asa(_asa_cuenta("cantidad", "distancia", _dir_de_ref), _dibujos_cuenta(_dir_de_ref),
+        "minimo": 1, "maximo": 500, "expresion": True, "asa": _asa(_asa_cuenta("cantidad", "distancia", _dir_de_ref), _dibujos_cuenta(_dir_de_ref),
                     (1, 0, 0), "referencia"),
         "ayuda": "Cuenta el original. Arrastrá las puntas verdes del modelo para sumar o sacar copias. "
                  "Tocá una copia en el modelo para prenderla o apagarla."}),
@@ -1973,7 +2133,7 @@ _CAMPOS = [
                  "incluye el original: 5 en 100 mm van cada 25 mm)."}),
     ("angulo", "Ángulo", "angulo", {"paso": "Patrón", 
         "etiqueta_arriba": True, "minimo": 0, "maximo": 360,
-        "visible_si": {"patron": ["circular"]}, "asa": sdk.AnilloAngulo("referencia", eje="eje", minimo=0, maximo=360),
+        "visible_si": {"patron": ["circular"]}, "asa": sdk.AnilloAngulo("referencia", eje="eje", minimo=1, maximo=360),
         "ayuda": "En «Entre copias» es el paso en grados; en «Total», la extensión. Va de 0° a 360°. "
                  "Arrastrá el anillo en el modelo para ajustar el ángulo."}),
     ("simetrico", "Simétrico", "casilla", {"paso": "Patrón", 
@@ -1986,7 +2146,7 @@ _CAMPOS = [
     ("cantidad2", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": "Dirección 2", "grupo_hint": _hint_sin_repeticion("cantidad2"),
         "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "visible_si": {"patron": ["rectangular"]},
+        "minimo": 1, "maximo": 500, "expresion": True, "visible_si": {"patron": ["rectangular"]},
         "asa": _asa(_asa_cuenta("cantidad2", "distancia2", _dir_2, True), _dibujos_cuenta(_dir_2), (0, 1, 0)),
         "ayuda": "Segunda dirección (1 = sin repetir). Arrastrá sus puntas verdes para armar una grilla."}),
     ("distancia2", "Separación", "longitud", {"paso": "Patrón", "grupo": "Dirección 2", "etiqueta_arriba": True,
@@ -1995,7 +2155,7 @@ _CAMPOS = [
     ("cantidad3", "Cantidad", "entero", {"paso": "Patrón", 
         "grupo": "Dirección 3", "grupo_hint": _hint_sin_repeticion("cantidad3"),
         "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "visible_si": {"patron": ["rectangular"]}}),
+        "minimo": 1, "maximo": 500, "expresion": True, "visible_si": {"patron": ["rectangular"]}}),
     ("distancia3", "Separación", "longitud", {"paso": "Patrón", "grupo": "Dirección 3", "etiqueta_arriba": True,
                                              "visible_si": {"patron": ["rectangular"]}}),
     ("patron_b", "Segundo patrón", "opciones", {
@@ -2005,7 +2165,7 @@ _CAMPOS = [
         "ayuda": "Un segundo patrón sobre las copias del primero (rectangular → circular, por ejemplo)."}),
     ("cantidad_b", "Cantidad", "entero", {
         "paso": "Segundo patrón", "grupo": _grupo_dir1_b, "etiqueta_arriba": True, "al_lado": True,
-        "minimo": 1, "maximo": 500, "visible_si": {"patron_b": ["rectangular", "circular", "trayectoria"]}}),
+        "minimo": 1, "maximo": 500, "expresion": True, "visible_si": {"patron_b": ["rectangular", "circular", "trayectoria"]}}),
     ("distancia_b", "Medida", "longitud", {
         "paso": "Segundo patrón", "etiqueta_arriba": True, "etiqueta_si": _etiqueta_distancia_b,
         "visible_si": {"patron_b": ["rectangular", "trayectoria"]}}),
@@ -2033,3 +2193,45 @@ plugin.comando(PatronPro, _CAMPOS, icono=_ICO_RECTANGULAR,
                ayuda="Repite lo elegido en filas, en círculo o por una trayectoria, "
                      "en el espacio o sobre una cara. Tocá una copia para apagarla.",
                pestana="SÓLIDO", grupo="CREAR", contexto=(), vista=_vista)
+
+
+# ------------------------------------------------------------------ herramienta para agentes (MCP y CLI)
+Expr = float | str
+_PATRONES = Literal["rectangular", "circular", "trayectoria"]
+
+
+def _referencia(sesion, valor):
+    """«X», «XY», «O», una referencia ya armada o un cuerpo por id o nombre."""
+    if not isinstance(valor, str) or not valor:
+        return valor or None
+    tipo = {"X": "eje", "Y": "eje", "Z": "eje", "XY": "plano", "XZ": "plano", "YZ": "plano", "O": "punto"}.get(valor)
+    return {"tipo": tipo, "id": valor} if tipo else {"tipo": "cuerpo", "cuerpo": sesion.cuerpo(valor).id}
+
+
+@plugin.herramienta("pattern", "Patrones PRO: repite cuerpos, caras, construcción o pasos en filas (hasta dos direcciones), en "
+                    "círculo o por una trayectoria. Es un solo paso del timeline.", modifica=True)
+def pattern(sesion, objects: list, pattern: _PATRONES = "rectangular", count: int | str = 3, spacing: Expr = "20 mm",
+            reference: dict | str = "", count2: int | str = 1, spacing2: Expr = "20 mm", angle: Expr = "360 deg",
+            path: list | None = None, total_distance: bool = False, symmetric: bool = False, join: bool = False,
+            suppressed: str = ""):
+    """
+    objects: qué se repite: ids o nombres de cuerpos, id de un paso («op3», repite lo que hizo) o referencias (caras, planos, ejes, puntos).
+    pattern: «rectangular» (filas), «circular» (alrededor de un eje) o «trayectoria» (a lo largo de una curva).
+    count: cantidad contando el original, en la primera dirección o en el círculo; número o cuenta con parámetros («n», «2*3»).
+    spacing: separación entre copias en mm (rectangular y trayectoria).
+    reference: rectangular, la dirección («X», «Y», un plano, una arista o una cara de destino); circular, el eje («Z»).
+    count2: cantidad en la segunda dirección (1 = sin repetir; solo rectangular); número o cuenta.
+    spacing2: separación de la segunda dirección en mm.
+    angle: ángulo del patrón circular en grados: con total_distance es la extensión y sin él, el paso (360 = círculo completo).
+    path: referencias a las curvas de boceto o aristas de la trayectoria.
+    total_distance: la separación o el ángulo son del primero al último en vez de entre copias.
+    symmetric: reparte a ambos lados del original.
+    join: une las copias con la pieza original que tocan.
+    suppressed: copias apagadas, separadas por coma («r_1_0_0_0», «c_2»).
+    """
+    objetos = [o if not isinstance(o, str) or re.fullmatch(r"op\d+", o) else sesion.cuerpo(o).id for o in objects]
+    params = {"patron": pattern, "objetos": objetos, "referencia": _referencia(sesion, reference), "cantidad": count,
+              "distancia": spacing, "cantidad2": count2, "distancia2": spacing2, "angulo": angle,
+              "trayectoria_ref": path or [], "modo": "extension" if total_distance else "espaciado",
+              "simetrico": symmetric, "unir": join, "suprimidas": suppressed}
+    return sdk.llamar(sesion, "run_operation", {"type": PatronPro.TIPO, "params": params})

@@ -306,7 +306,7 @@ ESCALA_EXTENDIDO = 2.5                        # Redimensionar › Extendido: cu�
 # Filtros de selección que entiende `elegir_entidad` (los diálogos de comando piden uno o varios).
 FILTROS = ("cara", "cara_plana", "arista", "arista_lineal", "arista_circular", "vertice", "cuerpo", "perfil",
            "curva_boceto", "punto_boceto", "boceto", "plano", "eje", "punto", "forzado", "centro_masa",
-           "punto_cara", "sin_construccion")
+           "punto_cara", "sin_construccion", "solo_cilindros")
 
 
 def es_curva_construccion(boceto, cid):
@@ -545,7 +545,7 @@ def aristas_cuerpo(forma):
         pares = np.sort(np.concatenate([caras[:, [0, 1]], caras[:, [1, 2]], caras[:, [2, 0]]]), axis=1)
         pares = np.unique(pares, axis=0)
         return v[pares].reshape(-1, 3).astype(np.float32)
-    return _segmentos(geo.polilineas_aristas(forma))
+    return _segmentos(geo.polilineas_aristas(forma, finas=True))
 
 
 def _segmentos(polilineas):
@@ -867,6 +867,7 @@ class Visor3D(QOpenGLWidget):
         self.filtro = None                 # conjunto de FILTROS activos o None (sin selección en la vista)
         self.cuerpos_de_previa = frozenset()  # cuerpos que solo existen en la vista previa del comando abierto
         self.formas_para_elegir = None        # B-543: {id: forma original} si la previa reemplaza lo que se elige
+        self.formas_de_vertices = None        # {id: forma original} si de la previa no se eligen los vértices que crea
         self.texto_entero = False          # con un campo de perfiles activo: una letra resalta y elige todo su texto
         self._hover_ent = None             # entidad bajo el cursor con el filtro activo
         self._sobre_avisado = None         # lo último que se avisó por `entidad_sobre` (sobrevive al reinicio de `_hover_ent`)
@@ -1065,7 +1066,8 @@ class Visor3D(QOpenGLWidget):
                                 "caja": (datos[1], *datos[7]) if len(datos) > 7 else None})   # B-335: (v, mín, máx)
                 lod.append(datos[4:7])
                 formas[c.id] = c.forma
-        vivas = cache.keys() | {id(f) for f in (self.formas_para_elegir or {}).values()}   # B-543: se eligen sin dibujarse
+        vivas = cache.keys() | {id(f) for d in (self.formas_para_elegir, self.formas_de_vertices)
+                                for f in (d or {}).values()}      # B-543: se eligen sin dibujarse
         self._pick = {k: v for k, v in self._pick.items() if _forma_de_clave(k) in vivas}
         self._pick_aristas = {k: v for k, v in self._pick_aristas.items() if k in vivas}
         self._pick_paquete = {k: v for k, v in self._pick_paquete.items() if k in vivas}
@@ -2061,7 +2063,7 @@ class Visor3D(QOpenGLWidget):
         self.cuerpo_primero = False      # B-2576: lo vuelve a prender la tarjeta para su campo activo
         if self.filtro is None:
             self.cuerpos_de_previa = frozenset()
-            self.formas_para_elegir = None
+            self.formas_para_elegir = self.formas_de_vertices = None
         self._hover_ent = self._sobre_avisado = None
         self._marcas_forzado = None
         self._capas.pop("forzado", None)
@@ -2547,7 +2549,11 @@ class Visor3D(QOpenGLWidget):
             for cid in self._formas:
                 if cid in self.cuerpos_de_previa:      # B-1073: la vista previa no se elige, tampoco sus vértices
                     continue
+                vista = self._formas[cid]
+                antes = (self.formas_de_vertices or {}).get(cid, vista)
+                self._formas[cid] = antes
                 _, _, vertices, pts = self._datos_aristas(cid)
+                self._formas[cid] = vista          # lo que tapa sigue siendo lo que se ve
                 if not len(pts):
                     continue
                 s, ok = self._a_pantalla(pts, mvp)
@@ -2555,7 +2561,10 @@ class Visor3D(QOpenGLWidget):
                 i = int(np.argmin(dist))
                 if dist[i] < mejor[0] and not recortado(pts[i], cid) and a_la_vista(pts[i]):
                     v = vertices[i]
-                    mejor = (dist[i], _hit("vertice", self._referencia(cid, v), [("puntos", pts[i:i + 1], None, 9)],
+                    self._formas[cid] = antes
+                    ref = self._referencia(cid, v)
+                    self._formas[cid] = vista
+                    mejor = (dist[i], _hit("vertice", ref, [("puntos", pts[i:i + 1], None, 9)],
                                           float((pts[i] - o) @ d), pts[i], cuerpo=cid, forma=v))
             if "punto" in filtros:
                 candidatos = [("O", np.zeros(3), {"tipo": "punto", "id": "O"})] if self.config.origen.get("o") else []
@@ -2751,7 +2760,7 @@ class Visor3D(QOpenGLWidget):
             plano = geo.plano_de_cara(cara)
             acepta = ("cara" in filtros or ("cara_plana" in filtros or "plano" in filtros) and plano is not None
                       or "eje" in filtros and "eje" in refs.firma_cara(cara))
-            if acepta:
+            if acepta and not ("solo_cilindros" in filtros and refs.firma_cara(cara)["geom"] != "cilindro"):   # B-2445
                 return _hit("cara", self._referencia(cid, cara), [("tris", tris, None, 0.45)], t_cara,
                             o + d * t_cara, cuerpo=cid, forma=cara, plano=plano)
             if "cuerpo" in filtros:

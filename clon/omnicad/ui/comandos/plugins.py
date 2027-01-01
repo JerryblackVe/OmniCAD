@@ -1,4 +1,5 @@
 """Adapta declaraciones del SDK a las tarjetas nativas, sin duplicar la geometría."""
+import json
 import re
 import os
 from contextlib import suppress
@@ -28,7 +29,7 @@ from .. import manipuladores as man
 from ..aspectos_ui import BotonColor, _icono_color
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
-from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorComando, Expresion, Info, ListaSeleccion,
+from ..comando import (entero_de, _ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorArchivo, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
 from ..formulario import NumeroEntero, describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -81,6 +82,7 @@ class _ComandoPlugin(Comando):
     ERROR_EN_UN_RENGLON = True       # P-410: el error que levanta el plugin no ocupa 2 renglones en la tarjeta
     CAMPOS_SDK = ()
     _en_vista = None          # controles y dibujos del plugin mientras la tarjeta está abierta
+    VERTICES_DE_ANTES = True  # un vértice que nace en la previa daba «La pieza cambió y no sé cuál era»
 
     def al_tocar_paso(self, panel, op_id):
         # SDK 1.66: un paso del timeline puede entrar a un campo que acepta operaciones
@@ -158,6 +160,7 @@ class _ComandoPlugin(Comando):
                 kw["motivo_si"] = lambda v, c=clave: motivos_deshabilitado(self.CAMPOS_SDK, v).get(c)
             if tipo == "calculado":
                 campo = Info(clave, etiqueta, lambda v, ctx, f=extras["calcular"], c=clave: self._calculado(f, v, ctx, c), **kw)
+                campo.derivado = True      # B-2579: con un valor mal escrito muestra «—», no la cuenta del valor anterior
             elif tipo == "color":
                 campo = Personalizado(clave, etiqueta, lambda p, c=clave, t=etiqueta, m=extras.get("muestras"): _color(p, c, t, m),
                                       defecto=defecto, **kw)
@@ -193,7 +196,8 @@ class _ComandoPlugin(Comando):
             elif tipo == "texto":
                 campo = Texto(clave, etiqueta, defecto, **kw)
             elif tipo == "entero":
-                campo = Entero(clave, etiqueta, defecto, extras.get("minimo", 0), extras.get("maximo", 100000), **kw)
+                campo = Entero(clave, etiqueta, defecto, extras.get("minimo", 0), extras.get("maximo", 100000),
+                               expresion=extras.get("expresion", False), **kw)
             elif tipo == "opciones" and "iconos" in extras:      # SDK 1.41: mosaico de miniaturas
                 dibujos = {k: _icono_comando(f"{self.CLAVE}:{clave}:{k}", extras["iconos"][k]) for k in extras["opciones"]}
                 campo = Botones(clave, etiqueta, {k: (t, dibujos[k]) for k, t in extras["opciones"].items()}, defecto,
@@ -287,6 +291,8 @@ class _ComandoPlugin(Comando):
                     raise ErrorComando(f"Elegí al menos un cuerpo: {etiqueta}")
                 valor = ids
             elif seleccion := tipos_seleccion(tipo):
+                if not valor and len(seleccion[0]) > 3:       # P-683: la lista de tipos no entra en el renglón
+                    raise ErrorComando(f"Elegí: {etiqueta}")
                 refs = _referencias([h.get("ref") for h in valor], tipo, seleccion, ctx)
                 valor = refs if seleccion[1] else refs[0]
             params[clave] = valor
@@ -313,6 +319,11 @@ class _ComandoPlugin(Comando):
                 try:
                     valor = ctx.evaluar(valor, _UNIDADES[tipo])
                 except ErrorExpresion:
+                    valor = None
+            elif tipo == "entero" and isinstance(valor, str):
+                try:
+                    valor = entero_de(ctx.evaluar, valor, extras.get("minimo", 0), extras.get("maximo", 100000))
+                except ValueError:
                     valor = None
             elif tipo == "repetible":
                 valor = repetible_evaluado(valor, extras, lambda v, t: _evaluar_o_nada(ctx, v, t))
@@ -876,7 +887,20 @@ class _AccionPlugin(_ComandoPlugin):
     def _refrescar_deshacer(self, doc):
         self._base = min(self._base, len(doc._deshacer))     # un Ctrl+Z pudo ir más atrás de cuando se abrió
         if self._deshacer_boton is not None:
-            self._deshacer_boton.setEnabled(len(doc._deshacer) > self._base)
+            self._deshacer_boton.setEnabled(self._hay_que_deshacer(doc))
+
+    def _hay_que_deshacer(self, doc):
+        """Hay algo hecho en esta tarjeta o (B-2573) el último paso solo cambió lo que este plugin guarda en el diseño:
+        lo hecho con la tarjeta abierta antes."""
+        if len(doc._deshacer) > self._base:
+            return True
+        if not doc._deshacer:
+            return False
+        plugin = self.CLAVE.removeprefix("plugin_").split("__")[0]
+        antes, ahora = (json.loads(x) for x in (doc._deshacer[-1], doc._instantanea()))
+        de_antes, de_ahora = (x.pop("datos_plugins", {}) for x in (antes, ahora))
+        suyos = de_antes.pop(plugin, None), de_ahora.pop(plugin, None)
+        return antes == ahora and de_antes == de_ahora and suyos[0] != suyos[1]
 
     def al_cambiar(self, panel, clave):
         super().al_cambiar(panel, clave)
@@ -919,7 +943,7 @@ class _AccionPlugin(_ComandoPlugin):
         if not self.confirmar(panel, lambda: self._deshacer_viva(panel)):
             return
         v, doc = panel.ctx.ventana, panel.ctx.doc
-        if len(doc._deshacer) > self._base:
+        if self._hay_que_deshacer(doc):
             v._cambio_aparte(lambda: v._deshacer_doc(doc.deshacer))
 
     def al_cerrar(self, ctx):
@@ -932,7 +956,7 @@ class _AccionPlugin(_ComandoPlugin):
     def mostrar(self, v, ctx):
         self._params(v, ctx, self.ACCION.PARAMS)     # falta elegir algo: lo dice y Aceptar queda gris
         if motivo := self._impedimento(v, ctx):      # B-2104, B-2127: el plugin avisa que así no se puede aplicar
-            raise ErrorComando(motivo)
+            raise ErrorArchivo(motivo)               # B-2579: es un error (✖ rojo), no algo que falte elegir
 
     def _impedimento(self, v, ctx):
         """Por qué no se puede aplicar, según lo que el plugin ya muestra: un «⚠» en un campo calculado, o una vista que no
@@ -967,6 +991,8 @@ class _AccionPlugin(_ComandoPlugin):
                 toast.hide()         # el flotante habla de un paso que ya se deshizo
             motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
             raise ErrorComando(motivo) from exc      # B-2102: la tarjeta acorta y deja el texto entero en el tooltip
+        if sesion.avisos:            # P-701: lo que el plugin avisa (`sesion.avisar`) se ve; antes se perdía
+            ctx.ventana.aviso_flotante("\n".join(sesion.avisos), "info")
 
 
 def _nombre_color(hexa):

@@ -11,9 +11,11 @@ import numpy as np
 
 from ..nucleo import geometria as geo
 from ..nucleo import render_cpu as rc
+from ..timeline.ops_ensamblar import cuerpos_ocultos
 from ..timeline.ops_insertar import calcomanias_vigentes
 from .errores import error
-from .herramientas_inspeccion import _VISTAS, _camara, _con_analisis, _cuerpos, _es_malla, _esquinas, _objetos_render
+from .herramientas_inspeccion import (_VISTAS, _camara, _con_analisis, _cuerpos, _distancia, _es_malla, _esquinas,
+                                      _objetos_render)
 from .registro import Imagen, herramienta
 
 
@@ -24,10 +26,11 @@ _CLAVES = {
     "camera_type": "camara", "focal_length": "focal", "exposure": "exposicion",
 }
 # Mismos tamaños y supermuestreos que ui/render.py; sin importarlo para mantener la API sin Qt.
-_PRESETS = {"web": (1024, 768), "hd": (1280, 720), "full_hd": (1920, 1080)}
+_PRESETS = {"web": (1024, 768), "hd": (1280, 720), "full_hd": (1920, 1080), "square": (1080, 1080),
+            "print": (3000, 2000)}
 _CALIDADES = {"draft": 1, "standard": 2, "final": 3}
 # Tope de píxeles que se calculan en un render (el supermuestreo los multiplica): es el presupuesto de memoria del
-# render por CPU de la API. La ventana de RENDERIZAR usa la placa y tiene su propio límite.
+# render por CPU de la API; la ventana de RENDERIZAR usa el mismo (B-2527).
 TOPE_PIXELES = 25_000_000
 _SUPERMUESTREOS = (3, 2, 1.5, 1)     # escalones del supermuestreo: si el pedido no entra, se baja de escalón en escalón
 # Mosaico del renderizador (el mismo que usa la ventana): con 2048 el render grande pide el doble de memoria
@@ -92,7 +95,7 @@ def set_render_scene(sesion, environment: str | None = None, brightness: float |
     focal_length: distancia focal en mm, acotada a 8..300.
     exposure: exposición en EV, acotada a -6..6.
     canvas_high_quality: activa la alta calidad en el lienzo.
-    canvas_supersampling: supermuestreo del lienzo, de 1 a 3.
+    canvas_supersampling: suavizado del lienzo (supermuestreo), de 1 a 3.
     preset: preajuste de KeyShot (performance, basic, product, interior, jewelry); se aplica primero y los demás
         valores indicados lo pisan. get_render_scene dice cuál coincide con la escena, o custom.
     """
@@ -130,6 +133,15 @@ def set_render_scene(sesion, environment: str | None = None, brightness: float |
     return get_render_scene(sesion)
 
 
+def _cuerpos_del_render(sesion, bodies):
+    """Los pedidos por nombre salen aunque estén ocultos; sin lista, los que el navegador muestra (B-2523)."""
+    cuerpos = _cuerpos(sesion, bodies)
+    if bodies:
+        return cuerpos
+    ocultos = cuerpos_ocultos(sesion.doc.estado_final, sesion.doc.propiedad("__navegador__", "ocultos", []))
+    return [c for c in cuerpos if c.id not in ocultos]
+
+
 def _cajas(cuerpos):
     cajas = {c.id: c.forma.caja() if _es_malla(c) else geo.caja_envolvente(c.forma) for c in cuerpos}
     if not cuerpos or not any(cajas.values()):
@@ -160,18 +172,37 @@ def set_render_camera(sesion, view: Literal["iso", "front", "back", "top", "bott
     """
     view: vista estándar desde la que encuadrar los cuerpos.
     direction: vector [x, y, z] hacia la cámara; reemplaza a view.
-    bodies: ids o nombres de los cuerpos a encuadrar; vacío = todos.
+    bodies: ids o nombres de los cuerpos a encuadrar; vacío = todos los visibles.
     distance: distancia al objetivo en mm; vacío = encuadre automático.
     clear: true borra la cámara guardada y vuelve al encuadre automático.
     """
     datos = _datos(sesion)
     escena = rc.escena_normalizada(datos.get("escena"))
-    cam, vista = (None, None) if clear else _encuadrar(
-        escena, _cajas(_cuerpos(sesion, bodies)), 16 / 9, view, direction, distance)
+    cam, vista = None, None
+    if not clear:
+        cuerpos = _cuerpos_del_render(sesion, bodies)
+        cajas = _cajas(cuerpos)
+        cam, vista = _encuadrar(escena, cajas, 16 / 9, view, direction, distance)
+        if distance is None:
+            # Encuadre automático: `render_image` lo repite para la forma de cada imagen (B-2529). [] = todos.
+            cam["auto"] = [c.id for c in cuerpos] if bodies else []
+        else:
+            _revisar_distancia(sesion, distance, _encuadrar(escena, cajas, 16 / 9, view, direction)[0]["distancia"])
     datos["escena"] = {**(datos.get("escena") or {}), **escena}
     datos["camara"] = cam
     sesion.doc.espacios["render"] = datos
     return {"camera": cam, "view": vista}
+
+
+def _revisar_distancia(sesion, distancia, justa):
+    """`justa`: la del encuadre automático, que deja la pieza entera con un 6 % de margen."""
+    if distancia > 1000 * justa:
+        raise error("INVALID_ARGUMENTS", f"Con distance={distancia:g} mm la pieza no se vería.",
+                    f"El encuadre automático usa {justa:.0f} mm: omití distance o pasá un valor cercano.")
+    if distancia > 20 * justa:
+        sesion.avisar(f"La pieza se va a ver diminuta: el encuadre automático usa {justa:.0f} mm.")
+    elif distancia < justa / 1.06:
+        sesion.avisar(f"La pieza puede quedar cortada: para que entre entera hacen falta unos {justa:.0f} mm.")
 
 
 def _reducir(rgba, width, height, transparente):
@@ -214,27 +245,44 @@ def _tamano(width, height, preset, quality):
     return width, height, ss, aviso
 
 
-@herramienta("render_image", "render", "Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. "
+@herramienta("list_render_gallery", "render", "Lista las imágenes renderizadas: las de la Galería de Renderizar "
+             "(con la ventana en vivo) y las hechas con render_image en esta sesión. Solo lista: no borra nada.")
+def list_render_gallery(sesion):
+    leer = getattr(sesion, "galeria_render", None)
+    ventana = [{"name": r["nombre"], "width": r["ancho"], "height": r["alto"],
+                "engine": "gpu" if "OpenGL" in r["motor"] else "cpu", "seconds": round(r["segundos"], 3),
+                "path": r["ruta"], "source": "window"} for r in (leer() if leer else [])]
+    return {"renders": ventana + [dict(r) for r in sesion.renders]}
+
+
+@herramienta("render_image", "render", "Renderiza un PNG con la escena y la cámara guardadas del documento. "
              "Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.")
 def render_image(sesion, width: int = 1280, height: int = 720,
-                 preset: Literal["web", "hd", "full_hd"] | None = None,
+                 preset: Literal["web", "hd", "full_hd", "square", "print"] | None = None,
                  quality: Literal["draft", "standard", "final"] = "standard",
                  transparent_background: bool = False, path: str | None = None, overwrite: bool = False,
                  view: Literal["iso", "front", "back", "top", "bottom", "left", "right"] | None = None,
-                 direction: list[float] | None = None, bodies: list[str] | None = None):
+                 direction: list[float] | None = None, bodies: list[str] | None = None, photo: bool = False,
+                 engine: Literal["cpu", "gpu"] = "cpu"):
     """
+    engine: cpu (procesador, anda siempre) o gpu (placa de video: más rápido; necesita la ventana en vivo con
+        Renderizar abierto y deja el render en su Galería).
     width: ancho de la imagen, de 16 a 4096 píxeles.
     height: alto de la imagen, de 16 a 4096 píxeles.
-    preset: tamaño predefinido web, hd o full_hd; reemplaza a width y height.
-    quality: draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25
-        megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
+    preset: tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
+    quality: draft (1×), standard (2×) o final (3×) de suavizado; si el tamaño no entra en el tope de 25
+        megapíxeles, se baja el suavizado lo justo (nunca menos de 1×) y se avisa.
     transparent_background: true genera un PNG RGBA con fondo transparente.
-    path: ruta .png opcional, en una carpeta existente.
+    path: ruta .png, .jpg o .jpeg opcional, en una carpeta existente. El JPG no admite fondo transparente.
     overwrite: true permite reemplazar un archivo existente.
     view: vista estándar; reemplaza la cámara guardada solo para esta imagen.
     direction: vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
-    bodies: ids o nombres de los cuerpos a renderizar; vacío = todos.
+    bodies: ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
+    photo: «Foto de la pieza»: 1600 × 1200, fondo claro y la pieza encuadrada con margen desde el ángulo de la cámara
+        guardada (o view/direction); reemplaza a width, height y preset.
     """
+    if photo:
+        (width, height), preset = rc.TAMANO_FOTO, None
     width, height, ss, aviso = _tamano(width, height, preset, quality)
     if aviso:
         sesion.avisar(aviso)
@@ -246,8 +294,10 @@ def render_image(sesion, width: int = 1280, height: int = 720,
         ancho_muestra, alto_muestra, ss_render = round(width * ss), round(height * ss), 1
     ruta = Path(path).expanduser() if path is not None else None
     if ruta is not None:
-        if ruta.suffix.lower() != ".png":
-            raise error("INVALID_ARGUMENTS", "La ruta tiene que terminar en .png.")
+        if ruta.suffix.lower() not in (".png", *rc.EXTENSIONES_JPG):
+            raise error("INVALID_ARGUMENTS", "La ruta tiene que terminar en .png, .jpg o .jpeg.")
+        if transparent_background and ruta.suffix.lower() != ".png":
+            raise error("INVALID_ARGUMENTS", "El JPG no guarda el fondo transparente: usá una ruta .png.")
         if not ruta.parent.is_dir():
             raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}.")
         if ruta.exists() and not overwrite:
@@ -255,12 +305,71 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     t0 = time.perf_counter()
     datos = _datos(sesion)
     escena = rc.escena_normalizada(datos.get("escena"))
-    cuerpos = _cuerpos(sesion, bodies)
+    cuerpos = _cuerpos_del_render(sesion, bodies)
     cajas = _cajas(cuerpos)
     cam = datos["camara"]
-    if not cam or view is not None or direction is not None:
+    if photo:
+        escena = {**escena, **rc.ESCENA_FOTO}
+        aspecto = ancho_muestra / alto_muestra
+        R = cam["R"] if cam and view is None and direction is None \
+            else _encuadrar(escena, cajas, aspecto, view, direction)[0]["R"]
+        fov = rc.focal_a_fov(escena["focal"])
+        distancia, centro = _distancia(np.asarray(R, float), _esquinas([c for c in cajas.values() if c]), aspecto, fov)
+        cam = rc.camara(R, centro, distancia * rc.MARGEN_FOTO, fov)
+    elif not cam or view is not None or direction is not None:
         cam, _ = _encuadrar(escena, cajas, ancho_muestra / alto_muestra, view, direction)
+    elif cam.get("auto") is not None:
+        elegidas = [caja for cid, caja in cajas.items() if caja and (not cam["auto"] or cid in cam["auto"])]
+        distancia, centro = _distancia(np.asarray(cam["R"], float), _esquinas(elegidas or [c for c in cajas.values() if c]),
+                                       ancho_muestra / alto_muestra, rc.focal_a_fov(escena["focal"]))
+        cam = {**cam, "distancia": distancia, "objetivo": [float(x) for x in centro]}
     cam = {**cam, "fov": rc.focal_a_fov(escena["focal"]), "ortografica": escena["camara"] == "ortografica"}
+    pintado_en_ventana = engine == "gpu"       # queda en la Galería de la ventana, aunque la placa falle
+    if engine == "gpu":
+        rgba, engine = _por_placa(sesion, cam, escena, width, height, ss, transparent_background, [c.id for c in cuerpos])
+    else:
+        rgba = _por_procesador(sesion, cam, escena, cuerpos, cajas, width, height, ancho_muestra, alto_muestra,
+                               ss, ss_render, transparent_background)
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(rgba if transparent_background else rgba[..., :3])).save(
+        buf, "PNG", compress_level=3)
+    png = buf.getvalue()
+    if ruta is not None:
+        # La creación exclusiva también evita pisar un archivo creado mientras se calculaba la imagen.
+        with ruta.open("wb" if overwrite else "xb") as archivo:
+            archivo.write(rc.codificar_jpg(rgba) if ruta.suffix.lower() in rc.EXTENSIONES_JPG else png)
+    segundos = round(time.perf_counter() - t0, 3)
+    salida = str(ruta.resolve()) if ruta is not None else None
+    if pintado_en_ventana:
+        sesion.galeria_render()[-1]["ruta"] = salida
+    else:
+        sesion.renders.append({"name": f"Render {len(sesion.renders) + 1}", "width": width, "height": height,
+                               "engine": engine, "seconds": segundos, "path": salida, "source": "agent"})
+    return {"image": Imagen(png, width, height), "width": width, "height": height, "seconds": segundos,
+            "path": salida, "engine": engine}
+
+
+def _por_placa(sesion, cam, escena, width, height, ss, transparente, ids):
+    """(RGBA, motor usado) del lienzo de Renderizar de la ventana en vivo (`ui/puente.py` presta `render_por_placa`)."""
+    pintar = getattr(sesion, "render_por_placa", None)
+    if pintar is None:
+        raise error("ENGINE_NOT_AVAILABLE", "La placa de video solo se puede usar con la ventana de OmniCAD en vivo.")
+    if ss != int(ss):
+        sesion.avisar("Por placa de video el suavizado es entero: se usó 1x.")
+    hecho = pintar(ancho=width, alto=height, supermuestreo=int(ss), fondo_transparente=transparente, camara=cam,
+                   escena=escena, solo=ids)
+    if hecho is None:
+        raise error("NOTHING_TO_RENDER", "El render por placa se canceló.")
+    if "OpenGL" in hecho["motor"]:
+        return hecho["imagen"], "gpu"
+    sesion.avisar("La placa de video falló: la imagen se hizo con el procesador.")
+    return hecho["imagen"], "cpu"
+
+
+def _por_procesador(sesion, cam, escena, cuerpos, cajas, width, height, ancho_muestra, alto_muestra, ss, ss_render,
+                    transparente):
+    """RGBA del renderizador por software, sin ventana."""
     objetos = _objetos_render(sesion, cuerpos, cam, alto_muestra, cajas)
     if not objetos:
         raise error("NOTHING_TO_RENDER", "Los cuerpos elegidos no tienen caras para renderizar.")
@@ -274,19 +383,7 @@ def render_image(sesion, width: int = 1280, height: int = 720,
                    if d.get("calcomania") and d.get("cuerpo") in ids]
     res = int(min(2048, max(512, 2 ** math.ceil(math.log2(max(width, height) * ss * 1.5)))))
     rgba = rc.renderizar(objetos, cam, escena, ancho_muestra, alto_muestra, supermuestreo=ss_render,
-                         cielo=rc.cielo_de(escena["entorno"]), fondo_transparente=transparent_background,
+                         cielo=rc.cielo_de(escena["entorno"]), fondo_transparente=transparente,
                          z_suelo=z_suelo, res_sombras=res,
                          mosaico=_MOSAICO, calcomanias=calcomanias)
-    if ss_render != ss:
-        rgba = _reducir(rgba, width, height, transparent_background)
-    from PIL import Image
-    buf = io.BytesIO()
-    Image.fromarray(np.ascontiguousarray(rgba if transparent_background else rgba[..., :3])).save(
-        buf, "PNG", compress_level=3)
-    png = buf.getvalue()
-    if ruta is not None:
-        # La creación exclusiva también evita pisar un archivo creado mientras se calculaba la imagen.
-        with ruta.open("wb" if overwrite else "xb") as archivo:
-            archivo.write(png)
-    return {"image": Imagen(png, width, height), "width": width, "height": height,
-            "seconds": round(time.perf_counter() - t0, 3), "path": str(ruta) if ruta is not None else None}
+    return _reducir(rgba, width, height, transparente) if ss_render != ss else rgba

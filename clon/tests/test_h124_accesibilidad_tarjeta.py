@@ -62,6 +62,6 @@ def test_h124_todo_control_con_foco_tiene_nombre_y_la_ayuda_se_alcanza_con_tab(q
     while x is not panel.boton_cancelar and len(cadena) < 500:
         cadena.append(x)
         x = x.nextInFocusChain()
-    assert panel.boton_ayuda is cadena[0]                                  # «?» va justo después de Cancelar
+    assert cadena[:2] == [panel.boton_ok, panel.boton_ayuda]               # P-703: Cancelar, Aceptar y después «?»
     panel.deleteLater()
     visor.close()

@@ -810,6 +810,21 @@ def _herramienta(ref, estado):
     return e.forma
 
 
+def _herramientas_division(refs, estado, forma, extender):
+    """Las herramientas de Dividir cuerpo (H-127): `refs` es una o varias; las curvas de un mismo boceto cortan como un
+    solo trazo barrido en la normal del boceto (H-128)."""
+    sueltas, trazos = [], {}
+    for ref in refs if isinstance(refs, list) else [refs]:
+        e = _resolver(ref, estado)
+        if e.tipo == "curva_boceto":
+            trazos.setdefault(ref["boceto"], (e.plano.normal, []))[1].append(e.forma)
+        else:
+            sueltas.append(_herramienta(ref, estado))
+    for normal, aristas in trazos.values():
+        sueltas += _sm().cortina_de_curvas(aristas, normal, forma, extender=extender)
+    return sueltas
+
+
 class OpDividirCara(Operacion):
     """Dividir cara de Fusion [GUID-BA98BF29]: parte caras con una cara, un plano o aristas.
     `tipo`: «superficie» (Split with Surface), «vector» (Along Vector, con `direccion`) o «cercano» (Closest Point).
@@ -849,8 +864,8 @@ class OpDividirCuerpo(Operacion):
             raise ErrorOperacion("Elegí el cuerpo a dividir y la herramienta.")
         c = estado.cuerpo(self.p["cuerpo"])
         nuevo = _version_de(self.p, "version_dividir") == 2
-        partes = _sm().dividir_cuerpo(c.forma, _herramienta(self.p["herramienta"], estado),
-                                      extender=self.p["extender"])
+        herr = _herramientas_division(self.p["herramienta"], estado, c.forma, self.p["extender"])
+        partes = _sm().dividir_con_varias(c.forma, herr, extender=self.p["extender"])
         if geo.solidos(c.forma):
             utiles = [p for p in partes if not geo.sin_volumen(p)]
             if nuevo:
@@ -894,7 +909,7 @@ class OpAlinear(Operacion):
     otra; planos enfrentados, ejes coincidentes; «Voltear» gira 180° y «Ángulo» gira de a 90° (o lo que se pida)."""
     TIPO, ETIQUETA, ICONO = "alinear", "Alinear", "⇶"
     PARAMS = {"cuerpos": [], "componentes": [], "origen": None, "destino": None, "voltear": False, "copiar": False, "angulo": 0,
-              "version_centro": 2, "otros_cuerpos": None}  # selección explícita del panel; None en recetas anteriores y en la API
+              "version_centro": 2, "otros_cuerpos": None, "centrar": True}  # selección explícita del panel; None en recetas anteriores y en la API
     migrar_receta = _migrador("version_centro")      # B-560: las recetas viejas toman la cara por el origen de su plano
 
     def giro(self, evaluar):
@@ -928,7 +943,7 @@ class OpAlinear(Operacion):
         centro = _version_de(p, "version_centro") == 2
         _, m = _sm().alinear(None, self._dato(_resolver(p["origen"], estado), centro),
                              self._dato(_resolver(p["destino"], estado), centro), voltear=p["voltear"],
-                             angulo=float(p.get("angulo") or 0))
+                             angulo=float(p.get("angulo") or 0), centrar=bool(p.get("centrar", True)))
         if p.get("componentes"):
             from .ops_ensamblar import _comp_o_error, _mover_componentes, copiar_componente, familia
             elegidos = list(dict.fromkeys(_comp_o_error(estado, c) for c in p["componentes"]))

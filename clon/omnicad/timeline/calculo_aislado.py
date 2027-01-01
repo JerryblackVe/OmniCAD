@@ -748,7 +748,7 @@ def _malla(forma, deflexion, angular, gruesa=False):
     d = render_cpu.deflexion_automatica(forma) if deflexion is None else deflexion
     v, n = (render_cpu._malla_arrastre if gruesa else render_cpu.malla_suave)(forma, d, angular)
     # B-432: un cuerpo de malla no tiene aristas OCC (el visor dibuja las suyas al aceptar)
-    pares = [] if render_cpu.es_malla(forma) else [np.repeat(p, 2, axis=0)[1:-1] for p in geo.polilineas_aristas(forma) if len(p) >= 2]
+    pares = [] if render_cpu.es_malla(forma) else [np.repeat(p, 2, axis=0)[1:-1] for p in geo.polilineas_aristas(forma, finas=True) if len(p) >= 2]
     return v, n, np.concatenate(pares).astype(np.float32) if pares else np.zeros((0, 3), np.float32)
 
 

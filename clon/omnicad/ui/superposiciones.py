@@ -845,23 +845,31 @@ class AreaVisor(QWidget):
             return x
         if not pts:
             return x
-        izq = self._lado_sin_tapar(self.panel, x, y, pts, g)
+        respetar = getattr(self.panel.comando, "puntos_a_respetar", None)      # B-2584: contra qué arrimar lo que se mueve
+        try:
+            otras = [self.visor.proyectar(p) for p in respetar(self.panel.ctx, self.panel.valores)] if respetar else []
+        except (KeyError, RuntimeError):      # un componente o cuerpo que ya no está, o un widget borrado
+            otras = []
+        izq = self._lado_sin_tapar(self.panel, x, y, pts, g, otras=otras)
         self.panel._lado_libre = (g.size(), izq)
         return izq if izq is not None else x
 
-    def _lado_sin_tapar(self, tarjeta, x, y, pts, g, sobre_navegador=0.0):
+    def _lado_sin_tapar(self, tarjeta, x, y, pts, g, sobre_navegador=0.0, otras=()):
         """Dónde poner `tarjeta` para tapar lo menos posible de `pts` (px de la vista); None si `x` ya es lo mejor. Va
         sobre el navegador solo si ahí tapa, como mucho, `sobre_navegador` veces lo que taparía en el mejor de los otros
         lados (0: solo si no tapa nada)."""
         def tapa(cx):
             return self._cuanto_tapa(tarjeta, cx, y, pts)
+
+        def puntaje(cx):        # lo de `otras` solo desempata: nunca a costa de `pts`
+            return 1000 * tapa(cx) + (self._cuanto_tapa(tarjeta, cx, y, otras) if otras else 0)
         libre = max((r.geometry().right() for r in self.arriba_izq if r.isVisible()), default=g.left()) + 8
         otros = [x, *((libre,) if libre < x else ())]        # más a la derecha de `x` quedaría bajo la paleta
         izquierda = g.left() + 6                             # sobre el navegador
         if izquierda < x and tapa(izquierda) <= sobre_navegador * min(map(tapa, otros)):
             otros.append(izquierda)
-        mejor = min(otros, key=tapa)
-        return mejor if tapa(mejor) < tapa(x) else None
+        mejor = min(otros, key=puntaje)
+        return mejor if puntaje(mejor) < puntaje(x) else None
 
     @staticmethod
     def _cuanto_tapa(tarjeta, x, y, pts):

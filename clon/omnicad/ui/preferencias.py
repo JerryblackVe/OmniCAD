@@ -27,8 +27,9 @@ from .. import NOMBRE_APP
 from .. import registro_uso
 from ..asistente import config as config_asistente
 from ..asistente import modelos
-from ..asistente.mensajes import AVISO_SOLO_OPENCODE, para_mostrar
-from ..asistente.proveedores.agente_local import AGENTES, SIN_MEMORIA, AgenteLocal, codex_de_la_store, ejecutable
+from ..asistente.mensajes import AVISO_SOLO_OPENCODE, detalle, para_mostrar
+from ..asistente.proveedores.agente_local import (AGENTES, SIN_MEMORIA, AgenteLocal,
+                                                   codex_de_la_store, ejecutable, opencode_ayuda)
 from ..api import espacio_trabajo as espacio
 from ..api.errores import ErrorAPI
 from ..asistente.proveedores.base import ErrorProveedor
@@ -1525,6 +1526,7 @@ class DialogoPreferencias(QDialog):
 
     def _buscar_de_nuevo(self):
         codex_de_la_store.cache_clear()          # por si se instaló con Preferencias abierto
+        opencode_ayuda.cache_clear()             # B-2618: «de nuevo» pregunta de verdad
         self._buscar_rutas()
         self._pedir_modelos(refrescar=True)
 
@@ -1579,7 +1581,8 @@ class DialogoPreferencias(QDialog):
                                                   else " no respondió bien")
             texto = f"✗ No disponible: {motivo}"
         self.estado_modelos.setText(texto)
-        self.estado_modelos.setToolTip(para_mostrar(resultado["motivo"]) or
+        completo = resultado["motivo"]
+        self.estado_modelos.setToolTip("\n".join(t for t in (para_mostrar(completo), detalle(completo)) if t) or
                                        (AVISO_SOLO_OPENCODE if no_van and not n else ""))
         temas.poner_rol(self.estado_modelos, "error" if motivo else "tenue")
         self._llenar_variantes()
@@ -1620,6 +1623,7 @@ class DialogoPreferencias(QDialog):
 
     def probar_conexion(self):
         """Pide «OK» al modelo en un hilo aparte (la red no congela el diálogo)."""
+        opencode_ayuda.cache_clear()             # B-2618: la prueba pregunta de verdad
         v = self._valores()
         try:
             proveedor = self.crear_proveedor({k: v[f"asistente/{k}"] for k in config_asistente.CLAVES})
@@ -1642,20 +1646,23 @@ class DialogoPreferencias(QDialog):
                     anduvo, texto = False, str(e)
                 comando = AGENTES[proveedor.tipo][1]
                 emitir(f"✓ Conectó: el modelo respondió «{texto[:40]}»." if anduvo else
-                       f"✗ {para_mostrar(texto, proveedor.nombre, comando)}")
+                       f"✗ {para_mostrar(texto, proveedor.nombre, comando)}\t{detalle(texto)}")
                 return
             try:
                 r = proveedor.responder("", [{"rol": "usuario", "contenido": [
                     {"tipo": "texto", "texto": "Respondé solo OK."}]}], [])
                 emitir(f"✓ Conectó: el modelo respondió «{r.texto.strip()[:40]}».")
             except Exception as e:  # noqa: BLE001 — ErrorProveedor y cualquier falla rara se muestran igual
-                emitir(f"✗ {para_mostrar(str(e))}")
+                emitir(f"✗ {para_mostrar(str(e))}\t{detalle(str(e))}")
 
         threading.Thread(target=probar, daemon=True, name="probar_conexion").start()
 
     def _conexion_probada(self, texto):
         self.b_probar.setEnabled(True)
+        texto, _tab, tecnico = texto.partition("\t")        # B-2618: el detalle, al pasar el mouse
         self.resultado_conexion.setText(texto)
+        if tecnico:
+            self.resultado_conexion.setToolTip(tecnico)
         temas.poner_rol(self.resultado_conexion, "ok" if texto.startswith("✓") else "error")
 
     def _tema_cambiado(self, *_):

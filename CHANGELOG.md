@@ -10,6 +10,13 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ### Agregado
 - **Mover fácil:** mové una pieza arrastrándola, o tocá un lado, un borde, una esquina o un agujero para correrla o girarla desde ahí: antes de arrastrar se ve el punto, el eje y el disco, ese punto no se mueve y la pieza no sube ni baja sola (si pasa la cama o queda en el aire, avisa y tiene «Apoyar»). «Llevar a…» la pega a otra, Ctrl+Z vuelve un paso y las piezas de un conjunto se mueven juntas (otro toque, solo una). Esc dentro de la medida no cancela nada, y esquina con esquina solo traslada. La tarjeta no tapa la pieza que movés, Supr no pierde lo movido, «Dar vuelta» mantiene las esquinas juntas un valor que no sirve marca su campo y al girar el eje queda quieto, también en piezas desparejas. «Girar 90°» sin nada tocado gira sobre la cama y, como «Dar vuelta», respeta «Frenar al tocar» apagado; un giro se muestra con ángulos simples, el número junto al arco no pasa de una vuelta, la línea del imán no queda pegada y Supr abre «Suprimir» también en proyectos grandes. «Frenar al tocar» queda como lo dejaste y, después de «Llevar a…», el número que escribís gira la pieza sobre la unión.
+- **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
+- **Avisos de impresión:** Vaciado avisa si la pared es muy fina y ofrece una que sale; Empalme avisa si el borde redondo apoya en la cama y ofrece un chaflán.
+- **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.
+- **Render, filamentos:** tres aspectos para ver la pieza como sale de la impresora: PLA mate, PLA seda y PETG translúcido.
+- **Render sin placa de video:** la Configuración de escena muestra una vista previa de cómo va a quedar.
+- **Agentes de IA:** Patrones PRO tiene su propia herramienta.
+- **Exportar 3MF:** el archivo lleva una imagen chica de la pieza, para reconocerlo sin abrirlo.
 - **Rosca:** la tarjeta dice para qué tornillo o tuerca es y avisa si en ese agujero el tornillo de la misma medida no agarra, con el agujero que hace falta.
 - **Agentes de IA:** `omnicad setup` también conecta Codex.
 - **Agentes de IA, avance:** al exportar una animación o hacer un estudio de movimiento, el agente ve cuánto falta, también con la ventana abierta.
@@ -19,12 +26,35 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
+- **Mover/copiar:** flechas más grandes, con un color por dirección y un solo número al arrastrar; avanza de a 1 mm y 15°, y las piezas frenan al tocarse. Con Ctrl se mueve fino y sin freno.
+- **Alinear:** arrima la pieza sin correrla al centro; «Centrar en la otra cara» está en «Más opciones».
+- **Cortar y unir, tarjeta:** escribe el nombre de la unión y cuántos conectores van por parte; si elegís los puntos, esconde Cantidad y Separación.
+- **Render:** los botones llevan su nombre, sus atajos se eligen en Preferencias y cada control explica qué hace; recuerda tamaño, calidad, motor y carpeta; Esc cierra la escena y un clic elige el entorno.
+- **Acomodar para imprimir:** se ve dónde va cada pieza antes de aceptar; «Llenar la placa» mete más piezas redondas; los avisos dicen qué pieza no entra, por qué no entran más y cuándo se guardó.
+- **Patrones PRO:** repetir agujeros y cortes es mucho más rápido (48 agujeros: de 6,2 a 0,6 s) y las flechas dejan medidas redondas.
+- **Asistente:** la lista de modelos dice por qué algunos están en gris y qué hacer.
+- **Rosca:** avisa si la cara elegida ya está roscada.
+- **Rosca:** una rosca corta se calcula 10 veces más rápido (de 2,8 a 0,3 s) y la del cuello de un frasco de 95 mm baja de 18,5 a 1,5 s.
 - **Empalme y chaflán:** volver a editar uno con cientos de bordes abre en la mitad de tiempo: de 0,32 a 0,16 s con 225 bordes.
 - **Cortar y unir:** dice cómo apoyar cada parte para imprimirla sin soportes.
 - **Listas de las tarjetas:** ocupan solo los renglones que necesitan.
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Patrones PRO:** la Cantidad acepta parámetros y cuentas, como «n» o «2*3».
+- **Trazador, imagen sin dibujo:** avisa antes de aceptar si la imagen parece puro ruido.
+- **Extruir con pared fina:** ahora sale también en corazones, elipses y contornos trazados desde una imagen; por ejemplo, un cortador de galletas.
+- **Trazador:** el boceto mide justo el ancho que pedís, también con curvas, y acepta «60 MM».
+- **Anotaciones:** al volver a abrir Anotar podés deshacer lo último, y la separación acepta «2,5» o «1 cm».
+- **Tarjetas:** con Tab se llega desde la vista hasta «Aceptar».
+- **Patrones PRO:** un paso que creó varios cuerpos se repite cuerpo por cuerpo; «unir» junta las copias con la original; repetir un plano ya no deja una hoja al exportar; el aviso de copias que se tocan cuenta la original.
+- **Plugins:** un aviso que impide aceptar se ve en rojo, y al elegir puntos con la vista previa a la vista ya no aparece «La pieza cambió».
+- **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío.
+- **Avisos:** el aviso de la operación anterior se va al abrir otra herramienta.
+- **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
+- **Asistente:** una falla pasajera de OpenCode ya no queda pegada hasta cerrar la app, los otros programas conectados a tu OpenCode o a tu Codex no se meten en el pedido, y el mensaje dice qué pasó.
+- **Render:** la imagen respeta las piezas ocultas, el corte y la transparencia; la vista elegida se guarda; una imagen demasiado grande avisa el máximo; «Volver a renderizar» repite el motor y guarda una copia nueva.
+- **Agentes de IA, render:** `omnicad render` usa la escena preparada en Render, y la imagen también puede ser JPG.
 - **Conectar agentes (Linux y macOS):** al escribir la configuración de otro programa, un archivo privado sigue siendo privado.
 - **Seleccionar con un recuadro:** si pedís solo bordes, caras o puntos, elige eso y no la pieza entera. Con cientos de bordes responde en 0,18 s en vez de 0,7.
 - **Plugins (Linux):** un plugin que quedó sin cargar por haber tenido dos OmniCAD abiertos a la vez vuelve a cargar solo.
@@ -37,7 +67,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Combinar y Dividir:** se pueden partir piezas vaciadas que antes daban error. Si la herramienta no cortó nada o se lleva toda la pieza, lo dice; la que no cortó no desaparece.
 - **Vaciado:** ya sale cuando el espesor es justo la mitad de la pared entre un agujero y el borde, y los mensajes de error entran en un renglón y dicen qué hacer.
 - **Empalme por regla en bordes curvos:** si el radio no entra, lo dice en pocos segundos en vez de cortar el cálculo.
-- **Cortar y unir:** en piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.
+- **Cortar y unir:** los conectores quedan centrados, buscan otro lugar o sentido si el primero no entra, y respetan la holgura pedida también con un cuerpo tuyo; los avisos dicen qué campo está mal. En piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.
 - **Acomodar para imprimir:** ya no falla con «Entre piezas» grande ni con muchas piezas distintas.
 - **Deshacer:** un Aceptar que crea muchas copias se deshace con un solo Ctrl+Z y deja justo las que anunció.
 - **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.

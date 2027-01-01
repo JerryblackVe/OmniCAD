@@ -1967,3 +1967,408 @@ def test_en_cara_cilindrica_la_fila_da_la_vuelta_entera(activar):
     assert len(_cuerpos_del(sesion, op)) == 11
     _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 12, "version_repetir": 2})
     assert len(_cuerpos_del(sesion, op)) == 5
+
+
+# ------------------------------------------------------------------ 0.5.6: lo que quedó de la auditoría del 31/12
+def _paso_viejo(sesion, **cambios):
+    """El último paso, recalculado como uno guardado antes (`version_repetir` 3)."""
+    op = sesion.doc.operaciones[-1].id
+    _llamar(sesion, "edit_feature", feature=op, params={"version_repetir": 3, **cambios})
+    return op
+
+
+def test_b2551_repetir_un_paso_con_varios_cuerpos(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm")      # este paso deja 2 cuerpos
+    paso = sesion.doc.operaciones[-1].id
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": paso}], cantidad=2, distancia="100 mm")
+    copias = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert [len(geo.solidos(c.forma)) for c in copias] == [1, 1]
+    assert [geo.volumen(c.forma) for c in copias] == pytest.approx([1000, 1000])
+    op = _paso_viejo(sesion)
+    assert [len(geo.solidos(c.forma)) for c in _cuerpos_del(sesion, op)] == [2]
+
+
+@pytest.mark.parametrize("cantidad, distancia, se_tocan", [(2, "5 mm", True), (2, "10 mm", False), (3, "20 mm", False)])
+def test_b2552_el_aviso_cuenta_el_original(activar, cantidad, distancia, se_tocan):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _patron(sesion, objetos=[caja], cantidad=cantidad, distancia=distancia)
+    assert ("se tocan" in str(r)) is se_tocan, r
+
+
+def test_b2552_sin_aviso_falso_cuando_solo_se_cruzan_las_cajas(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    cil = _primitiva(sesion, forma="cilindro", radio="5 mm", alto="10 mm")
+    # en diagonal: las cajas se pisan (8 mm en X y en Y) y los cilindros quedan a 1,3 mm
+    r = _patron(sesion, objetos=[cil], cantidad=2, distancia="8 mm", cantidad2=2, distancia2="8 mm", suprimidas="r_1_0_0_0,r_0_1_0_0")
+    assert "se tocan" not in str(r), r
+
+
+@pytest.mark.parametrize("ref", [("eje", "X"), ("plano", "XY"), ("punto", "O")])
+def test_b2553_repetir_construccion_no_deja_hojas_para_imprimir(activar, tmp_path, ref):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    _primitiva(sesion)
+    _patron(sesion, objetos=[{"tipo": ref[0], "id": ref[1]}], cantidad=2, distancia="40 mm")
+    copia = _cuerpos_del(sesion, sesion.doc.operaciones[-1].id)
+    assert len(copia) == 1 and not geo.caras(copia[0].forma)          # sin caras: no hay triángulos que exportar
+    stl = tmp_path / "a.stl"
+    _llamar(sesion, "export", path=str(stl))
+    assert int.from_bytes(stl.read_bytes()[80:84], "little") == 12    # solo la caja
+    if ref[0] == "plano":                                             # un paso de antes sigue dejando la hoja
+        assert len(geo.caras(_cuerpos_del(sesion, _paso_viejo(sesion))[0].forma)) == 1
+
+
+def test_b2554_unir_junta_con_el_original_y_deja_sueltas_las_separadas(activar):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="5 mm", unir=True)        # encimadas: una sola pieza
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())
+    assert [c.id for c in cuerpos] == [caja]
+    assert geo.volumen(cuerpos[0].forma) == pytest.approx(2000)
+    op = _paso_viejo(sesion)
+    assert len(sesion.doc.estado_final.cuerpos) == 2 and len(_cuerpos_del(sesion, op)) == 1
+
+    _llamar(sesion, "edit_feature", feature=op, params={"version_repetir": 4, "distancia": "20 mm"})
+    cuerpos = list(sesion.doc.estado_final.cuerpos.values())                        # separadas: cada una su cuerpo
+    assert [len(geo.solidos(c.forma)) for c in cuerpos] == [1, 1, 1]
+    # copias que se tocan entre sí pero no al original: juntas entre ellas, aparte de él
+    _llamar(sesion, "edit_feature", feature=op, params={"cantidad": 5, "distancia": "20 mm", "simetrico": False,
+                                                        "cantidad2": 2, "distancia2": "5 mm", "suprimidas": "r_1_0_0_0"})
+    volumenes = sorted(round(geo.volumen(c.forma)) for c in sesion.doc.estado_final.cuerpos.values())
+    assert volumenes == [1000, 1500, 1500, 1500, 1500] and caja in sesion.doc.estado_final.cuerpos, volumenes
+
+
+@pytest.mark.parametrize("patron_b", [False, True])
+def test_b2554_invertir_en_trayectoria_no_suma_una_copia(activar, patron_b):
+    from omnicad import api
+    from omnicad.api.herramientas_modificar import _refs
+
+    sesion = api.Sesion()
+    cubo = _primitiva(sesion, ancho="4 mm", largo="4 mm", alto="4 mm")
+    _llamar(sesion, "create_box", name="riel", length=100, width=4, height=2, x=0, y=40)
+    riel = _refs(sesion, "|X and >Y and >Z", "arista", "riel")[0]
+    base = {"objetos": [cubo], "patron": "trayectoria", "trayectoria_ref": riel, "cantidad": 3, "distancia": "20 mm"}
+    if patron_b:
+        base.update(patron="rectangular", cantidad=1, patron_b="trayectoria", cantidad_b=3, distancia_b="20 mm",
+                    trayectoria_ref_b=riel)
+    _patron(sesion, **base, **({"invertir_b": True} if patron_b else {"invertir": True}))
+    op = sesion.doc.operaciones[-1].id
+    assert len(_cuerpos_del(sesion, op)) == 2
+    _paso_viejo(sesion)
+    assert len(_cuerpos_del(sesion, op)) == 3
+
+
+@pytest.mark.parametrize("valor, copias", [("no", 2), ("false", 2), ("sí", 2), (False, 2)])
+def test_b2554_simetrico_escrito_no_es_no(activar, valor, copias):
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    _patron(sesion, objetos=[caja], cantidad=3, distancia="20 mm", simetrico=valor)
+    xs = sorted(round(geo.caja_envolvente(c.forma)[0][0]) for c in sesion.doc.estado_final.cuerpos.values())
+    assert xs == ([-20, 0, 20] if valor == "sí" else [0, 20, 40])
+
+
+def test_b2554_una_casilla_que_no_se_entiende_se_rechaza(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _falla(sesion, "run_operation", type=TIPO, params={"objetos": [caja], "simetrico": "quizás"})
+    assert "sí o no" in str(r)
+
+
+def test_b2555_el_aviso_de_previa_no_queda_en_el_paso(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _patron(sesion, objetos=[caja], cantidad=201, distancia="20 mm")
+    assert "previa" not in str(r), r
+
+
+@pytest.mark.parametrize("distancia", ["0.0001 mm", "0.0004 mm"])
+def test_b2555_un_paso_diminuto_avisa(activar, distancia):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {"objetos": [caja], "cantidad": 3, "distancia": distancia}})
+    print(r)
+    assert "descartaron" in str(r) or "0,001" in str(r), r
+
+
+def test_b2577_enter_en_la_caja_del_anillo_acepta_sin_errores(ventana, caplog, monkeypatch):
+    """Enter en una caja de valor aplica y acepta en toda la app (B-468); el error interno de la auditoría era del arnés,
+    que le pedía la previa a la tarjeta ya cerrada."""
+    import sys
+
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import api
+    from omnicad.ui.comando import hit_desde_ref, hits_cuerpos
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.manipuladores import CajaValor
+
+    errores = []
+    monkeypatch.setattr(sys, "excepthook", lambda *e: errores.append(e))
+    caja = _primitiva(api.Sesion(ventana.doc), x="30 mm")
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    QApplication.processEvents()
+    panel.set_valor("objetos", hits_cuerpos(caja, panel.ctx.estado))
+    panel.set_valor("patron", "circular")
+    panel.set_valor("referencia", [hit_desde_ref({"tipo": "eje", "id": "Z"}, panel.ctx.estado)])
+    panel.set_valor("angulo", "40 deg")
+    ventana.visor.encuadrar()
+    QTest.qWait(600)
+    _esperar_previa(panel)
+    QTest.qWait(600)
+    g = panel.manipuladores                  # la caja del anillo aparece al agarrarlo
+    anillo = next(m for m in g.manips if "Anillo" in type(m).__name__)
+    p = QPointF(*map(float, g.pantalla([anillo.asa(g)])[0][0]))
+    for tipo, q, boton, botones in ((QEvent.MouseButtonPress, p, Qt.LeftButton, Qt.LeftButton),
+                                    (QEvent.MouseMove, p + QPointF(30, 20), Qt.NoButton, Qt.LeftButton),
+                                    (QEvent.MouseButtonRelease, p + QPointF(30, 20), Qt.LeftButton, Qt.NoButton)):
+        QApplication.sendEvent(ventana.visor, QMouseEvent(tipo, q, ventana.visor.mapToGlobal(q), boton, botones, Qt.NoModifier))
+        QTest.qWait(100)
+    _esperar_previa(panel)
+    QTest.qWait(600)
+    q = QPointF(*map(float, g.pantalla([anillo.asa(g)])[0][0]))
+    QApplication.sendEvent(ventana.visor, QMouseEvent(QEvent.MouseMove, q, ventana.visor.mapToGlobal(q), Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+    QTest.qWait(600)
+    angulo = next(c for c in ventana.visor.findChildren(CajaValor) if c.isVisible() and "deg" in c.text())
+    angulo.setFocus()
+    angulo.selectAll()
+    QTest.keyClicks(angulo, "72")
+    QTest.keyClick(angulo, Qt.Key_Return)
+    QTest.qWait(600)
+    assert str(ventana.doc.operaciones[-1].p["angulo"]).startswith("72") and len(ventana.doc.estado_final.cuerpos) == 3
+    assert not errores and not [r for r in caplog.records if r.levelname == "ERROR"], (errores, caplog.text)
+
+
+@pytest.mark.parametrize("cantidad, distancia", [(6, "8 mm"), (6, "3 mm"), (9, "12 mm")])
+def test_p681_repetir_un_corte_en_una_sola_pasada_da_lo_mismo(activar, cantidad, distancia):
+    """Agujeros separados, pisados (de a uno) y algunos fuera de la pieza: igual que el paso de antes, corte por corte."""
+    from omnicad import api
+    from omnicad.nucleo import geometria as geo
+
+    sesion = api.Sesion()
+    placa = _primitiva(sesion, ancho="80 mm", largo="20 mm", alto="5 mm")
+    _llamar(sesion, "create_hole", face=">Z", points=[[5.0, 10.0, 5.0]], diameter="4 mm", through_all=True)
+    h = sesion.doc.operaciones[-1]
+    r = _patron(sesion, objetos=[{"tipo": "operacion", "id": h.id, "nombre": h.nombre}], cantidad=cantidad, distancia=distancia)
+
+    def medir():
+        forma = sesion.doc.estado_final.cuerpos[placa].forma
+        return geo.volumen(forma), len(geo.caras(forma)), geo.es_valida(forma)
+
+    ahora = medir()
+    _paso_viejo(sesion)
+    antes = medir()
+    assert ahora[0] == pytest.approx(antes[0]) and ahora[1:] == antes[1:] and ahora[2]
+    assert ("sin pieza" in str(r)) is (cantidad == 9), r
+
+
+def test_p681_muchos_agujeros_son_rapidos(activar):
+    import time
+
+    from omnicad import api
+
+    sesion = api.Sesion()
+    _llamar(sesion, "create_cylinder", radius=60, height=6)
+    _llamar(sesion, "create_hole", face=">Z", points=[[50.0, 0.0, 6.0]], diameter="4 mm", through_all=True)
+    h = sesion.doc.operaciones[-1]
+    t = time.time()
+    _patron(sesion, objetos=[{"tipo": "operacion", "id": h.id, "nombre": h.nombre}], patron="circular", cantidad=48,
+            modo="extension", angulo="360 deg", referencia={"tipo": "eje", "id": "Z"})
+    assert time.time() - t < 3          # eran 6,6 s
+
+
+def test_p683_los_errores_se_entienden(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion)
+    r = _falla(sesion, "run_operation", type=TIPO, params={"objetos": [caja], "distancia": "1e9 mm"})
+    assert "demasiado grande" in str(r), r
+
+
+def test_p683_la_guia_sin_objetos_entra_en_un_renglon(ventana):
+    from PySide6.QtTest import QTest
+
+    from omnicad.ui.comandos import CATALOGO
+
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.aceptar()
+    QTest.qWait(200)
+    assert panel.mensaje.text() == "Elegí: Objetos"
+
+
+def test_p700_el_paso_elegido_se_llama_por_su_nombre_y_el_anillo_no_cae_en_cero(ventana):
+    from omnicad import api
+    from omnicad.ui.comando import hit_desde_ref
+    from omnicad.ui.comandos import CATALOGO
+
+    sesion = api.Sesion(ventana.doc)
+    caja = _primitiva(sesion)
+    paso = ventana.doc.operaciones[-1]
+    panel = ventana.ejecutar_comando(CATALOGO[TIPO]())
+    panel.set_valor("objetos", [hit_desde_ref({"tipo": "operacion", "id": paso.id}, panel.ctx.estado)])
+    assert paso.nombre in panel.filas_sel["objetos"].boton.text() and caja
+    angulo = next(c for c in P._CAMPOS if c[0] == "angulo")[3]["asa"]
+    assert angulo.minimo == 1
+
+
+def test_p704_herramienta_para_agentes(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    _llamar(sesion, "plugin_patrones_pro__pattern", objects=[caja], count=3, count2=2)
+    assert len(sesion.doc.estado_final.cuerpos) == 6
+    _llamar(sesion, "undo")
+    nombre = sesion.doc.estado_final.cuerpos[caja].nombre
+    _llamar(sesion, "plugin_patrones_pro__pattern", objects=[nombre], pattern="circular", count=4, reference="Z",
+            total_distance=True)
+    assert len(sesion.doc.estado_final.cuerpos) == 4
+    r = _falla(sesion, "plugin_patrones_pro__pattern", objects=[caja], pattern="circular")
+    assert "eje" in str(r), r
+
+
+def test_p682_la_flecha_salta_de_a_un_milimetro():
+    _donde, mover = P._asa_distancia("cantidad", "distancia", lambda _v: (1, 0, 0))
+    valores = {"patron": "rectangular", "cantidad": 3, "distancia": "20 mm", "_mm_por_pixel": 0.3}
+    assert mover(87.53, valores)["distancia"] == round(mover(87.53, valores)["distancia"])
+    cerca = mover(87.53, {**valores, "_mm_por_pixel": 0.01})["distancia"]
+    assert cerca == round(cerca, 1)
+    assert mover(-1000, valores)["distancia"] == 1.0
+
+
+# ------------------------------------------------- P-684: la cantidad acepta parámetros y cuentas
+def test_cantidad_con_cuenta_sigue_al_parametro(activar, tmp_path):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    _llamar(sesion, "create_parameter", name="n", expression="3", kind="scalar")
+    _llamar(sesion, "plugin_patrones_pro__pattern", objects=[base], count="n", count2="1+1", reference="X")
+    paso = sesion.doc.operaciones[-1]
+    assert paso.p["cantidad"] == "n" and len(_cuerpos_del(sesion, paso.id)) == 5
+    _llamar(sesion, "set_parameter", name="n", expression="4")
+    assert len(_cuerpos_del(sesion, paso.id)) == 7
+    sesion.doc.renombrar_parametro("n", "filas")
+    assert sesion.doc.operaciones[-1].p["cantidad"] == "filas"
+    ruta = str(tmp_path / "c.omnicad")
+    _llamar(sesion, "save_document", path=ruta)
+    otra = api.Sesion()
+    _llamar(otra, "open_document", path=ruta)
+    assert otra.doc.operaciones[-1].p["cantidad"] == "filas" and len(otra.doc.estado_final.cuerpos) == 8
+
+
+def test_cantidad_infinita_no_es_un_error_inesperado(activar):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    for mala in (float("inf"), float("nan")):
+        r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {"patron": "rectangular", "en": "espacio",
+                                                                         "objetos": [base], "cantidad": mala}})
+        assert not r["ok"] and "no es un número válido" in r["mensaje"], r
+
+
+@pytest.mark.parametrize("cantidad", ["5/2", "0", "2-3", "nada", "2.5"])
+def test_cantidad_que_no_sirve_avisa_en_un_renglon(activar, cantidad):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    r = _falla(sesion, "plugin_patrones_pro__pattern", objects=[base], count=cantidad, reference="X")
+    mensaje = r["mensaje"]
+    assert "cantidad" in mensaje.lower() or "nada" in mensaje, mensaje
+    assert len(mensaje.split(": ")[-1]) <= 45, mensaje
+
+
+def test_la_tarjeta_acepta_la_cuenta_en_cantidad(activar, tmp_path):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import QSettings, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    from omnicad import sdk
+    from omnicad.timeline.documento import Documento
+    from omnicad.ui.comandos import CATALOGO
+    from omnicad.ui.comandos.plugins import crear_comando
+    from omnicad.ui.preferencias import Preferencias
+    from omnicad.ui.ventana import VentanaPrincipal
+
+    app = QApplication.instance() or QApplication([])
+    v = VentanaPrincipal(Documento(), prefs=Preferencias(QSettings(str(tmp_path / "p.ini"), QSettings.IniFormat)))
+    v.resize(1100, 750)
+    v.show()
+    clase = crear_comando(TIPO, sdk.COMANDOS_VISUALES[TIPO])
+    antes = CATALOGO.get(TIPO)
+    CATALOGO[TIPO] = clase
+    try:
+        from omnicad.api import llamar
+        from omnicad.api.sesion import Sesion
+        sesion = Sesion(v.doc)
+        assert llamar(sesion, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+        assert llamar(sesion, "create_parameter", {"name": "n", "expression": "3", "kind": "scalar"})["ok"]
+        cuerpo = next(iter(v.doc.estado_final.cuerpos))
+
+        def teclear(panel, texto):
+            caja = panel.widgets["cantidad"]
+            caja.setFocus()
+            caja.selectAll()
+            QTest.keyClicks(caja.lineEdit(), texto)
+            app.processEvents()
+            panel._calcular_previa_ahora()
+            return caja
+
+        panel = v.ejecutar_comando(clase())
+        app.processEvents()
+        panel.set_valor("objetos", [{"ref": {"tipo": "cuerpo", "cuerpo": cuerpo}}])
+        caja = teclear(panel, "n/2")
+        assert not panel.boton_ok.isEnabled() and "número entero" in caja.toolTip(), caja.toolTip()
+        caja = teclear(panel, "n*2")
+        assert panel.boton_ok.isEnabled(), panel.mensaje.text()
+        assert caja.text() == "n*2" and panel.valores["cantidad"] == "n*2"
+        caja.stepBy(1)                                   # las flechas siguen desde lo que da la cuenta
+        assert panel.valores["cantidad"] == 7 and caja.text() == "7"
+        teclear(panel, "n*2")
+        QTest.keyClick(caja, Qt.Key_Tab)
+        for _ in range(200):                             # la previa puede venir del proceso aparte
+            if v.panel is None:
+                break
+            if panel.boton_ok.isEnabled():
+                panel.aceptar()
+            QTest.qWait(100)
+        assert v.panel is None, panel.mensaje.text()
+        paso = v.doc.operaciones[-1]
+        assert paso.p["cantidad"] == "n*2" and len([c for c in v.doc.estado_final.cuerpos.values()]) == 6
+        v.editar_operacion(paso.id)                      # al editar se ve la cuenta, no el número
+        app.processEvents()
+        assert v.panel.widgets["cantidad"].text() == "n*2" and v.panel.boton_ok.isEnabled(), v.panel.mensaje.text()
+    finally:
+        if antes is None:
+            CATALOGO.pop(TIPO, None)
+        else:
+            CATALOGO[TIPO] = antes
+        v.doc.modificado = False
+        v.close()

@@ -21,6 +21,7 @@ import binascii
 import functools
 import glob
 import json
+import logging
 import os
 import re
 import secrets
@@ -30,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 from collections import deque
 
 from omnicad import api
@@ -40,6 +42,7 @@ from .. import precios
 from ..bucle import SIN_RESPUESTA
 from ..mensajes import (
     AVISO_SOLO_OPENCODE,
+    CERRADO,
     DETALLE,
     MODELO_NO_VA,
     SIN_CUPO,
@@ -47,11 +50,15 @@ from ..mensajes import (
     SOLO_OPENCODE,
     ajeno,
     en_criollo,
+    limpio,
+    motivo_cli,
     pedir_sesion,
 )
 from .. import herramientas  # el módulo y no la clase: herramientas → api → config → acá (ciclo)
 from .anthropic import _bloque
 from .base import ErrorProveedor
+
+registro = logging.getLogger("omnicad.asistente")
 
 # tipo → (nombre visible, ejecutable por defecto, prefijo de las herramientas MCP en su salida)
 AGENTES = {
@@ -178,13 +185,31 @@ def correr_corto(argv, espera):
 
 
 @functools.cache
+def _ayuda_buena(ruta):
+    """La ayuda de `opencode run`; lanza si no la dio (así `functools.cache` no guarda la falla: B-2618)."""
+    for intento in (1, 2):
+        try:
+            r = correr_corto([ruta, "run", "--help"], 60)
+        except (OSError, subprocess.SubprocessError) as e:
+            motivo = limpio(f"{type(e).__name__}: {e}")[:200]
+        else:
+            texto = (r.stdout + r.stderr).decode("utf-8", "replace")
+            if r.returncode == 0 and texto.strip():
+                return texto
+            motivo = motivo_cli(r.returncode, r.stderr.decode("utf-8", "replace"), texto)
+        registro.warning("opencode run --help, intento %d: %s", intento, motivo)
+    raise RuntimeError(motivo)
+
+
 def opencode_ayuda(ruta):
-    """Lo que dice `opencode run --help` (se pregunta una vez por ruta); "" si no contesta."""
+    """Lo que dice `opencode run --help` (se pregunta hasta que conteste, una vez por ruta); "" si no contesta."""
     try:
-        r = correr_corto([ruta, "run", "--help"], 60)
-    except (OSError, subprocess.SubprocessError):
+        return _ayuda_buena(ruta)
+    except RuntimeError:
         return ""
-    return (r.stdout + r.stderr).decode("utf-8", "replace")
+
+
+opencode_ayuda.cache_clear = _ayuda_buena.cache_clear
 
 
 def opencode_standalone(ruta):
@@ -192,6 +217,84 @@ def opencode_standalone(ruta):
     servicio de fondo (`opencode serve --service`), que no lee OPENCODE_CONFIG_CONTENT y no conoce el agente
     «omnicad». Las versiones viejas no tienen la opción y la rechazan."""
     return "--standalone" in opencode_ayuda(ruta)
+
+
+_CADENA = r'"(?:\\.|[^"\\])*"'
+
+
+def _jsonc(ruta):
+    """Un opencode.json(c) como dict: con comentarios y comas de más. {} si no está o no se puede leer."""
+    try:
+        with open(ruta, encoding="utf-8-sig") as f:
+            texto = f.read(2_000_000)
+    except (OSError, ValueError):       # ValueError: no está en UTF-8
+        return {}
+    texto = re.sub(rf"({_CADENA})|//[^\n]*|/\*.*?\*/", lambda m: m[1] or " ", texto, flags=re.S)
+    texto = re.sub(rf"({_CADENA})|,(?=\s*[}}\]])", lambda m: m[1] or "", texto)
+    try:
+        datos = json.loads(texto)
+    except ValueError:
+        registro.warning("no pude leer una configuración de OpenCode: sus servidores MCP quedan prendidos")
+        return {}
+    return datos if isinstance(datos, dict) else {}
+
+
+def _configs_de_opencode(cwd):
+    """Los archivos de configuración que OpenCode lee para `cwd`: la global, OPENCODE_CONFIG[_DIR] y las de las carpetas
+    de arriba (con la temporal dentro de la de usuario, ~/.opencode entra por ahí)."""
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    carpetas = [os.path.join(base, "opencode"), os.environ.get("OPENCODE_CONFIG_DIR") or ""]
+    arriba = os.path.abspath(cwd)
+    while True:
+        carpetas += [arriba, os.path.join(arriba, ".opencode")]
+        if os.path.dirname(arriba) == arriba:
+            break
+        arriba = os.path.dirname(arriba)
+    carpetas.append(os.path.join(os.path.expanduser("~"), ".opencode"))
+    rutas = [os.path.join(c, n) for c in carpetas if c for n in ("opencode.json", "opencode.jsonc")]
+    rutas.append(os.path.join(carpetas[0], "config.json"))      # el nombre viejo: solo en la global
+    return dict.fromkeys(rutas + [p for p in [os.environ.get("OPENCODE_CONFIG")] if p])
+
+
+def mcp_ajenos(cwd):
+    """{nombre: "local" o "remote"} de los servidores MCP que la persona tiene en su OpenCode (B-2618). Se leen solo
+    nombres y tipo: ni claves, encabezados ni direcciones. No ve los que agregan un plugin o una config remota."""
+    salida = {}
+    for ruta in _configs_de_opencode(cwd):
+        mcp = _jsonc(ruta).get("mcp")
+        if not isinstance(mcp, dict):
+            continue
+        servidores = mcp.get("servers")
+        if isinstance(servidores, dict) and "type" not in servidores:      # formato de OpenCode 2: mcp.servers
+            mcp = {**{k: v for k, v in mcp.items() if k not in ("servers", "timeout")}, **servidores}
+        for nombre, valor in mcp.items():
+            if isinstance(valor, dict) and ("type" in valor or "enabled" in valor or "disabled" in valor):
+                if valor.get("type") in ("local", "remote") or nombre not in salida:
+                    salida[nombre] = "remote" if valor.get("type") == "remote" else "local"
+    return salida
+
+
+def mcp_apagados(cwd):
+    """Para la config en línea: cada MCP de la persona, entero y apagado. Va entero porque OpenCode 2 reemplaza el
+    servidor (y descarta un `enabled` suelto); del mismo tipo porque 1.x los mezcla. No toca sus archivos."""
+    falsos = {"local": {"command": ["omnicad-apagado"]}, "remote": {"url": "http://127.0.0.1:9/"}}
+    return {nombre: {"type": tipo, **falsos[tipo], "enabled": False} for nombre, tipo in mcp_ajenos(cwd).items()}
+
+
+def mcp_de_codex():
+    """Nombres de los servidores MCP del config.toml de Codex (solo los que pueden ir en `-c` sin comillas)."""
+    casa = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+    try:
+        with open(os.path.join(casa, "config.toml"), "rb") as f:
+            servidores = tomllib.load(f).get("mcp_servers")
+    except (OSError, ValueError):
+        return []
+    return [n for n in servidores if re.fullmatch(r"[A-Za-z0-9_-]+", n)] if isinstance(servidores, dict) else []
+
+
+def carpeta_de_trabajo():
+    """La carpeta fija donde corre el CLI (B-1051)."""
+    return os.path.join(tempfile.gettempdir(), "omnicad_agente")
 
 
 def estado_sesion(tipo, ruta):
@@ -318,12 +421,18 @@ def servidor_http(orden, entorno, cwd, cancelado=None):
                 time.sleep(0.05)
             puerto = int(lineas[0])
         except (OSError, ValueError, IndexError):
+            registro.warning("el servidor MCP de OmniCAD no arrancó por HTTP: va por stdio")
             _apagar(proceso)
             return None
         config = {"type": "remote", "url": f"http://127.0.0.1:{puerto}/mcp",
                   "headers": {"Authorization": f"Bearer {token}"}, "oauth": False}
         _servidor = (clave, proceso, config)
         return config
+
+
+def servidor_caido():
+    """True si el omnicad-mcp por HTTP que se le dio a OpenCode ya no está corriendo."""
+    return _servidor is not None and _servidor[1].poll() is not None
 
 
 def _respuesta(contenido, es_error):
@@ -435,23 +544,30 @@ class AgenteLocal:
             servidor = (servidor_http(mcp, entorno, os.path.dirname(carpeta), cancelado)
                         if standalone and not self.prueba else None)
             servidor = servidor or {"type": "local", "command": mcp, "environment": entorno}
-            config = {"mcp": {"omnicad": {**servidor, "enabled": True, "timeout": ESPERA_HERRAMIENTA * 1000}},
+            # B-2618: los MCP de la persona no se arrancan (uno que se cae o pide permiso cortaba el pedido)
+            ajenos = mcp_apagados(carpeta_de_trabajo())
+            config = {"mcp": {**ajenos, "omnicad": {**servidor, "enabled": True, "timeout": ESPERA_HERRAMIENTA * 1000}},
                       # «*» primero: en OpenCode gana la última regla que coincide
                       "agent": {"omnicad": {"mode": "primary", "prompt": prompt,
                                             "permission": {"*": "deny", "omnicad_*": "allow"},
                                             # solo las de OmniCAD en el contexto: los MCP del usuario no gastan tokens
                                             "tools": {"*": False, "omnicad_*": True}}}}
             if self.prueba:      # ni el «omnicad» de la config de la persona: su catálogo sumaba 245 mil tokens (P-655)
-                config = {"agent": {"omnicad": {"mode": "primary", "prompt": prompt, "permission": {"*": "deny"}}}}
+                config = {**({"mcp": ajenos} if ajenos else {}),
+                          "agent": {"omnicad": {"mode": "primary", "prompt": prompt, "permission": {"*": "deny"}}}}
             ayuda = opencode_ayuda(self.ruta)
 
             def admite(opcion):      # B-2546: si la ayuda no nombra una opción (OpenCode 2), no se manda
                 return "--format" not in ayuda or opcion in ayuda
 
+            modelo = self.modelo
+            if modelo and self.variante and "#variant" in ayuda:      # OpenCode 2: el esfuerzo va en el modelo
+                modelo += f"#{self.variante}"
+
             argv = [self.ruta, "run", "--format", "json", "--agent", "omnicad"]
             argv += ["--title", "OmniCAD"] if admite("--title") else []
             argv += ["--standalone"] if standalone else []                        # B-1048: la config en línea
-            argv += ["-m", self.modelo] if self.modelo and admite("--model") else []
+            argv += ["-m", modelo] if modelo and admite("--model") else []
             argv += ["--variant", self.variante] if self.variante and admite("--variant") else []
             argv += ["-s", self.sesion] if self.sesion and admite("--session") else []
             argv += [x for ruta, _tipo in archivos for x in ("-f", ruta)] if admite("--file") else []
@@ -469,6 +585,8 @@ class AgenteLocal:
                 # es la tarjeta Aplicar del panel (filtro del puente)
                 "-c", 'mcp_servers.omnicad.default_tools_approval_mode="approve"',
                 "-c", "mcp_servers.omnicad.required=true"]
+        for servidor in mcp_de_codex():                        # B-2618: los MCP de la persona no se arrancan
+            argv += ["-c", f"mcp_servers.{servidor}.enabled=false"] if servidor != "omnicad" else []
         argv += ["-c", "mcp_servers.omnicad.enabled=false"] if self.prueba else []    # tampoco el de su config
         argv += ["-m", self.modelo] if self.modelo else []
         argv += ["-c", f'model_reasoning_effort="{self.variante}"'] if self.variante else []   # SEGURO ya lo validó
@@ -569,6 +687,10 @@ class AgenteLocal:
             elif tipo in ("turn.failed", "error"):
                 error(ajeno(self.nombre, (evento.get("error") or {}).get("message") or evento.get("message") or evento))
 
+    def _anotar(self, que):
+        """Una falla del pedido, al registro (B-2618): sin el pedido, claves ni datos de la persona."""
+        registro.warning("%s, modelo %s: %s", self.nombre, self.modelo or "de fábrica", que)
+
     # ------------------------------------------------------------ un pedido
     def correr(self, texto, sistema, modo, al_evento=None, cancelado=None, adjuntos=()):
         """Lanza el CLI con el pedido por stdin y emite sus eventos. Devuelve {"motivo", "uso"} como `bucle.correr`.
@@ -620,7 +742,7 @@ class AgenteLocal:
 
         # B-1051: OpenCode y Claude Code atan cada chat a su carpeta de trabajo; si cambia en cada pedido, el segundo
         # mensaje no encuentra el chat («Location not found»). La de trabajo es fija; los archivos del pedido, aparte.
-        fija = os.path.join(tempfile.gettempdir(), "omnicad_agente")
+        fija = carpeta_de_trabajo()
         os.makedirs(fija, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="pedido_", dir=fija, ignore_cleanup_errors=True) as carpeta:
             ruta_sistema = os.path.join(carpeta, "sistema.md")
@@ -644,6 +766,7 @@ class AgenteLocal:
                                            cwd=fija, env={**entorno_cli(self.ruta), **extra}, **LANZAR)
             except OSError as e:
                 falta = " A la PC le falta memoria: cerrá programas y probá de nuevo." if SIN_MEMORIA.search(str(e)) else ""
+                self._anotar(f"no se pudo lanzar: {limpio(f'{type(e).__name__}: {e}')[:200]}")
                 raise ErrorProveedor(f"No se pudo lanzar {self.nombre} ({self.ruta}).{falta}{DETALLE}{e}") from None
             errores = deque(maxlen=40)
             lector = threading.Thread(target=lambda: errores.extend(
@@ -708,13 +831,23 @@ class AgenteLocal:
             resultado["motivo"] = "tope_gasto"
         elif mudo.is_set():
             detalle = " ".join(errores)[-500:]
+            self._anotar(f"no contestó en {self.tope_callado} s; {motivo_cli(proceso.returncode, chr(10).join(errores))}")
             emitir("error", f"{self.nombre} no contestó en {self.tope_callado} s" +
                    ". Elegí otro modelo y probá de nuevo." + (DETALLE + detalle if detalle else ""))
             resultado["motivo"] = "error"
         elif estado["error"] or proceso.returncode != 0:
-            if not estado["error"]:
-                detalle = " ".join(errores)[-500:] or f"código de salida {proceso.returncode}"
-                emitir("error", ajeno(self.nombre, detalle))
+            if self.tipo == "opencode" and servidor_caido():      # B-2618: se cayó el MCP de OmniCAD
+                self._anotar("el servidor MCP de OmniCAD se cerró durante el pedido")
+                emitir("error", f"{self.nombre} perdió la conexión con OmniCAD. Probá de nuevo.{DETALLE}"
+                                "el servidor MCP de OmniCAD se cerró durante el pedido")
+            elif estado["error"]:
+                self._anotar(f"error que mandó {self.nombre} (código {proceso.returncode}): {limpio(estado['error'])[:300]}")
+            else:
+                motivo = motivo_cli(proceso.returncode, chr(10).join(errores))
+                self._anotar(f"{CERRADO}; {motivo}")
+                detalle = " ".join(errores)[-500:]
+                emitir("error", f"{self.nombre} {CERRADO}. Probá de nuevo o elegí otra IA."
+                                f"{DETALLE}{CERRADO}, {motivo}. {detalle}")
             comando = AGENTES[self.tipo][1]
             sesion = pedir_sesion(self.nombre, comando)
             if (NO_LOGUEADO.search(" ".join(errores) + estado["error"])      # y no es otra cosa que ya se reconoce
@@ -722,5 +855,6 @@ class AgenteLocal:
                 emitir("error", sesion)
             resultado["motivo"] = "error"
         elif not estado["dijo"]:                       # B-2536: que no quede mudo
+            self._anotar(f"terminó sin decir nada; {motivo_cli(proceso.returncode, chr(10).join(errores))}")
             emitir("aviso", SIN_RESPUESTA)
         return resultado

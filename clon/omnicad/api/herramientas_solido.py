@@ -220,9 +220,9 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     target: cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
     distance2: distancia del segundo lado con direction="two_sides"; vacío = igual a distance.
     reverse: true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al
-        material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante
-        va hacia el lado que tiene material).
-    faces: caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Con solo una cara: join la empuja hacia afuera; cut, hacia adentro (ver reverse).
+        material (sobre una cara, o solo con faces, contra la normal exterior; en un boceto flotante, hacia
+        donde hay material).
+    faces: caras planas y coplanares (selector, id de find_faces o lista) usadas como perfil, solas o con los del boceto. Con solo una cara: join la empuja hacia afuera; cut, hacia adentro (ver reverse).
     thin: true = extrusión delgada (pared de wall_thickness), no sólida.
     wall_thickness: espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de
         plástico del componente (1 mm sin regla).
@@ -242,7 +242,7 @@ def extrude(sesion, sketch: str | None = None, profile: Perfiles = 0, distance: 
     tangent_chain: con open_curves, suma las curvas tangentes a cada una, también al recalcular.
     body: cuerpo donde se evalúan los selectores de faces, start_object, to y side2_to; vacío = el único cuerpo.
     face_shape: sobre cara curva: "curved" (envuelve el perfil) o "flat" (frente plano y lados paralelos; join o cut, una distancia).
-    name: nombre del cuerpo nuevo (vacío = «CuerpoN»).
+    name: nombre del cuerpo nuevo (vacío = automático).
     """
     if sketch is None and profiles is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile), profiles (varios bocetos) o faces "
@@ -430,7 +430,7 @@ def revolve(sesion, sketch: str | None = None, profile: Perfiles = 0, axis: int 
     to_object: vértice ([x, y, z] o selector), plano (XY/XZ/YZ o de construcción), cara plana (selector o id) o cuerpo (id o nombre) hasta donde gira el perfil; reemplaza a angle.
     project_axis: true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
     to_object2: con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
-    name: nombre del cuerpo nuevo (vacío = «CuerpoN»).
+    name: nombre del cuerpo nuevo (vacío = automático).
     """
     if sketch is None and not faces:
         raise error("INVALID_ARGUMENTS", "Falta el perfil: sketch (con profile) o faces (caras planas).")
@@ -525,7 +525,7 @@ def sweep(sesion, sketch: str | None = None, profile: Perfiles = 0, path_sketch:
     body: cuerpo donde se evalúan los selectores de faces y path_edges; vacío = el único cuerpo.
     sweep_bodies: cuerpo(s) (id o nombre) que se barren por la ruta (Solid Sweep) en vez de un perfil; sin carril, superficie guía, torsión ni conicidad.
     chain: true suma a cada arista de path_edges y a cada curva de path_sketch las que le siguen tangentemente (Chain Selection).
-    name: nombre del cuerpo nuevo (vacío = «CuerpoN»).
+    name: nombre del cuerpo nuevo (vacío = automático).
     """
     cuerpos_barrido = _ids_cuerpos(sesion, sweep_bodies)
     if cuerpos_barrido and (sketch is not None or faces or rail_sketch is not None or guide_surface
@@ -672,7 +672,7 @@ def loft(sesion, sketches: list[str] | None = None, profiles: list[int | str] | 
     section_conditions: condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
     merge_tangent_edges: true une las caras tangentes (Tangent Edges › Merge), también las de aristas tangentes de los perfiles (misma cantidad en cada uno; con center_line, proporcionales).
     chain: true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
-    name: nombre del cuerpo nuevo (vacío = «CuerpoN»).
+    name: nombre del cuerpo nuevo (vacío = automático).
     """
     if rails and center_line:
         raise error("INVALID_ARGUMENTS", "Pasá rails (carriles) o center_line (línea central), no los dos.")

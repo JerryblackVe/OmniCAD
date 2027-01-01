@@ -25,7 +25,7 @@ ESPERADAS = {"documento": {"get_scene_info", "new_document", "open_document", "s
                             "check_for_update",
                             # B-80, olas 4 a 7: configuraciones, comentarios, recientes, preferencias, aislar y visibilidad
                             "manage_configurations", "manage_comments", "list_recent_documents", "forget_recent_document",
-                            "list_examples", "open_example", "get_preferences",
+                            "list_examples", "open_example", "get_preferences", "get_print_clearance",
                             "set_preference", "isolate_bodies", "set_object_visibility",
                             # P-149: restablece el estilo de asas y superposiciones del visor
                             "reset_overlay_style",
@@ -68,7 +68,7 @@ def temporales():
 def test_herramientas_registradas_por_grupo():
     for grupo, nombres in ESPERADAS.items():
         assert {h["nombre"] for h in api.catalogo(grupo)} == nombres
-    assert len(api.catalogo(["documento", "parametros"])) == 81
+    assert len(api.catalogo(["documento", "parametros"])) == 82
 
 
 def test_esquemas_validos_y_documentados():
