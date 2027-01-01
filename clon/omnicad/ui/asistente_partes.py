@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QBoxLayout, QComboBox, QFrame, QGridLayout, QHBox
 
 from .. import llavero
 from ..asistente import config, modelos
-from ..asistente.mensajes import para_mostrar
+from ..asistente.mensajes import detalle, para_mostrar
 from ..asistente.proveedores import agente_local
 from ..asistente.proveedores.anthropic import CON_ESFUERZO
 from . import basura, iconos, temas
@@ -280,7 +280,7 @@ class SeccionIA(QWidget):
         motivo = self._lista["motivo"] if self._pedido and self._pedido[0] == self.proveedor else ""
         self.modelo.setToolTip("<br>".join(t for t in (
             elegido or (f"El de siempre: {fabrica}" if fabrica else "El que use el programa."),
-            f"No pude traer la lista: {para_mostrar(motivo)}" if motivo else "") if t))
+            f"No pude traer la lista: {para_mostrar(motivo)}" if motivo else "", detalle(motivo)) if t))
         self.modelo.blockSignals(False)
         self._mostrar_chips()
 
@@ -358,7 +358,8 @@ class SeccionIA(QWidget):
         p = self.proveedor
         ruta = self.prefs[f"asistente/ruta_{p}"] if p in config.AGENTES_LOCALES else ""
         pedido = (p, ruta, self.prefs["asistente/base_url"], config.origen_clave(p))
-        if pedido == self._pedido or not self.lista(p):
+        # B-2618: una lista que falló se vuelve a pedir la próxima vez que se muestra el panel
+        if (pedido == self._pedido and not self._lista["motivo"]) or not self.lista(p):
             return
         self._pedido, self._lista = pedido, {"modelos": [], "variantes": {}, "motivo": ""}
 

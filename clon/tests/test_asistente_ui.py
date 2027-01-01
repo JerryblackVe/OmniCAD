@@ -1142,3 +1142,25 @@ def test_la_tarjeta_y_las_lineas_dicen_en_castellano_que_va_a_hacer():
     assert mod.resumen_pedido("undo", {}) == "Deshace el último cambio del documento"
     assert mod.resumen_pedido("de_un_plugin", {"raro": 1}) == "de_un_plugin · 1 dato"
     assert all(titulo and "_" not in titulo for titulo in mod.TITULOS.values())
+
+
+def test_b2618_la_lista_que_fallo_se_vuelve_a_pedir_y_el_error_lleva_su_detalle(panel, monkeypatch):
+    from omnicad.asistente import modelos
+
+    pedidos = []
+    monkeypatch.setattr(modelos, "modelos_disponibles", lambda *a, **k: pedidos.append(a) or {
+        "modelos": [], "variantes": {}, "fabrica": "", "motivo": "OpenCode no respondió bien Detalle técnico: código 1: x"})
+    ias = panel.seccion
+    monkeypatch.setattr(ias, "lista", lambda p: True)
+    ias._pedido = None
+    for veces in (1, 2):
+        ias.mostrar()
+        for _ in range(200):
+            if len(pedidos) == veces and ias._lista["motivo"]:
+                break
+            QTest.qWait(20)
+        assert len(pedidos) == veces and "código 1: x" in ias.modelo.toolTip()
+        ias._lista = {**ias._lista}
+    panel._decir_error("OpenCode no pudo contestar. Detalle técnico: código 134: sin memoria", "OpenCode", "opencode")
+    from PySide6.QtWidgets import QLabel
+    assert any("código 134: sin memoria" in w.toolTip() for w in panel.lista.findChildren(QLabel))

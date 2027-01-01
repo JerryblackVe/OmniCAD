@@ -121,7 +121,7 @@ def main(argv=None):
     ap.add_argument("--puente", action="store_true",
                     help="permitir que agentes IA controlen esta sesión (MCP en vivo, solo 127.0.0.1)")
     args = ap.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", handlers=[_manejador_log()])
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", handlers=[_manejador_log()])
     logging.getLogger("omnicad").info("=== Arranque %s (pid %s) ===",
                                       time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid())   # marca de sesión
     from omnicad import informes_error

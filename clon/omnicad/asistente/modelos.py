@@ -15,6 +15,7 @@ El resultado queda en memoria mientras dure la sesión (`refrescar=True` lo vuel
 falla, vuelve la última lista buena (B-1049) o, sin ninguna, la lista vacía y `motivo` dice por qué.
 """
 import json
+import logging
 import os
 import re
 import subprocess
@@ -23,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from . import config
-from .mensajes import DETALLE
+from .mensajes import DETALLE, limpio, motivo_cli
 from .proveedores.agente_local import AGENTES, GRATIS_DE_OPENCODE, SEGURO, correr_corto, ejecutable
 
 # Alias y nombres: https://code.claude.com/docs/en/model-config y
@@ -35,6 +36,13 @@ SIN_ESFUERZO = re.compile(r"claude-3-|claude-(opus-4-[01]|sonnet-4-[05]|haiku-4-
 ESPERA = 45          # s: el CLI podría colgarse (corre en un hilo); el primer arranque de OpenCode pasa los 20 s
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 _memoria = {}
+registro = logging.getLogger("omnicad.asistente")
+# el CLI no entiende lo que se le pidió (effect, yargs, clap, commander): reintentar no sirve, va el respaldo (B-2618)
+RECHAZO = re.compile(r"(unrecogni[sz]ed|unknown|unexpected|unsupported|invalid) (flag|option|argument|(sub)?command)", re.I)
+
+
+class Rechazado(RuntimeError):
+    pass
 
 
 def detectar_clis(rutas=None):
@@ -51,14 +59,27 @@ def _correr(tipo, ruta, *args):
     exe = ejecutable(tipo, ruta)
     if exe is None:
         raise RuntimeError(_no_instalado(tipo, ruta))
-    try:
-        r = correr_corto([exe, *args], ESPERA)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError(f"{AGENTES[tipo][0]} no respondió en {ESPERA} s") from None
-    if r.returncode != 0:
-        raise RuntimeError(f"{AGENTES[tipo][0]} no respondió bien{DETALLE}" +
-                           (r.stderr.decode("utf-8", "replace").strip()[-200:] or f"código de salida {r.returncode}"))
-    return r.stdout.decode("utf-8", "replace")
+    nombre = AGENTES[tipo][0]
+    for intento in (1, 2):      # B-2618: una falla pasajera (arranque en frío) se reintenta una vez
+        try:
+            r = correr_corto([exe, *args], ESPERA)
+        except subprocess.TimeoutExpired:
+            detalle, motivo = f"no respondió en {ESPERA} s", f"{nombre} no respondió en {ESPERA} s"
+        except OSError as e:
+            detalle = limpio(f"{type(e).__name__}: {e}")[:200]
+            motivo = f"{nombre} no respondió bien{DETALLE}{detalle}"
+        else:
+            salida, errores = (x.decode("utf-8", "replace") for x in (r.stdout, r.stderr))
+            if r.returncode == 0 and salida.strip():
+                return salida
+            detalle = motivo_cli(r.returncode, errores, salida)
+            motivo = (f"{nombre} no devolvió ningún modelo" if r.returncode == 0 else
+                      f"{nombre} no respondió bien{DETALLE}{detalle}")
+            if r.returncode != 0 and RECHAZO.search(errores + salida):
+                registro.warning("%s %s: %s", tipo, " ".join(args), detalle)
+                raise Rechazado(motivo)
+        registro.warning("%s %s, intento %d: %s", tipo, " ".join(args), intento, detalle)
+    raise RuntimeError(motivo)
 
 
 def _opencode(ruta):
@@ -68,9 +89,7 @@ def _opencode(ruta):
 
     try:
         texto = ANSI.sub("", _correr("opencode", ruta, "models", "--verbose"))
-    except RuntimeError as e:
-        if "--verbose" not in str(e) and "unknown" not in str(e).lower():
-            raise
+    except Rechazado:           # OpenCode 2 no tiene --verbose
         texto = ""
     salida, gratis, i = {}, set(), 0
     decodificar = json.JSONDecoder().raw_decode
@@ -187,7 +206,8 @@ def modelos_disponibles(proveedor, ruta="", base_url="", refrescar=False):
             raise RuntimeError(f"{AGENTES[proveedor][0]} no devolvió ningún modelo")
     except Exception as e:  # noqa: BLE001 — salida de otro programa o de la red: se informa, nunca rompe Preferencias
         resultado["motivo"] = (str(e) if isinstance(e, RuntimeError) else
-                               f"no pude leer la lista{DETALLE}{type(e).__name__}: {e}")[:300]
+                               f"no pude leer la lista{DETALLE}{limpio(f'{type(e).__name__}: {e}')}")[:300]
+        registro.warning("lista de modelos de %s: %s", proveedor, limpio(resultado["motivo"]))
     if resultado["modelos"] or not resultado["motivo"]:
         _memoria[clave] = resultado        # una falla no queda guardada: el próximo intento vuelve a probar
     elif clave in _memoria:                # ↻ que falla: sigue la última lista buena, sin mostrar el error (B-1049)

@@ -1107,7 +1107,9 @@ class PanelAsistente(QDockWidget):
         if self._error_dicho == frase:
             return                           # el mismo, dicho dos veces
         self._error_dicho = frase
-        self._agregar_texto(f"⚠ {frase}", "error")
+        etiqueta = self._agregar_texto(f"⚠ {frase}", "error")
+        if etiqueta is not None:
+            etiqueta.setToolTip(mensajes_ia.detalle(texto))      # B-2618: qué falló, para quien quiera saberlo
         if registro_uso.activo is not None:
             registro_uso.activo.emitir("asistente_error", {"ia": nombre, "detalle": texto[-300:]})
 
