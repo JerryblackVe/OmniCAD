@@ -1,4 +1,4 @@
-"""B-2586 (pieza con una curva de cara lejos de su arista): Combinar y Dividir."""
+"""B-2586 (pieza con una curva de cara lejos de su arista), B-2589, B-2591 y B-2592: Combinar y Dividir."""
 import math
 
 import pytest
@@ -90,3 +90,16 @@ def test_b2586_receta_vieja_toma_version_1():
     from omnicad.timeline.ops_modificar import OpDividirCuerpo
     for clase, clave in ((OpCombinar, "version_combinar"), (OpDividirCuerpo, "version_dividir")):
         assert clase.migrar_receta({"params": {}})["params"][clave] == 1
+
+
+def _dos_cajas(**b):
+    s = api.Sesion()
+    X(s, "create_box", length=20, width=20, height=20, name="A")
+    X(s, "create_box", **{"length": 20, "width": 20, "height": 20, "name": "B", **b})
+    return s
+
+
+def test_b2589_la_herramienta_se_lleva_todo():
+    s = _dos_cajas()
+    r = api.llamar(s, "boolean_operation", {"target": "A", "tools": ["B"], "operation": "cut"})
+    assert not r["ok"] and "se lleva toda la pieza" in r["mensaje"]

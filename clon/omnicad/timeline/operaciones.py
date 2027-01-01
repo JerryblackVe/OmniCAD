@@ -2299,7 +2299,8 @@ class OpCombinar(Operacion):
             for texto in avisos:
                 ctx.aviso(f"{objetivo.nombre}: {texto}")
         if geo.esta_vacia(resultado):
-            raise ErrorOperacion("El resultado quedó vacío: no se intersecan.")
+            raise ErrorOperacion("La herramienta se lleva toda la pieza." if self.p["operacion"] == "cortar"
+                                 else "El resultado quedó vacío: no se intersecan.")
         if self.p["operacion"] == "unir":
             objetivo.forma = resultado
         else:
