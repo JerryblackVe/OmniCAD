@@ -26,7 +26,7 @@ _LOG = logging.getLogger(__name__)
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Administrar plugins.
 DE_FABRICA = {"patrones_pro": {"version": "1.19.0", "permisos": ("lee", "cambia", "eventos"),
-                               "sha256": "65548ed6da1f4632c180bc2db5339018aca998905913d74a577d856176a59fbe"},
+                               "sha256": "b54a0ee2bcf309e4c14423654b50296f3dd980b94062d44703ea3bd3cb28ce65"},
               "anotaciones": {"version": "1.0.7", "permisos": ("lee", "cambia", "datos", "eventos"),
                               "sha256": "c69837fb1a372bf331848e36b79ab6e3e397ac1e9e219b163da41a7fae38ce16"},
               "cortar_unir": {"version": "2.1.8", "permisos": ("lee", "cambia"),

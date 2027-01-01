@@ -2283,6 +2283,16 @@ def test_cantidad_con_cuenta_sigue_al_parametro(activar, tmp_path):
     assert otra.doc.operaciones[-1].p["cantidad"] == "filas" and len(otra.doc.estado_final.cuerpos) == 8
 
 
+def test_cantidad_infinita_no_es_un_error_inesperado(activar):
+    from omnicad import api
+    sesion = api.Sesion()
+    base = _primitiva(sesion)
+    for mala in (float("inf"), float("nan")):
+        r = api.llamar(sesion, "run_operation", {"type": TIPO, "params": {"patron": "rectangular", "en": "espacio",
+                                                                         "objetos": [base], "cantidad": mala}})
+        assert not r["ok"] and "no es un número válido" in r["mensaje"], r
+
+
 @pytest.mark.parametrize("cantidad", ["5/2", "0", "2-3", "nada", "2.5"])
 def test_cantidad_que_no_sirve_avisa_en_un_renglon(activar, cantidad):
     from omnicad import api
