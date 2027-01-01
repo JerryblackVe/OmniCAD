@@ -1158,7 +1158,7 @@ class ControlMoverFacil(QObject):
         ignorar = self._encimadas()
         otra = self.choca_con(meta, ignorar)
         if otra is not None and self.boton_frenar.isChecked() or self.altura(meta) < self.piso() - 1e-3:
-            self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra else 'la cama'}"
+            self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra and self.boton_frenar.isChecked() else 'la cama'}"
             self.refrescar()
             return
         self.union, self.modo = union, "plano"
