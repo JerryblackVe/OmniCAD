@@ -7,8 +7,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QTab
                                QToolButton, QVBoxLayout, QWidget)
 
 from ...nucleo.analisis import TABLA_MATERIALES as MATERIALES
+from ...nucleo import impresion
 from ...nucleo import solidos_modificar as sm
-from ...timeline import enganche
+from ...timeline import enganche, entidades as ent
 from ...timeline.operaciones import OPERACIONES_COMBINAR, OpCombinar, espesor_plastico
 from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, _por_cuerpo, OpAlinear, OpApoyar, OpBorrarCaras, OpChaflan, OpDesfaseAristas,
                                        OpDesfaseCara, OpEliminarOperaciones,
@@ -212,6 +213,21 @@ class Empalme(Comando):
                              caras_b=refs(v, "caras_b"), regla=v["regla"], redondeos=v["redondeos"],
                              puntos_radio=puntos, conjuntos=conjuntos)
 
+    def previa_lista(self, panel, estado):
+        v = panel.valores
+        if v.get("tipo") != "empalme" or panel.mensaje.text():
+            return
+        try:
+            en_la_cama = any(
+                impresion.apoya_en_la_cama(panel.ctx.estado.cuerpos[h["ref"]["cuerpo"]].forma,
+                                           [ent.resolver(h["ref"], panel.ctx.estado).forma])
+                for h in v.get("aristas") or [])
+        except ent.ErrorReferencia:      # editando: la arista ya no está en la pieza de antes
+            return
+        if en_la_cama:      # P-733
+            panel.avisar_con_detalle("Apoya en la cama: redondo se imprime mal.", "Cambiar a chaflán",
+                                     (lambda: _pasar_a_chaflan(panel)) if panel.ctx.op is None else None)
+
     def manipuladores(self, ctx, v):
         if v.get("tipo") == "reglas":
             return []
@@ -368,6 +384,17 @@ class Empalme(Comando):
         return conjuntos
 
 
+def _pasar_a_chaflan(panel):
+    """P-733: cierra el Empalme y abre Chaflán con las mismas aristas y la misma medida."""
+    v, aristas, medida = panel.ctx.ventana, list(panel.valores["aristas"]), panel.valores.get("radio")
+    panel.cancelar()
+    nuevo = v.ejecutar_comando(Chaflan())
+    if nuevo is not None:
+        nuevo.set_valor("aristas", aristas)
+        nuevo.set_valor("distancia", medida)
+        nuevo._programar()
+
+
 class Chaflan(Comando):
     CLAVE, TITULO, ICONO, ATAJO = "chaflan_3d", "Chaflán", "chaflan_3d", "Ctrl+\\"
     AYUDA = "Bisela aristas con una distancia, dos distancias o distancia y ángulo."
@@ -430,6 +457,16 @@ class Vaciado(Comando):
                              cuerpos=[h["ref"]["cuerpo"] for h in sel if h["ref"]["tipo"] == "cuerpo"],
                              **{k: v[k] for k in ("espesor_interior", "espesor_exterior", "direccion", "tangente",
                                                   "tipo")})
+
+    def previa_lista(self, panel, estado):
+        v = panel.valores
+        claves = [k for k, no in (("espesor_interior", "exterior"), ("espesor_exterior", "interior")) if v.get("direccion") != no]
+        escritos = [panel.ctx.evaluar(v[k]) for k in claves if str(v.get(k) or "").strip()]
+        aviso = impresion.aviso_pared(min(escritos)) if escritos and not panel.mensaje.text() else None
+        if aviso:      # P-732
+            doble = impresion.BOQUILLA * impresion.PASADAS
+            panel.avisar_con_detalle(aviso, f"Usar {doble:g} mm (2 pasadas)".replace(".", ","),
+                                     lambda: [panel.set_valor(k, f"{doble:g} mm") for k in claves])
 
     def manipuladores(self, ctx, v):
         """Flecha de espesor sobre la cara elegida: hacia adentro (interior) y/o hacia afuera (exterior)."""
@@ -877,6 +914,17 @@ class DividirCuerpo(Comando):
                           maximo=None),
                 Casilla("extender", "Extender las herramientas de división", True,
                         ayuda="Si la herramienta no llega hasta el borde, la prolonga para que corte de lado a lado.")]
+
+    def previa_lista(self, panel, estado):
+        elegido = {h["ref"]["cuerpo"] for h in panel.valores.get("cuerpo") or []}
+        formas = [x.forma for i, x in estado.cuerpos.items()
+                  if x.tipo == "solido" and (i in elegido or i not in panel.ctx.estado.cuerpos)]
+        if len(formas) < 2 or panel.mensaje.text():
+            return
+        piezas, mayor, entran = impresion.resumen_piezas(formas)      # P-734
+        panel.avisar_con_detalle(f"Quedan {piezas} piezas · la mayor {impresion.texto_medidas(mayor)}",
+                                 f"{'Entra' if entran else 'No entra'} en una impresora de {impresion.CAMA[0]:g} mm",
+                                 tipo="instruccion" if entran else "aviso")
 
     def al_elegir(self, panel, clave):
         falta = panel._seleccion_faltante()
