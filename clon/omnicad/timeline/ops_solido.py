@@ -770,10 +770,13 @@ class OpRosca(_OpCrear):
                                      familia=p.get("familia") or None,
                                      version=_version_de(p, "version_tamano", ultima=3))
             datos, modelada = info["datos"], p["modelada"]
+            ya = modelada and sc.esta_roscada(e.forma)      # B-2446: antes se armaba otra encima sin decir nada
+            if ya:
+                ctx.aviso("⚠ Esa cara ya está roscada: editá esa rosca.")
             # P-153: un agujero se compara con el Ø menor (el del taladro); un eje, con el nominal
             diametro_cara, propio = 2 * info["radio"], datos["diametro_menor" if info["interna"] else "diametro"]
             otro_tamano = abs(propio - diametro_cara) > 0.05 * diametro_cara
-            if otro_tamano:
+            if otro_tamano and not ya:
                 origen, nominal = (f"{d:.4g}".replace(".", ",") for d in (diametro_cara, propio))
                 ctx.aviso(f"{datos['designacion']} va en una cara de Ø{nominal} mm y esta mide Ø{origen}"
                           + (": la rosca modelada cambia el Ø de la cara." if modelada else "."))
@@ -792,7 +795,7 @@ class OpRosca(_OpCrear):
                                     tabla=_version_de(p, "version_rosca", ultima=3) >= 2,
                                     cresta_holgura=_version_de(p, "version_rosca", ultima=3) == 3,   # B-2459
                                     avisos=avisos)
-            if avisos and not otro_tamano:      # el aviso de arriba ya lo dice
+            if avisos and not otro_tamano and not ya:      # el aviso de arriba ya lo dice
                 ctx.aviso(avisos[0])
             self.roscas.append({"cuerpo": cuerpo.id, "designacion": datos["designacion"], "clase": clase,
                                 "interna": info["interna"], "modelada": modelada})
