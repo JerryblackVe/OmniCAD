@@ -45,15 +45,22 @@ def split_face(sesion, faces: Elementos, tool: Referencia, extend: bool = True, 
                                    **extra))
 
 
-@herramienta("split_body", "solido", "Parte un cuerpo en varios con un plano, una cara u otro cuerpo.", modifica=True)
-def split_body(sesion, body: str, tool: Referencia, extend: bool = True):
+@herramienta("split_body", "solido", "Parte un cuerpo en varios con planos, caras, otros cuerpos o curvas de un boceto "
+             "(cortan a lo largo de la normal del boceto). Con una lista, todas en un paso.", modifica=True)
+def split_body(sesion, body: str, tool: str | dict | list[str | dict], extend: bool = True):
     """
     body: id o nombre del cuerpo a dividir.
-    tool: plano de origen/construcción, una cara (selector o id), o cuerpo herramienta por id/nombre o {body: nombre}.
+    tool: plano de origen/construcción, una cara (selector o id), cuerpo herramienta por id/nombre o {body: nombre}, o
+        curva de boceto {sketch, curve}; o una lista de cualquiera de ellas.
     extend: extiende la herramienta de división.
     """
     cuerpo = sesion.cuerpo(body)
-    corte = _referencia(sesion, tool, {"plano", "cara", "cuerpo"}, cuerpo.id)
+    lista = tool if isinstance(tool, list) else [tool]
+    if not lista:
+        raise error("INVALID_ARGUMENTS", "Elegí al menos una herramienta de división.")
+    corte = [_referencia(sesion, t, {"plano", "cara", "cuerpo", "curva_boceto"}, cuerpo.id) for t in lista]
+    if len(corte) == 1:
+        corte = corte[0]
     return _agregar(sesion, _crear(sesion, OpDividirCuerpo, cuerpo=cuerpo.id, herramienta=corte, extender=extend))
 
 

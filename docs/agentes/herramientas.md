@@ -2848,7 +2848,7 @@ Sólidos: extruir, revolucionar, primitivas, empalmes, agujeros y patrones.
 | [`create_clearance_test`](#create_clearance_test) | sí | Crea la pieza de calibración de holguras para impresión 3D (como la tira de tolerancias de Cura): una placa con count agujeros pasantes de Ø diameter + 2·holgura, con la holgura radial creciente desde start_clearance en saltos de step y su valor grabado junto a cada agujero, más un peine con los pernos de Ø diameter a la misma distancia. |
 | [`create_lattice_infill`](#create_lattice_infill) | sí | Llena un sólido con una celosía de malla cerrada y piel opcional. |
 | [`split_face`](#split_face) | sí | Divide caras con un plano, cara, arista o curva de boceto. split_type: surface (proyecta la herramienta sobre la cara, por defecto), vector (la proyecta a lo largo de direction y parte una vez por cada cruce) o closest_point (cada punto de la herramienta va al más cercano de la cara). |
-| [`split_body`](#split_body) | sí | Parte un cuerpo en varios con un plano, una cara u otro cuerpo. |
+| [`split_body`](#split_body) | sí | Parte un cuerpo en varios con planos, caras, otros cuerpos o curvas de un boceto (cortan a lo largo de la normal del boceto). |
 | [`silhouette_split`](#silhouette_split) | sí | Divide un cuerpo por su silueta vista desde una dirección. operation: faces_only (solo parte las caras; el cuerpo sigue siendo uno), shelled_body (parte en dos un cuerpo vaciado) o solid_body (parte en dos un sólido). |
 | [`replace_face`](#replace_face) | sí | Lleva caras de un cuerpo hasta otra cara o un plano. |
 | [`edit_face`](#edit_face) | sí | Deforma una cara con una grilla de control (Editar cara): mueve puntos de la grilla. |
@@ -3662,12 +3662,12 @@ Divide caras con un plano, cara, arista o curva de boceto. split_type: surface (
 
 ### `split_body`
 
-Parte un cuerpo en varios con un plano, una cara u otro cuerpo.
+Parte un cuerpo en varios con planos, caras, otros cuerpos o curvas de un boceto (cortan a lo largo de la normal del boceto). Con una lista, todas en un paso.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
   - `body` (texto; obligatorio): id o nombre del cuerpo a dividir.
-  - `tool` (texto o objeto o lista de número; obligatorio): plano de origen/construcción, una cara (selector o id), o cuerpo herramienta por id/nombre o {body: nombre}.
+  - `tool` (texto o objeto o lista de texto o objeto; obligatorio): plano de origen/construcción, una cara (selector o id), cuerpo herramienta por id/nombre o {body: nombre}, o curva de boceto {sketch, curve}; o una lista de cualquiera de ellas.
   - `extend` (true/false; opcional, por defecto `true`): extiende la herramienta de división.
 - CLI: `omnicad call split_body --doc pieza.omnicad body=… tool=…`
 

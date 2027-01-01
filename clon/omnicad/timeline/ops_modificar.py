@@ -810,6 +810,21 @@ def _herramienta(ref, estado):
     return e.forma
 
 
+def _herramientas_division(refs, estado, forma, extender):
+    """Las herramientas de Dividir cuerpo (H-127): `refs` es una o varias; las curvas de un mismo boceto cortan como un
+    solo trazo barrido en la normal del boceto (H-128)."""
+    sueltas, trazos = [], {}
+    for ref in refs if isinstance(refs, list) else [refs]:
+        e = _resolver(ref, estado)
+        if e.tipo == "curva_boceto":
+            trazos.setdefault(ref["boceto"], (e.plano.normal, []))[1].append(e.forma)
+        else:
+            sueltas.append(_herramienta(ref, estado))
+    for normal, aristas in trazos.values():
+        sueltas += _sm().cortina_de_curvas(aristas, normal, forma, extender=extender)
+    return sueltas
+
+
 class OpDividirCara(Operacion):
     """Dividir cara de Fusion [GUID-BA98BF29]: parte caras con una cara, un plano o aristas.
     `tipo`: «superficie» (Split with Surface), «vector» (Along Vector, con `direccion`) o «cercano» (Closest Point).
@@ -849,8 +864,8 @@ class OpDividirCuerpo(Operacion):
             raise ErrorOperacion("Elegí el cuerpo a dividir y la herramienta.")
         c = estado.cuerpo(self.p["cuerpo"])
         nuevo = _version_de(self.p, "version_dividir") == 2
-        partes = _sm().dividir_cuerpo(c.forma, _herramienta(self.p["herramienta"], estado),
-                                      extender=self.p["extender"])
+        herr = _herramientas_division(self.p["herramienta"], estado, c.forma, self.p["extender"])
+        partes = _sm().dividir_con_varias(c.forma, herr, extender=self.p["extender"])
         if geo.solidos(c.forma):
             utiles = [p for p in partes if not geo.sin_volumen(p)]
             if nuevo:
