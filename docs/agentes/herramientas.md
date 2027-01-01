@@ -2953,7 +2953,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
 
 ### `revolve`
 
-Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketch_y' (ejes del plano del boceto que pasan por su origen), 'x', 'y', 'z' (ejes del origen del diseño) o el id de una línea del boceto (get_sketch; puede ser de construcción); también un eje de construcción (id o nombre), una arista recta o una cara cilíndrica (selector o id de find_edges / find_faces) o una línea de OTRO boceto ({"sketch": id, "curve": n}). El perfil no debe cruzar el eje; puede ser una cara plana (faces). angle acepta número (grados) o expresión. direction: one_side, two_sides (angle y angle2) o symmetric. to_object (Extent Type › To Object) gira el perfil hasta un vértice, un plano, una cara plana o un cuerpo en lugar de un ángulo (con two_sides, to_object2 es el del otro lado; no con symmetric). project_axis lleva el eje al plano del perfil (Project Axis).
+Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketch_y' (ejes del plano del boceto que pasan por su origen), 'x', 'y', 'z' (ejes del origen del diseño) o el id de una línea del boceto (get_sketch; puede ser de construcción); también un eje de construcción (id o nombre), una arista recta o una cara cilíndrica (selector o id de find_edges / find_faces) o una línea de OTRO boceto ({"sketch": id, "curve": n}). El perfil no debe cruzar el eje; puede ser una cara plana (faces). angle acepta número (grados) o expresión. direction: one_side, two_sides (angle y angle2) o symmetric. to_object (Extent Type › To Object) gira el perfil hasta un vértice, un plano, una cara plana o un cuerpo en lugar de un ángulo (con two_sides, to_object2 es el del otro lado; no con symmetric). project_axis lleva el eje al plano del perfil (Project Axis). thin=true gira una pared de wall_thickness en vez del perfil macizo.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
@@ -2972,6 +2972,9 @@ Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketc
   - `project_axis` (true/false; opcional, por defecto `true`): true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
   - `to_object2` (texto o objeto o lista de número o null; opcional, por defecto `null`): con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
   - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = automático).
+  - `thin` (true/false; opcional, por defecto `false`): true = revolución delgada (gira una pared de wall_thickness sobre el contorno), no el perfil macizo.
+  - `wall_thickness` (número o expresión; opcional, por defecto `null`): espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de plástico del componente (1 mm sin regla).
+  - `wall_location` ("side1" | "side2" | "center"; opcional, por defecto `"side1"`): lado del contorno donde va la pared; solo con thin.
 - CLI: `omnicad call revolve --doc pieza.omnicad`
 
 ### `sweep`
