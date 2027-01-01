@@ -54,6 +54,7 @@ def test_eje_de_la_triada_da_la_distancia_en_los_dos_comandos(app_qt, ventana, c
 
 @pytest.mark.parametrize("clave", ["seccion", "seccion_malla"])
 def test_arco_de_la_triada_gira_el_plano(app_qt, ventana, clave):  # noqa: F811
+    ventana.visor.config.incremental = False      # P-707: de fábrica el aro salta de a 15 grados
     p = _abrir(clave, ventana)
     gm = p.manipuladores
     t = _triada(gm)

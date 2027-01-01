@@ -2208,7 +2208,7 @@ class GestorManipuladores(QObject):
                 self._saltos.hide()
             return
         lineal, angular = cfg.incrementos
-        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}°")
+        self._saltos = self._rotulo(self._saltos, "etiqueta_saltos", f"Salto {lineal:g} mm · {angular:g}° · Ctrl: fino")
         self._saltos.setToolTip("Desplazamiento incremental: cada paso del asa salta esta distancia y este ángulo. "
                                 "Se cambia en Rejilla › Mover las flechas de a saltos.")
         q = self.visor.proyectar(tri.centro)
@@ -2657,8 +2657,8 @@ class GestorManipuladores(QObject):
         el asa salta de a un incremento fijo, el lineal en medidas y el angular en ángulos («Definir incrementos»). El
         valor queda en un múltiplo del incremento; si ese múltiplo toca o pasa un tope del asa, queda el valor acotado."""
         cfg = getattr(self.visor, "config", None)
-        if not getattr(cfg, "incremental", False):
-            return
+        if not getattr(cfg, "incremental", False) or QApplication.keyboardModifiers() & Qt.ControlModifier:
+            return                                  # P-707: con Ctrl apretado se mueve fino
         from .comando import Entero
         lineal, angular = cfg.incrementos
         for k, v in nuevos.items():

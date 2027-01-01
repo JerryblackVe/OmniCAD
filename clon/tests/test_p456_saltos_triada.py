@@ -35,5 +35,5 @@ def test_etiqueta_de_saltos_segun_incremental(ventana):
     g.actualizar()
     g.redibujar()
     assert g._saltos is not None and not g._saltos.isHidden()
-    assert g._saltos.text() == "Salto 5 mm · 15°"
+    assert g._saltos.text() == "Salto 5 mm · 15° · Ctrl: fino"
     assert g._saltos.toolTip()

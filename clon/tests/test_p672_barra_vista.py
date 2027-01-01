@@ -139,9 +139,9 @@ def test_tarjeta_rejilla(ventana, monkeypatch):
     assert c.rejilla is False and ventana.prefs["vista/rejilla"] is False
     _marcar(menu, "Imán: los clics se pegan a la rejilla")
     assert ventana.prefs["vista/forzar_rejilla"] is True
-    _marcar(menu, "Mover las flechas de a saltos")
-    assert c.incremental is True
-    assert barra.b_tamano.text().startswith("Automático") and barra.b_saltos.text() == "5 mm · 5°"
+    assert c.incremental is True                       # P-707: viene prendido
+    assert barra.b_saltos.text() == "1 mm · 15°"
+    assert barra.b_tamano.text().startswith("Automático")
     barra.rejilla["bloqueada"].trigger()
     assert c.rejilla_bloqueada and barra.b_tamano.text().startswith("Fijo")
 

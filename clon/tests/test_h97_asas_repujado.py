@@ -34,6 +34,7 @@ def repujado(tmp_path):
         QSettings(str(tmp_path / "preferencias.ini"), QSettings.IniFormat)))
     ventana.resize(1280, 800)
     ventana.show()
+    ventana.visor.config.incremental = False      # P-707: se miden arrastres exactos
     try:
         panel = ventana.ejecutar_comando(CATALOGO["repujado"](), op=sesion.paso(resultado["feature"]["id"]))
         ventana.visor.vista("arriba")

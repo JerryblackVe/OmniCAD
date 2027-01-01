@@ -153,6 +153,7 @@ def _capas(v):
 
 def test_la_tarjeta_con_asa_propia_controles_y_dibujos(ventana):
     v = ventana
+    v.visor.config.incremental = False      # P-707: de fábrica el ángulo salta de a 15 grados
     pasos = len(v.doc.operaciones)
     panel = _abrir_torre(v)
     g = panel.manipuladores
