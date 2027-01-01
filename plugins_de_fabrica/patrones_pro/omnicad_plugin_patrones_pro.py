@@ -11,6 +11,7 @@ import base64
 import functools
 import math
 import re
+from typing import Literal
 from weakref import WeakKeyDictionary
 
 from omnicad import sdk
@@ -2175,3 +2176,45 @@ plugin.comando(PatronPro, _CAMPOS, icono=_ICO_RECTANGULAR,
                ayuda="Repite lo elegido en filas, en círculo o por una trayectoria, "
                      "en el espacio o sobre una cara. Tocá una copia para apagarla.",
                pestana="SÓLIDO", grupo="CREAR", contexto=(), vista=_vista)
+
+
+# ------------------------------------------------------------------ herramienta para agentes (MCP y CLI)
+Expr = float | str
+_PATRONES = Literal["rectangular", "circular", "trayectoria"]
+
+
+def _referencia(sesion, valor):
+    """«X», «XY», «O», una referencia ya armada o un cuerpo por id o nombre."""
+    if not isinstance(valor, str) or not valor:
+        return valor or None
+    tipo = {"X": "eje", "Y": "eje", "Z": "eje", "XY": "plano", "XZ": "plano", "YZ": "plano", "O": "punto"}.get(valor)
+    return {"tipo": tipo, "id": valor} if tipo else {"tipo": "cuerpo", "cuerpo": sesion.cuerpo(valor).id}
+
+
+@plugin.herramienta("pattern", "Patrones PRO: repite cuerpos, caras, construcción o pasos en filas (hasta dos direcciones), en "
+                    "círculo o por una trayectoria. Es un solo paso del timeline.", modifica=True)
+def pattern(sesion, objects: list, pattern: _PATRONES = "rectangular", count: int = 3, spacing: Expr = "20 mm",
+            reference: dict | str = "", count2: int = 1, spacing2: Expr = "20 mm", angle: Expr = "360 deg",
+            path: list | None = None, total_distance: bool = False, symmetric: bool = False, join: bool = False,
+            suppressed: str = ""):
+    """
+    objects: qué se repite: ids o nombres de cuerpos, id de un paso («op3», repite lo que hizo) o referencias (caras, planos, ejes, puntos).
+    pattern: «rectangular» (filas), «circular» (alrededor de un eje) o «trayectoria» (a lo largo de una curva).
+    count: cantidad contando el original, en la primera dirección o en el círculo.
+    spacing: separación entre copias en mm (rectangular y trayectoria).
+    reference: rectangular, la dirección («X», «Y», un plano, una arista o una cara de destino); circular, el eje («Z»).
+    count2: cantidad en la segunda dirección (1 = sin repetir; solo rectangular).
+    spacing2: separación de la segunda dirección en mm.
+    angle: ángulo del patrón circular en grados: con total_distance es la extensión y sin él, el paso (360 = círculo completo).
+    path: referencias a las curvas de boceto o aristas de la trayectoria.
+    total_distance: la separación o el ángulo son del primero al último en vez de entre copias.
+    symmetric: reparte a ambos lados del original.
+    join: une las copias con la pieza original que tocan.
+    suppressed: copias apagadas, separadas por coma («r_1_0_0_0», «c_2»).
+    """
+    objetos = [o if not isinstance(o, str) or re.fullmatch(r"op\d+", o) else sesion.cuerpo(o).id for o in objects]
+    params = {"patron": pattern, "objetos": objetos, "referencia": _referencia(sesion, reference), "cantidad": count,
+              "distancia": spacing, "cantidad2": count2, "distancia2": spacing2, "angulo": angle,
+              "trayectoria_ref": path or [], "modo": "extension" if total_distance else "espaciado",
+              "simetrico": symmetric, "unir": join, "suprimidas": suppressed}
+    return sdk.llamar(sesion, "run_operation", {"type": PatronPro.TIPO, "params": params})

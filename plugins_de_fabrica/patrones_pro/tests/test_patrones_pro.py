@@ -2236,3 +2236,19 @@ def test_p700_el_paso_elegido_se_llama_por_su_nombre_y_el_anillo_no_cae_en_cero(
     assert paso.nombre in panel.filas_sel["objetos"].boton.text() and caja
     angulo = next(c for c in P._CAMPOS if c[0] == "angulo")[3]["asa"]
     assert angulo.minimo == 1
+
+
+def test_p704_herramienta_para_agentes(activar):
+    from omnicad import api
+
+    sesion = api.Sesion()
+    caja = _primitiva(sesion, x="20 mm")
+    _llamar(sesion, "plugin_patrones_pro__pattern", objects=[caja], count=3, count2=2)
+    assert len(sesion.doc.estado_final.cuerpos) == 6
+    _llamar(sesion, "undo")
+    nombre = sesion.doc.estado_final.cuerpos[caja].nombre
+    _llamar(sesion, "plugin_patrones_pro__pattern", objects=[nombre], pattern="circular", count=4, reference="Z",
+            total_distance=True)
+    assert len(sesion.doc.estado_final.cuerpos) == 4
+    r = _falla(sesion, "plugin_patrones_pro__pattern", objects=[caja], pattern="circular")
+    assert "eje" in str(r), r
