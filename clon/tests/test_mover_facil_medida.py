@@ -376,3 +376,41 @@ def test_9_volver_a_editar_el_mismo_paso_no_pisa_lo_recien_aceptado(abrir):
     v.ejecutar_comando(type(v.panel.comando)(), op=viejo)
     QApplication.processEvents()
     assert v.panel.comando.control.pos[0] == pytest.approx(35), v.panel.comando.control.pos
+
+
+def _apretar(tecla, mods=Qt.NoModifier):
+    """Una tecla por el camino de los atajos de la ventana, a lo que tenga el foco."""
+    QTest.keyClick(QApplication.activeWindow().windowHandle(), tecla, mods)
+    QApplication.processEvents()
+
+
+def test_12_con_el_numero_a_la_vista_las_letras_se_escriben_y_no_abren_atajos(abrir):
+    def parametro(s):
+        assert s.doc.parametros is not None
+        from omnicad import api
+        assert api.llamar(s, "create_parameter", {"name": "ancho", "expression": "30 deg"})["ok"]
+
+    v, p, c = abrir(extra=parametro)
+    c.elegir(PIEZA)
+    v.activateWindow()
+    _iso(v)
+    _toque(v, v.visor.proyectar((90, 0, 7)))              # un toque: el número queda a la vista, sin el cursor adentro
+    assert not c.caja_medida.isHidden() and not c.caja_medida.hasFocus()
+    _apretar(Qt.Key_A)                                    # «a» es el atajo de Aspecto
+    assert v.panel is p and c.caja_medida.hasFocus() and c.caja_medida.text() == "a"
+    for tecla in (Qt.Key_N, Qt.Key_C, Qt.Key_H, Qt.Key_O):
+        _apretar(tecla)
+    _apretar(Qt.Key_Return)
+    assert c.girado == pytest.approx(30), c.cartel
+    _toque(v, v.visor.proyectar((90, 0, 7)))
+    for tecla in (Qt.Key_Q, Qt.Key_Q, Qt.Key_Return):
+        _apretar(tecla)
+    assert "no conozco «qq»" in c.cartel and c.girado == 0
+
+
+def test_12_con_el_numero_cerrado_las_letras_son_atajos(abrir):
+    v, p, c = _elegida(abrir)
+    v.activateWindow()
+    assert c.caja_medida.isHidden()
+    _apretar(Qt.Key_A)
+    assert v.panel is not p

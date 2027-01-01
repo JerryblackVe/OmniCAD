@@ -1578,8 +1578,10 @@ class ControlMoverFacil(QObject):
                     meta[:2] = self.direccion * x
             if (d is not None or self.modo != "giro") and self.altura(meta) < self.suelo() - 1e-6:
                 raise ValueError(BAJO_LA_CAMA)
-        except ErrorExpresion:
-            self._medida_mal("Escribí un número, por ejemplo 20", cual)
+        except ErrorExpresion as e:
+            nombre = re.match(r"Nombre desconocido: '(.{,24})", str(e))
+            self._medida_mal(f"Escribí un número: no conozco «{nombre[1].rstrip(chr(39) + '.')}»" if nombre
+                             else "Escribí un número, por ejemplo 20", cual)
             return False
         except ValueError as e:
             self._medida_mal(str(e), cual)
@@ -2500,8 +2502,12 @@ class ControlMoverFacil(QObject):
                 self.refrescar()
             return False
         if (t in (QEvent.KeyPress, QEvent.ShortcutOverride) and self.pieza is not None and self.juntando is None
-                and e.text() and e.text() in "0123456789-.," and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)):
-            if t == QEvent.KeyPress:           # un número tecleado sobre el dibujo va a la medida, no se pierde
+                and e.text() and not e.modifiers() & (Qt.ControlModifier | Qt.AltModifier)
+                # un número va a la medida aunque esté cerrada; con la ventanita a la vista, también las letras y signos
+                # (un parámetro, «cm»): si no, abrían la herramienta del atajo (B-2646)
+                and (e.text() in "0123456789-.," or not self.caja_medida.isHidden()
+                     and e.text().isprintable() and not e.text().isspace())):
+            if t == QEvent.KeyPress:           # lo tecleado sobre el dibujo va a la medida, no se pierde
                 self.caja_medida.show()        # si no estaba, antes de darle el foco
                 self.caja_medida.setFocus(Qt.ShortcutFocusReason)
                 self.caja_medida.setText(e.text())
