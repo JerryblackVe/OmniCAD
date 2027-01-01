@@ -130,3 +130,17 @@ def test_lazo_cerrado_avisa_y_queda_quieto():
     _union(s, b, "Base", "revolute", "U3")
     mecs, cadenas, avisos = mecanismos(s.doc, list(s.doc.estado_final.cuerpos))
     assert not mecs and not cadenas and any("lazo" in a for a in avisos), avisos
+
+
+def test_si_no_se_puede_leer_el_movimiento_la_pagina_sale_igual(tmp_path, monkeypatch):
+    from omnicad import api
+    from omnicad.api import herramientas_visor_html as h
+    from omnicad.api.sesion import Sesion
+    sesion = Sesion()
+    assert api.llamar(sesion, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+
+    def falla(*_):
+        raise ValueError("x")
+    monkeypatch.setattr(h, "mecanismos", falla)
+    r = api.llamar(sesion, "export_viewer", {"path": str(tmp_path / "v.html"), "print_check": False})
+    assert r["ok"] and (tmp_path / "v.html").is_file() and "no se mueven" in str(r)

@@ -48,7 +48,10 @@ def export_viewer(sesion, path: str, bodies: list[str] | None = None, overwrite:
     if not ruta.parent.is_dir():
         raise error("FILE_NOT_FOUND", f"No existe la carpeta: {ruta.parent}")
     try:
-        mecs, cadenas, sin_mover = mecanismos(sesion.doc, [c.id for c in cuerpos])
+        try:
+            mecs, cadenas, sin_mover = mecanismos(sesion.doc, [c.id for c in cuerpos])
+        except Exception as e:  # noqa: BLE001 — mover es un extra: sin él la página sale igual
+            mecs, cadenas, sin_mover = [], {}, [f"En la página las piezas no se mueven: {type(e).__name__}."]
         datos = escribir_visor(cuerpos, ruta, sesion.doc.nombre, sesion.doc.propiedades, simular=print_check,
                                cama=bed_size, espesor_minimo=min_thickness, tope_s=time_limit, mover=(mecs, cadenas))
     except BaseException:

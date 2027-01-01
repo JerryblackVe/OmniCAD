@@ -9,6 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Vista previa 3D:** las piezas con uniones se arrastran y se mueven, con topes, «Probar» y «Volver»; el pedido para la IA dice en qué posición estaban.
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
@@ -17,6 +18,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Ensamblar:** al mover una unión, las piezas de un grupo rígido ya no se quedan quietas según el orden en que se crearon.
 - **Uniones:** una pieza agrupada y unida rígidamente a otra ya no se corre el doble al mover el mecanismo.
 - **Combinar y Dividir:** ya no pierden material en piezas con una falla de geometría, y Dividir parte piezas vaciadas que antes daban error. Si la herramienta no cortó nada o se lleva toda la pieza, lo dice; la que no cortó no desaparece.
 - **Vaciado:** ya sale cuando el espesor es justo la mitad de la pared entre un agujero y el borde, y los mensajes de error entran en un renglón y dicen qué hacer.
