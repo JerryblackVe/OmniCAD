@@ -100,7 +100,7 @@ def test_b2570_el_renglon_del_iman_entiende_los_campos_de_la_tarjeta(activo):  #
     campos = sdk.COMANDOS_VISUALES["plugin_cortar_unir__cortar_unir_v1"][1]
     hint = next(c for c in campos if c[0] == "tipo")[3]["grupo_hint"]
     assert hint({"tipo": "iman", "ancho": "8 mm", "profundidad": "3", "holgura": "0,1 mm"}) == "Bolsillo: 8,2 × 3,1 mm"
-    assert hint({"tipo": "iman", "ancho": "a*2", "profundidad": "3 mm", "holgura": "0.1 mm"}) == "Bolsillos para imanes"
+    assert hint({"tipo": "iman", "ancho": "a*2", "profundidad": "3 mm", "holgura": "0.1 mm"}) == "Imán con bolsillo: bolsillos para imanes"
 
 
 def test_b2571_el_conector_propio_se_elige_a_la_vista(activo):  # noqa: F811
@@ -166,3 +166,23 @@ def test_p686_el_segundo_sentido_no_convierte_una_ranura_omitida_en_error(monkey
     monkeypatch.setattr(m, "_riel_en", riel_en)
     with pytest.raises(m.ErrorMotor, match="Sección muy chica"):
         m.dividir(_cilindro_acostado(), (0, 0, 0), (1, 0, 0), "riel", 8, 5, 0.1)
+
+
+def test_p687_muestra_dice_una_vez_y_como_dato_que_la_cantidad_es_por_parte():
+    import importlib.util
+    import sys
+    from pathlib import Path
+    carpeta = Path(__file__).parent.parent / "omnicad_plugin_cortar_unir"
+    spec = importlib.util.spec_from_file_location("cu_p687", carpeta / "__init__.py", submodule_search_locations=[str(carpeta)])
+    modulo = sys.modules["cu_p687"] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 90, "width": 60, "height": 60})["ok"]
+    assert api.llamar(s, "create_box", {"length": 30, "width": 60, "height": 40, "z": 20, "operation": "cut"})["ok"]
+    valores = {"pieza": "", "corte": {"tipo": "plano", "id": "XY"}, "tipo": "clavija_suelta", "ancho": 8.0, "profundidad": 8.0,
+               "holgura": 0.1, "cantidad": 2, "puntos": [], "conector": "", "invertir": False, "distancia": 0.0,
+               "posicion": 40.0}
+    dibujos = modulo.vista(valores, s.doc.estado_final.copia())
+    textos = [(d.texto, d.color) for d in dibujos if hasattr(d, "texto")]
+    assert [c for t, c in textos if "por parte" in t] == ["guia"], textos
+    assert not any(c == "aviso" for _t, c in textos), textos

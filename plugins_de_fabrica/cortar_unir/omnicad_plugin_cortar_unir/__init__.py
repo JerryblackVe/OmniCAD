@@ -298,8 +298,12 @@ def _dibujo(valores, res, medidas, error, ya_cortada=False):
     else:
         cara = "el corte" if medidas else "la unión"
         estado, color = f"✓ Sin soportes si imprimís cada parte con {cara} arriba", "ok"
+    pieza = ("Pieza: %.1f × %.1f × %.1f mm" % medidas).replace(".", ",") if medidas else None
+    # P-687: la cantidad es por cada parte del corte; con varias partes se dice como dato
+    if pieza and _SIN_PUNTOS(valores) and len(res.centros) > valores["cantidad"]:
+        pieza = f"{pieza} · {valores['cantidad']} conectores por parte"[:60]
     dibujos = [sdk.Marcas([tuple(c) for c in res.centros], tamano=9, color="acento"),
-               *([sdk.Rotulo((320, 34), ("Pieza: %.1f × %.1f × %.1f mm" % medidas).replace(".", ","), color="guia", pantalla=True)] if medidas else []),
+               *([sdk.Rotulo((320, 34), pieza, color="guia", pantalla=True)] if pieza else []),
                _rotulo(16, estado, color)]
     conectores = [f for f in (res.unir_A, *(f for _n, f in res.sueltas)) if f is not None]
     dibujos += [sdk.silueta(f, ancho=3, color="aviso") for f in conectores]       # su contorno se ve aunque quede dentro de la pieza
@@ -316,12 +320,13 @@ def _mm(valor):
 
 
 def _que_es(v):
-    """El renglón bajo el mosaico: qué es la unión elegida (del imán, la medida del bolsillo)."""
+    """El renglón bajo el mosaico: nombre de la unión elegida y qué es (del imán, la medida del bolsillo)."""
     if v.get("tipo") == "iman":
         ancho, prof, holgura = (_mm(v.get(k)) for k in ("ancho", "profundidad", "holgura"))
         if ancho and prof is not None:
             return ("Bolsillo: %.1f × %.1f mm" % (ancho + 2 * (holgura or 0), prof + (holgura or 0))).replace(".", ",")
-    return motor.QUE_ES.get(v.get("tipo"), "")
+    tipo = v.get("tipo")
+    return f"{motor.TIPOS[tipo]}: {motor.QUE_ES[tipo].lower()}" if tipo in motor.QUE_ES else ""
 
 
 def _etiqueta(indice, normal):
@@ -330,6 +335,7 @@ def _etiqueta(indice, normal):
 
 _UNION = {"grupo": "Unión", "grupo_hint": _que_es}                         # el renglón bajo el mosaico
 _PUNTUAL = lambda v: v.get("tipo") in conectores.PUNTUALES       # noqa: E731
+_SIN_PUNTOS = lambda v: _PUNTUAL(v) and not v.get("puntos")      # noqa: E731  (P-697: con Puntos mandan ellos)
 
 _CAMPOS_CORTAR = [
     ("pieza", "Pieza", "cuerpo", {"opcional": True, "ayuda": "La pieza a cortar. Si hay un solo sólido, no hace falta elegirla."}),
@@ -352,12 +358,12 @@ _CAMPOS_CORTAR = [
                                               "ayuda": "El cuerpo que se usa de conector: su eje vertical (Z) es el de "
                                                        "inserción. Se centra sobre el corte y se escala al ancho y la "
                                                        "profundidad. Sigue en la escena: ocultalo.", **_UNION}),
-    ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": motor.MAX_CONECTORES, "visible_si": _PUNTUAL,
+    ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": motor.MAX_CONECTORES, "visible_si": _SIN_PUNTOS,
                                         "grupo": "Colocación",
                                         "ayuda": "Cuántos conectores se reparten en la sección (si elegís puntos, "
                                                  "se pone uno en cada punto)."}),
     ("distancia", "Separación entre centros", "longitud", {
-        "minimo": 0, "visible_si": lambda v: _PUNTUAL(v) and (v.get("cantidad") or 1) > 1, "grupo": "Colocación",
+        "minimo": 0, "visible_si": lambda v: _SIN_PUNTOS(v) and (v.get("cantidad") or 1) > 1, "grupo": "Colocación",
         "ayuda": "0 = se reparten solos. Con un valor, quedan en fila a esa distancia, centrados en el corte."}),
     ("puntos", "Puntos", "puntos", {"opcional": True, "visible_si": _PUNTUAL, "grupo": "Colocación",
                                     "ayuda": "Opcional: vértices o puntos de boceto sobre el corte donde va cada conector. "
