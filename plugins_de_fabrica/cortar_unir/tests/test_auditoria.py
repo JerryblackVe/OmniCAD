@@ -59,14 +59,14 @@ def _hueca(ciego=True):
 def test_b2562_si_el_lugar_automatico_no_sirve_prueba_otro(cantidad):
     r = m.dividir(_hueca(), (0, 0, 0), (1, 0, 0), "clavija_suelta", 8, 6, 0.1, cantidad)
     assert len(r.centros) == cantidad
-    assert not any("se salía" in a for a in r.avisos) and m.es_valida(r.A) and m.es_valida(r.B)
+    assert not any("se salía" in a or "omiti" in a for a in r.avisos) and m.es_valida(r.A) and m.es_valida(r.B)
 
 
 def test_b2562_si_no_hay_lugar_dice_por_que():
     pieza = caja(40, 20, 20)
     from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
     hueco = caja(10, 18, 18, x=7, z=1)
-    with pytest.raises(m.ErrorMotor, match="hueco o una pared"):
+    with pytest.raises(m.ErrorMotor, match="hueco o pared"):
         m.dividir(BRepAlgoAPI_Cut(pieza, hueco).Shape(), (0, 0, 0), (1, 0, 0), "clavija_suelta", 8, 6, 0.1, 2)
 
 

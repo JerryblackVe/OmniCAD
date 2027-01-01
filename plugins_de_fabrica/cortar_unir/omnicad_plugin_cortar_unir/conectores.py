@@ -129,7 +129,7 @@ def _lengueta(w, d, g, _extra):
     avisos = ()
     if 2 * d * k > 0.6 * w:         # la punta no baja de 0,4 de la base: más alta, se achica (así «Aceptar» sin tocar anda)
         d = 0.3 * w / k
-        avisos = (f"Alto de la lengüeta: {d:.1f} mm, el máximo con ese ancho.",)
+        avisos = (f"Alto de la lengüeta: {m.coma(d)} mm, el máximo posible.",)
     punta = w - 2 * d * k
     gh = g / math.cos(math.radians(m.FLANCO))
     largo = 2 * w
@@ -219,14 +219,14 @@ def _propio(w, d, g, forma, version):
     avisos = []
     if m.volumen(m._comun(suelta, grande)) < m.volumen(suelta) * (1 - 1e-3):     # con huecos o rincones, escalar no alcanza
         grande = m._compuesto([grande, suelta])
-        avisos.append("El conector propio tiene huecos: ahí no hay holgura.")
+        avisos.append("Tu conector tiene huecos: ahí no hay holgura.")
     mitad = lambda z0, z1: BRepPrimAPI_MakeBox(gp_Pnt(-1e4, -1e4, z0), gp_Pnt(1e4, 1e4, z1)).Shape()      # noqa: E731
     cortar_A, cortar_B = m._comun(grande, mitad(-1e4, 0)), m._comun(grande, mitad(0, 1e4))
     peor = max(m.voladizo_herramienta(cortar_A, True, 0.0), m.voladizo_herramienta(m.mover(cortar_B, m._girar_180_x()), True, 0.0))
     if peor > m.TOPE_VOLADIZO:
         if version >= 2:        # B-2563: queda trabado o sin imprimir; un paso de antes se calcula como estaba
             raise m.ErrorMotor(f"No disponible: el conector pide soporte ({peor:.0f}°).")
-        avisos.append(f"El conector propio pide soporte en los bolsillos ({peor:.0f}°).")
+        avisos.append(f"Tu conector pide soporte en los huecos ({peor:.0f}°).")
     return Piezas(cortar_A=cortar_A, cortar_B=cortar_B, suelta=suelta, nombre="Conector", avisos=tuple(avisos),
                   radio=math.hypot(e[0], e[1]) / 2 * (w + 2 * g) / base)
 

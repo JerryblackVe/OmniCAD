@@ -100,6 +100,11 @@ def n_solidos(s):
     return n
 
 
+def coma(x, decimales=1):
+    """Número para un mensaje, con coma decimal."""
+    return f"{x:.{decimales}f}".replace(".", ",")
+
+
 def caja(forma):
     """((x0, y0, z0), (x1, y1, z1)) de una forma (`Bnd_Box.Get` falla en OCP 8.0.1.1: se leen las esquinas)."""
     b = Bnd_Box()
@@ -446,7 +451,7 @@ def _validar(tipo, ancho, prof, holgura, cantidad, distancia=0.0):
     if not holgura >= 0:
         raise ErrorMotor("La holgura no puede ser negativa.")
     if holgura > ancho / 2:
-        raise ErrorMotor(f"Holgura muy grande: máximo {ancho / 2:.2f} mm.")
+        raise ErrorMotor(f"Holgura muy grande: máximo {coma(ancho / 2, 2)} mm.")
     if not 1 <= cantidad <= MAX_CONECTORES:
         raise ErrorMotor(f"La cantidad de conectores va de 1 a {MAX_CONECTORES}.")
 
@@ -670,9 +675,9 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
     espesor = min(_espesor(A0, fr), _espesor(B0, fr))
     maximo = min(TOPE_PROFUNDIDAD * espesor, espesor - PARED_MIN - conectores.FONDO_EXTRA)
     if maximo <= 0:
-        raise ErrorMotor(f"Una parte mide solo {espesor:.1f} mm: corré el corte.")
+        raise ErrorMotor(f"Una parte mide solo {coma(espesor)} mm: corré el corte.")
     if prof > maximo + 1e-9:
-        raise ErrorMotor(f"No entra: profundidad máxima {maximo:.1f} mm.")
+        raise ErrorMotor(f"No entra: profundidad máxima {coma(maximo)} mm.")
     pz = conectores.construir(tipo, ancho, prof, holgura, conector, version) if tipo in conectores.PUNTUALES else None
     if tipo != "propio":
         peor = max((voladizos_de(pz) if pz else voladizos_conectores(tipo, ancho, prof, holgura)).values())
@@ -680,7 +685,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             raise ErrorMotor(f"No disponible: pediría soporte ({peor:.0f}°).")
 
     if pz is not None and cantidad > 1 and distancia > 0 and distancia < 2 * pz.radio + PARED_MIN:
-        raise ErrorMotor(f"Separación mínima: {2 * pz.radio + PARED_MIN:.1f} mm entre centros.")
+        raise ErrorMotor(f"Separación mínima: {coma(2 * pz.radio + PARED_MIN)} mm entre centros.")
     herramientas = {"unir_A": [], "cortar_A": [], "cortar_B": [], "sueltas": []}
     centros, avisos = [], []
     if tipo == "bayoneta" and (cantidad > 1 or len(puntos) > 1):    # para trabarla se gira la pieza sobre ella: solo una
@@ -749,7 +754,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                             continue
                         sobre.add(k)
                         if lejos < pz.radio + PARED_MIN - 1e-6:
-                            avisos.append(f"El punto {k} queda a menos de {PARED_MIN:g} mm del borde: se omitió.")
+                            avisos.append(f"Punto {k} muy cerca del borde: se omitió.")
                         elif any(math.hypot(x - a, y - b) < 2 * pz.radio + PARED_MIN for a, b in lugares):
                             avisos.append(f"El punto {k} toca a otro conector: se omitió.")
                         else:
@@ -784,13 +789,13 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
                 else:
                     m += 2.0
             if mejor is None:
-                avisos.append("Una parte de la sección es muy chica: sin unión.")
+                avisos.append("Una parte de la sección es chica: sin unión.")
                 continue
             lugares, puestos, salidos, finas = mejor
             if not elegidos and len(lugares) < cantidad:
                 avisos.append(f"En una parte entraron solo {len(lugares)} de {cantidad}.")
-            avisos += ["Un conector se salía de la pared de la pieza: se omitió."] * salidos
-            avisos += ["Un conector dejaba menos de 1,2 mm de pared: se omitió."] * len(finas)
+            avisos += ["Un conector se salía de la pieza: se omitió."] * salidos
+            avisos += ["Conector con menos de 1,2 mm de pared: omitido."] * len(finas)
             hubo_fina = hubo_fina or bool(finas)
             hubo_salida = hubo_salida or bool(salidos)
             poner(puestos)
@@ -814,7 +819,7 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
         ranura_B = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0), t), huella)      # solo dentro de la sección
         ranura_A = _comun(mover(ranura(ancho, prof, holgura, largo + 2.0, espejo=True), t), huella) if tipo != "riel" else None
         if not (_cabe(ranura_B, B0) and _cabe(ranura_A, A0)):
-            avisos.append("La ranura se salía de la pared de la pieza: se omitió.")
+            avisos.append("Una ranura se salía de la pieza: se omitió.")
             continue
         centros.append(centro)
         prisma_seccion = BRepPrimAPI_MakePrism(cara, gp_Vec(*(fr[3] * prof))).Shape()
@@ -833,22 +838,22 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
         encontrados, salidos = _otro_lugar(caras, fr, pz, cantidad, probar)
         hubo_salida = hubo_salida or bool(salidos)
         if encontrados:
-            avisos = [a for a in avisos if not a.endswith(("se omitió.", "sin unión.")) and "entraron solo" not in a]
+            avisos = [a for a in avisos if not a.endswith(("omitió.", "omitido.", "sin unión.")) and "entraron solo" not in a]
             avisos.append("Se buscó otro lugar: el automático no servía.")
             if len(encontrados) < cantidad:
                 avisos.append(f"Entraron solo {len(encontrados)} de {cantidad}.")
             poner(encontrados)
     if puntos and pz is None:
-        avisos.append("Los puntos elegidos no se usan con este tipo de unión.")
+        avisos.append("Con este tipo no se usan los puntos.")
     avisos += [f"El punto {k} no está sobre la sección de corte: se omitió." for k in range(1, len(elegidos) + 1)
                if pz is not None and k not in sobre]
     if not centros:
         if elegidos and pz is not None and not sobre:
-            raise ErrorMotor("Ningún punto elegido está sobre la sección de corte.")
+            raise ErrorMotor("Ningún punto está sobre la sección de corte.")
         if hubo_fina:
-            raise ErrorMotor("Quedaba menos de 1,2 mm de pared: achicá o elegí Puntos.")
+            raise ErrorMotor("Menos de 1,2 mm de pared: achicá o usá Puntos.")
         if hubo_salida:
-            raise ErrorMotor("No entra: toca un hueco o una pared. Probá con Puntos.")
+            raise ErrorMotor("No entra: toca un hueco o pared. Usá Puntos.")
         if pz is not None and not elegidos and (hasta := _ancho_que_entra(caras, fr, pz, ancho)) and hasta < ancho:
             raise ErrorMotor(f"No entra: probá un ancho de hasta {hasta} mm.")
         raise ErrorMotor("Sección muy chica: probá un ancho menor." if not avisos else "Sección muy chica: probá otra medida o posición.")

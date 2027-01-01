@@ -231,7 +231,7 @@ def _resultado(estado, valores):
             minimo, maximo = motor.caja(pieza.forma)
             medidas = tuple(maximo - minimo)
             if None in (valores["ancho"], valores["profundidad"], valores["holgura"]):
-                raise ErrorOperacion("Completá el ancho, la profundidad y la holgura")
+                raise ErrorOperacion("Completá ancho, profundidad y holgura")
             res = motor.dividir(pieza.forma, punto, normal, valores["tipo"], valores["ancho"], valores["profundidad"],
                                 valores["holgura"], valores["cantidad"], _puntos(estado, valores["puntos"]),
                                 _conector(estado, valores["tipo"], valores["conector"], pid), valores["invertir"],
@@ -271,7 +271,7 @@ def vista_unir(valores, estado):
             if valores.get("invertir"):
                 a, b = b, a
             if None in (valores["ancho"], valores["profundidad"], valores["holgura"]):
-                raise ErrorOperacion("Completá el ancho, la profundidad y la holgura")
+                raise ErrorOperacion("Completá ancho, profundidad y holgura")
             res = motor.unir_piezas(a[1].forma, b[1].forma, valores["tipo"], valores["ancho"], valores["profundidad"],
                                     valores["holgura"], valores["cantidad"], _puntos(estado, valores["puntos"]),
                                     _conector(estado, valores["tipo"], valores["conector"], a[0], b[0]), valores.get("distancia") or 0.0)
@@ -299,7 +299,7 @@ def _dibujo(valores, res, medidas, error, ya_cortada=False):
         cara = "el corte" if medidas else "la unión"
         estado, color = f"✓ Sin soportes si imprimís cada parte con {cara} arriba", "ok"
     dibujos = [sdk.Marcas([tuple(c) for c in res.centros], tamano=9, color="acento"),
-               *([sdk.Rotulo((320, 34), "Pieza: %.1f × %.1f × %.1f mm" % medidas, color="guia", pantalla=True)] if medidas else []),
+               *([sdk.Rotulo((320, 34), ("Pieza: %.1f × %.1f × %.1f mm" % medidas).replace(".", ","), color="guia", pantalla=True)] if medidas else []),
                _rotulo(16, estado, color)]
     conectores = [f for f in (res.unir_A, *(f for _n, f in res.sueltas)) if f is not None]
     dibujos += [sdk.silueta(f, ancho=3, color="aviso") for f in conectores]       # su contorno se ve aunque quede dentro de la pieza
