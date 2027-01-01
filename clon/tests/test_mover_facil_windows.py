@@ -529,3 +529,32 @@ def test_frenar_al_tocar_recuerda_lo_elegido(abrir):
     p = v.ejecutar_comando(CATALOGO["mover_facil"]())
     QApplication.processEvents()
     assert not p.comando.control.boton_frenar.isChecked()
+
+
+def test_despues_de_llevar_a_un_numero_gira_sobre_la_union(abrir):
+    """V4: el número corría la pieza 30 mm y rompía la unión."""
+    v, _p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    c.juntar()
+    _tocar(v, (70, -10, 15))
+    _tocar(v, (20, -15, 10))
+    assert c.juntando is None and c.union is not None, c.cartel
+
+    def teclear_30():
+        punto, u = np.asarray(c.union[0], float), np.asarray(c.union[1], float)
+        antes = mf.matriz(c.pieza, c.pos)
+        local = np.linalg.inv(antes) @ (*punto, 1)
+        QTest.keyClick(v.visor, Qt.Key_3)                   # la primera tecla abre el número
+        QTest.keyClicks(c.caja_medida, "0")
+        assert c.caja_medida.text() == "30"
+        QTest.keyClick(c.caja_medida, Qt.Key_Return)
+        despues = mf.matriz(c.pieza, c.pos)
+        assert np.allclose(despues[:3, :3], mf.rotacion(u, 30) @ antes[:3, :3], atol=1e-6), (c.pos, c.cartel)
+        assert np.allclose(despues @ local, (*punto, 1), atol=1e-6)      # el punto de la unión no se corrió
+
+    teclear_30()
+    _ctrl_z(v)                                              # deshecho, el número sigue girando
+    teclear_30()
+    c.gesto(c.dar_vuelta)                                   # y después de «Dar vuelta» también
+    teclear_30()

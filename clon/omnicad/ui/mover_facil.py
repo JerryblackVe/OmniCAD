@@ -1127,12 +1127,17 @@ class ControlMoverFacil(QObject):
         self.salir_de_juntar()
         antes = self._foto()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
-        self.union, self.modo = union, "plano"
+        self._quedar_en_la_union(union)
         self.olvidar.start()
         self.cartel = motivo or (hecho if toca else f"{hecho}: quedaron alineadas, sin tocarse")
         self.escribir(meta)
         self.anotar(antes)
         self.refrescar()
+
+    def _quedar_en_la_union(self, union):
+        """Recién juntada (o dada vuelta), el número que se escribe gira sobre la unión: no corre la pieza."""
+        self.union, self.girado, self._eje_en_curso = union, 0.0, None
+        self.modo = "giro" if union else "plano"
 
     def _subir(self, pos, union):
         """(posición, unión) sin atravesar la cama. La unión anota cuánto se subió: «Dar vuelta» gira sobre el lugar
@@ -1161,7 +1166,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra and self.boton_frenar.isChecked() else 'la cama'}"
             self.refrescar()
             return
-        self.union, self.modo = union, "plano"
+        self._quedar_en_la_union(union)
         self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
                        else "La subí para que no atraviese la cama" if len(union) > 3 and union[3] > 1e-3 else "")
         self.escribir(meta)
@@ -1255,7 +1260,8 @@ class ControlMoverFacil(QObject):
         self.boton_copiar.setChecked(self.copiar)
         self.girado, self.cartel, self.guias = 0.0, "", []
         if self.modo != "lado":
-            self.modo = "lado" if self.parte and self.parte["tipo"] == "lado" else "plano"
+            self.modo = ("lado" if self.parte and self.parte["tipo"] == "lado"
+                         else "giro" if self.union and not self.parte else "plano")
         self.escribir(foto["pos"])
         return True
 
