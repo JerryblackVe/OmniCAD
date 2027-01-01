@@ -446,5 +446,5 @@ def test_u_con_una_pata_sin_lugar_no_lleva_nada_y_avisa(activo):
     r = _llamar(s, "plugin_cortar_unir__split_and_connect", cut="XZ", position=-10, joint_type="clavija_integral",
                 width=4, depth=4, count=1, clearance=0.1)
     _sin_choques(s, "pata fina")
-    assert "muy chica" in r["message"] and "no toca" not in r["message"], r
+    assert "es chica" in r["message"] and "no toca" not in r["message"], r
     assert min(_solo_volumenes(s)) == pytest.approx(5 * 30 * 30)
