@@ -2761,7 +2761,8 @@ class PanelComando(QFrame):
                     p.get("tipo") != "solida" or p.get("inicio") != "plano" or p.get("extension") != "distancia"
                     or p.get("extension2") != "distancia" or abs(self.ctx.evaluar(p["conicidad"], ANGULO)) > 1e-9
                     or abs(self.ctx.evaluar(p["conicidad2"], ANGULO)) > 1e-9))
-                or (op.TIPO == "revolucion" and p.get("extension") not in ("angulo", "completa"))):
+                or (op.TIPO == "revolucion" and (p.get("extension") not in ("angulo", "completa")
+                                                 or p.get("tipo") == "delgada"))):       # la pared la arma el kernel
             self._prisma_previa = None
             return False
         from ..nucleo import geometria as geo, render_cpu as rc

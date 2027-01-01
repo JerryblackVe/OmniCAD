@@ -626,6 +626,8 @@ class Revolucion(Comando):
                       objetivos=objetivos(v), objetivo="", proyectar_eje=bool(v.get("proyectar_eje")),
                       hasta=ref1(v, "hasta") if v.get("extension") == "objeto" else None,
                       hasta2=ref1(v, "hasta2") if v.get("extension") == "objeto" and v.get("direccion") == "dos_lados" else None)
+        if ctx.op is not None:      # la pared fina (de un agente) no tiene campos acá: editar no la borra
+            params.update({k: ctx.op.p[k] for k in ("tipo", "espesor", "ubicacion")})
         return self.crear_op(OpRevolucion, v, ctx, **params)
 
     def manipuladores(self, ctx, v):

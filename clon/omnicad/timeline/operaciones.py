@@ -2151,16 +2151,18 @@ def _extrusion_basica(caras, n, d1, d2, direccion, medida, desfase):
 
 class OpRevolucion(_OpConPerfiles):
     """Revolución de Fusion [SLD-REVOLVE-SOLID]: eje (línea, arista, eje de construcción o de origen),
-    tipo de extensión (ángulo, completa), dirección (un lado, dos lados, simétrica) y operación."""
+    tipo de extensión (ángulo, completa), dirección (un lado, dos lados, simétrica) y operación. `tipo` «delgada»:
+    gira una pared de `espesor` sobre el contorno, como la Extrusión delgada."""
     TIPO, ETIQUETA, ICONO = "revolucion", "Revolución", "↻"
     PARAMS = {"boceto": "", "perfiles": [], "caras": [], "eje": "v", "eje_ref": None, "extension": "angulo",
               "angulo": "360 deg", "direccion": "un_lado", "angulo2": "90 deg", "invertir": False,
               "operacion": "nuevo", "objetivo": "", "objetivos": [], "hasta": None, "hasta2": None,
               # El panel y la API arrancan con el eje proyectado (Fusion lo trae marcado); acá queda False: es lo
               # que calcula una receta guardada sin la clave, que tiene que abrir igual (docs/brechas_herramientas_solido.md › CAP-12).
-              "proyectar_eje": False}
-    EXPRESIONES = ("angulo", "angulo2")
-    OPCIONES = {"extension": ("angulo", "completa", "objeto"), "direccion": DIRECCIONES, "operacion": OPERACIONES_CUERPO}
+              "proyectar_eje": False, "tipo": "solida", "espesor": "", "ubicacion": "lado1"}
+    EXPRESIONES = ("angulo", "angulo2", "espesor")        # espesor "" = el de la regla de plástico (1 mm sin regla)
+    OPCIONES = {"extension": ("angulo", "completa", "objeto"), "direccion": DIRECCIONES, "operacion": OPERACIONES_CUERPO,
+                "tipo": ("solida", "delgada"), "ubicacion": ("lado1", "lado2", "centro")}
 
     def expresiones(self):
         return [self.p[k] for k in self.EXPRESIONES if k in self.p]
@@ -2211,6 +2213,11 @@ class OpRevolucion(_OpConPerfiles):
     def ejecutar(self, estado, ctx):
         plano, caras = self._caras(estado, ctx)
         punto, direccion = self.eje_de_giro(estado, plano)
+        if self.p.get("tipo") == "delgada":
+            _kernel_crear()
+            from ..nucleo.solidos_crear_extrusion import _bandas_cerradas
+            espesor = str(self.p.get("espesor") or "").strip() or espesor_plastico(estado, self.p.get("objetivos") or ())
+            caras = _bandas_cerradas(caras, ctx.evaluar(espesor), self.p.get("ubicacion", "lado1"), para_girar=True)
         caras0 = caras
         apoyos = lambda: [geo.punto_dentro(c) for c in caras0]  # noqa: E731  (B-281: la cara de partida)
         if self.p.get("extension") == "objeto":
