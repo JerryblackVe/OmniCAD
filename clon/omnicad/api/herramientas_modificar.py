@@ -19,8 +19,8 @@ from typing import Literal
 
 import numpy as np
 
-from ..nucleo import geometria as geo
-from ..timeline.operaciones import OpPlano
+from ..nucleo import geometria as geo, impresion
+from ..timeline.operaciones import Contexto, OpPlano
 from ..timeline.ops_modificar import (OpChaflan, OpDesfaseAristas, OpDesfaseCara, OpDesmoldeo, OpEliminarOperaciones,
                                       OpEmpalme, OpQuitarEmpalmes, OpVaciado)
 from ..timeline.ops_ensamblar import pose_de_componente
@@ -222,7 +222,11 @@ def fillet(sesion, edges: Elementos | None = None, radius: Expr | None = None, b
                                "asymmetric": "asimetrico"}[radius_type], continuidad=continuity,
                    radio=texto_expr(1 if radius is None else radius), cadena_tangente=bool(tangent_chain),
                    peso_tangencia=texto_expr(tangency_weight), **extra)
-    return _informe(_agregar(sesion, op), elegidos, "edges_used")
+    en_la_cama = any(impresion.apoya_en_la_cama(c.forma, [e.sub]) for c, e in elegidos)     # antes: el paso cambia la pieza
+    res = _informe(_agregar(sesion, op), elegidos, "edges_used")
+    if en_la_cama:      # P-733
+        sesion.avisar("Un borde elegido apoya en la cama: redondo se imprime mal, mejor un chaflán (chamfer).")
+    return res
 
 
 @herramienta("chamfer", "solido", "Achaflana aristas: distancia igual en las dos caras (por defecto), dos distancias "
@@ -321,6 +325,10 @@ def shell(sesion, body: str | list[str], faces: Elementos, thickness: Expr = "",
                    direccion=_DIRECCION_VACIADO[direction], tangente=bool(tangent_chain),
                    tipo="afilado" if corners == "sharp" else "redondeado")
     res = _informe(_agregar(sesion, op), elegidos, "faces_removed")
+    usados = {"inside": ("espesor_interior",), "outside": ("espesor_exterior",)}.get(direction, ("espesor_interior", "espesor_exterior"))
+    medidas = [Contexto(doc.parametros.valores()).evaluar(op.p[k]) for k in usados if str(op.p[k]).strip()]
+    if medidas and (aviso := impresion.aviso_pared(min(medidas))):     # P-732
+        sesion.avisar(aviso)
     res["bodies_affected"] = sorted(cuerpos)
     return res
 

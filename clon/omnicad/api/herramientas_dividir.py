@@ -1,6 +1,7 @@
 """División, sustitución y eliminación mediante referencias persistentes."""
 from typing import Literal
 
+from ..nucleo import impresion
 from ..timeline import entidades as ent
 from ..timeline.operaciones import Contexto
 from ..timeline.ops_modificar import (OpBorrarCaras, OpDividirCara, OpDividirCuerpo, OpDivisionSilueta, OpEditarCara,
@@ -46,7 +47,9 @@ def split_face(sesion, faces: Elementos, tool: Referencia, extend: bool = True, 
 
 
 @herramienta("split_body", "solido", "Parte un cuerpo en varios con planos, caras, otros cuerpos o curvas de un boceto "
-             "(cortan a lo largo de la normal del boceto). Con una lista, todas en un paso.", modifica=True)
+             "(cortan a lo largo de la normal del boceto). Con una lista, todas en un paso. Devuelve cuántas piezas quedan "
+             "(pieces), la caja de la más grande en mm (largest_size) y si todas entran en una cama de 256 mm (fits_bed).",
+             modifica=True)
 def split_body(sesion, body: str, tool: str | dict | list[str | dict], extend: bool = True):
     """
     body: id o nombre del cuerpo a dividir.
@@ -61,7 +64,13 @@ def split_body(sesion, body: str, tool: str | dict | list[str | dict], extend: b
     corte = [_referencia(sesion, t, {"plano", "cara", "cuerpo", "curva_boceto"}, cuerpo.id) for t in lista]
     if len(corte) == 1:
         corte = corte[0]
-    return _agregar(sesion, _crear(sesion, OpDividirCuerpo, cuerpo=cuerpo.id, herramienta=corte, extender=extend))
+    antes = set(sesion.doc.estado_final.cuerpos) - {cuerpo.id}
+    res = _agregar(sesion, _crear(sesion, OpDividirCuerpo, cuerpo=cuerpo.id, herramienta=corte, extender=extend))
+    solidas = [c.forma for i, c in sesion.doc.estado_final.cuerpos.items() if i not in antes and c.tipo == "solido"]
+    if solidas:      # P-734; una superficie partida no se imprime
+        piezas, mayor, entran = impresion.resumen_piezas(solidas)
+        res.update(pieces=piezas, largest_size=[round(m, 3) for m in mayor], fits_bed=entran)
+    return res
 
 
 @herramienta("silhouette_split", "solido", "Divide un cuerpo por su silueta vista desde una dirección. operation: "

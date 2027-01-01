@@ -3662,7 +3662,7 @@ Divide caras con un plano, cara, arista o curva de boceto. split_type: surface (
 
 ### `split_body`
 
-Parte un cuerpo en varios con planos, caras, otros cuerpos o curvas de un boceto (cortan a lo largo de la normal del boceto). Con una lista, todas en un paso.
+Parte un cuerpo en varios con planos, caras, otros cuerpos o curvas de un boceto (cortan a lo largo de la normal del boceto). Con una lista, todas en un paso. Devuelve cuántas piezas quedan (pieces), la caja de la más grande en mm (largest_size) y si todas entran en una cama de 256 mm (fits_bed).
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
