@@ -27,6 +27,7 @@ from .base import ErrorTrazado, Umbrales, _pt
 MAX_TRAZOS = 600            # más trazos que esto tarda medio minuto: se avisa en vez de colgar la ventana
 TRAZOS_LENTOS = 150         # desde acá se avisa que va a tardar
 MIN_ENTIDAD_MM = 0.3       # nada de entidades más chicas: es polvo, no dibujo
+_SALTO_MAX = 4.0           # px: recorriendo una línea sin ramas nunca se salta más que esto
 _K8 = np.ones((3, 3), bool)
 _VEC = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))     # p2..p9 de Zhang-Suen
 _SIGMA_PX = 1.5            # suavizado de la línea central (px): le saca la escalera al esqueleto
@@ -110,6 +111,24 @@ def _mapa_cruces(sk):
     return mapa
 
 
+_ANILLO = ((0, 0), (0, 1), (0, 2), (0, 3), (1, 3), (2, 3), (3, 3), (3, 2), (3, 1), (3, 0), (2, 0), (1, 0))
+
+
+def _uniones(sk, mapa):
+    """Píxeles de cruce con sus vecinos, contando los que al número de cruces se le escapan: Zhang-Suen puede dejar un
+    cruce como un cuadradito de 2x2 en el que cada píxel cuenta 2 (una diagonal en la esquina de un rectángulo o sobre
+    un círculo). Es cruce si alrededor del cuadradito salen tres ramas o más."""
+    from scipy import ndimage as ndi
+    junt = ndi.binary_dilation(mapa >= 3, _K8)
+    s = np.pad(sk, 1)
+    bloques = sk[:-1, :-1] & sk[1:, :-1] & sk[:-1, 1:] & sk[1:, 1:] & ~junt[:-1, :-1]
+    for y, x in np.argwhere(bloques):
+        anillo = [bool(s[y + dy, x + dx]) for dy, dx in _ANILLO]
+        if sum(b and not anillo[i - 1] for i, b in enumerate(anillo)) >= 3:
+            junt[max(y - 1, 0):y + 3, max(x - 1, 0):x + 3] = True
+    return junt
+
+
 def _podar(sk, largo):
     """Quita las rebabas: ramas de menos de `largo` píxeles que terminan en un extremo y salen de un cruce."""
     from scipy import ndimage as ndi
@@ -167,28 +186,59 @@ def _nodo_en(etiquetas, y, x):
     return int(etiquetas[max(y - 1, 0):y + 2, max(x - 1, 0):x + 2].max())
 
 
-def _grafo(sk):
-    """Esqueleto -> (nodos {id: (x, y)}, trazos). Un nodo es un cruce (varios píxeles juntos, su centro); un trazo
-    es el camino entre dos nodos o extremos: {"pts" (x, y) con el nodo en la punta que toca, "a", "b", "cerrado"}."""
+def _piezas(resto):
+    """Cada pieza de `resto` (el esqueleto sin los cruces) ya recorrida: (pts (x, y), cerrado, píxeles (y, x),
+    ¿tiene ramas?). Una pieza con ramas no es un camino: el recorrido salta de una a otra (o deja píxeles sin ver)."""
     from scipy import ndimage as ndi
-    mapa = _mapa_cruces(sk)
-    junt = ndi.binary_dilation(mapa >= 3, _K8)
-    en_nodo = junt & sk
-    nodo_lab, n_nodos = ndi.label(en_nodo, _K8)
-    nodos = {}
-    if n_nodos:
-        centros = ndi.center_of_mass(en_nodo, nodo_lab, range(1, n_nodos + 1))
-        nodos = {i + 1: np.array([cx, cy]) for i, (cy, cx) in enumerate(centros)}
-    resto = sk & ~junt
     piezas, _n = ndi.label(resto, _K8)
     mapa = _mapa_cruces(resto)        # los extremos de cada pieza, estén o no pegados a un nodo
-    trazos = []
+    salida = []
     for i, caja in enumerate(ndi.find_objects(piezas)):
         pix = np.argwhere(piezas[caja] == i + 1) + [caja[0].start, caja[1].start]
         extremos_px = pix[mapa[pix[:, 0], pix[:, 1]] == 1]
         cerrado = len(extremos_px) == 0 and len(pix) > 2
         inicio = tuple(int(v) for v in (extremos_px[0] if len(extremos_px) else pix[0]))
         pts = _camino(pix, cerrado, inicio)
+        recorrido = np.vstack([pts, pts[:1]]) if cerrado else pts
+        saltos = np.hypot(*np.diff(recorrido, axis=0).T)
+        ramas = bool((saltos > _SALTO_MAX).any()) or len(pts) < 0.9 * len(pix)
+        salida.append((pts, cerrado, pix, ramas))
+    return salida
+
+
+def _grafo(sk):
+    """Esqueleto -> (nodos {id: (x, y)}, trazos). Un nodo es un cruce (varios píxeles juntos, su centro); un trazo
+    es el camino entre dos nodos o extremos: {"pts" (x, y) con el nodo en la punta que toca, "a", "b", "cerrado"}."""
+    from scipy import ndimage as ndi
+    mapa = _mapa_cruces(sk)
+    junt = ndi.binary_dilation(mapa >= 3, _K8)
+    for vuelta in range(8):
+        piezas = _piezas(sk & ~junt)
+        malas = [pix for _pts, _c, pix, ramas in piezas if ramas]
+        if not malas:
+            break
+        if not vuelta:       # solo si algo sale mal: lo que hoy sale bien no cambia
+            junt = _uniones(sk, mapa)
+            continue
+        # dos ramas que salen de un cruce casi juntas quedan pegadas: el cruce crece hasta separarlas
+        mal = np.zeros(sk.shape, bool)
+        pix = np.vstack(malas)
+        mal[pix[:, 0], pix[:, 1]] = True
+        crecido = junt | (ndi.binary_dilation(junt, _K8) & ndi.binary_dilation(mal, _K8))
+        if (crecido == junt).all():
+            break
+        junt = crecido
+    if any(ramas for *_resto, ramas in piezas):      # nunca devolver un zigzag como si fuera el dibujo
+        raise ErrorTrazado("No se pudieron separar los trazos.",
+                           "Probá separando esas figuras en la imagen, o sin «Solo trazo».")
+    en_nodo = junt & sk
+    nodo_lab, n_nodos = ndi.label(en_nodo, _K8)
+    nodos = {}
+    if n_nodos:
+        centros = ndi.center_of_mass(en_nodo, nodo_lab, range(1, n_nodos + 1))
+        nodos = {i + 1: np.array([cx, cy]) for i, (cy, cx) in enumerate(centros)}
+    trazos = []
+    for pts, cerrado, _pix, _ramas in piezas:
         a = b = None
         if not cerrado:
             a = _nodo_en(nodo_lab, int(pts[0][1]), int(pts[0][0])) or None

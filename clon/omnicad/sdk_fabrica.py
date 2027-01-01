@@ -32,8 +32,8 @@ DE_FABRICA = {"patrones_pro": {"version": "1.17.0", "permisos": ("lee", "cambia"
               "cortar_unir": {"version": "2.1.7", "permisos": ("lee", "cambia"),
                               "sha256": "9507aade55271b0f438e76f0fa5b2fe16de547d023b7c425e3b7070a7cc39b65"},
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
-              "trace_pro": {"version": "1.4.4", "permisos": ("lee", "cambia", "archivos"),
-                            "sha256": "18e500ff27e7e41bb55161ef4cd711075bd71112671fab6db3f5adc0f634c50f"},
+              "trace_pro": {"version": "1.4.5", "permisos": ("lee", "cambia", "archivos"),
+                            "sha256": "07651aa221f7598b602f5bfead7c1278ca537772cf58ff87c3fe36994ab2ebca"},
               "organizador_3d": {"version": "0.5.9", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
                                  "sha256": "5cae7c514eb6e57d9c5c50d1ba168710cbf021366aa8c5becc2b6b5a53e02d78"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)

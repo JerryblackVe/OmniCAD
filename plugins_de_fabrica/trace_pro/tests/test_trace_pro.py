@@ -1984,6 +1984,45 @@ def test_solo_trazo_el_svg_son_caminos_sin_relleno_y_se_relee(m, tmp_path):
     assert info["regiones"] == len(modelo["contornos"]) == info["contornos"]
 
 
+_DIAGONALES = {                       # B-2564: una diagonal que toca otra figura (cruces que quedan como 2x2)
+    "rectangulo": (7, lambda d: d.rectangle((60, 60, 540, 540), outline="black", width=6)),
+    "circulo": (5, lambda d: d.ellipse((150, 150, 450, 450), outline="black", width=6)),
+    "ambos": (11, lambda d: (d.rectangle((60, 60, 540, 540), outline="black", width=6),
+                             d.ellipse((150, 150, 450, 450), outline="black", width=6))),
+}
+
+
+@pytest.mark.parametrize("nombre", sorted(_DIAGONALES))
+def test_solo_trazo_una_diagonal_que_toca_otra_figura_sale_limpia(m, tmp_path, nombre):
+    tope, figura = _DIAGONALES[nombre]
+
+    def dibujo(dr):
+        figura(dr)
+        dr.line((60, 60, 540, 540), fill="black", width=6)
+    ruta = _dibujo(tmp_path, f"diagonal_{nombre}.png", 600, 600, dibujo)
+    modelo = m.vectorizar(str(ruta), 60.0, solo_trazo=True)
+    assert len(m.entidades_boceto(modelo)) <= tope
+    assert modelo["diagnostico"]["tiempo_s"] < 3.0
+    # todo lo trazado cae sobre la tinta, y toda la tinta queda trazada
+    muestras = np.array([q for c in modelo["contornos"] for s in c["segmentos"]
+                         for q in (np.linspace(s["p1"], s["p2"], 2000) if s["tipo"] == "linea"
+                                   else m.muestrear_segmento(s, 0.03))])
+    tinta = np.argwhere(np.asarray(Image.open(ruta).convert("L")) < 128)[:, ::-1] + 0.5
+    px = (muestras - muestras.min(axis=0)) / np.ptp(muestras, axis=0) * np.ptp(tinta, axis=0)
+    px[:, 1] = np.ptp(tinta, axis=0)[1] - px[:, 1]
+    px += tinta.min(axis=0)
+    from scipy.spatial import cKDTree
+    assert cKDTree(tinta).query(px)[0].max() < 5.0
+    assert cKDTree(px).query(tinta)[0].max() < 12.0
+
+
+def test_solo_trazo_si_no_puede_separar_los_trazos_avisa_y_no_guarda_nada(m, tmp_path, monkeypatch):
+    lin = importlib.import_module(m.__package__ + ".lineas")
+    monkeypatch.setattr(lin, "_SALTO_MAX", 0.5)        # todo recorrido «salta»: como una pieza con ramas
+    with pytest.raises(m.ErrorTrazado, match="separar"):
+        m.vectorizar(str(LAMPARA), 60.0, solo_trazo=True)
+
+
 # --- 1.4.1: la licencia viaja dentro de la rueda ---
 def test_la_licencia_esta_dentro_del_paquete_y_en_el_pyproject():
     """El empaquetador del SDK solo copia la carpeta `omnicad_plugin_trace_pro/`: sin un LICENSE ahí, la rueda sale sin licencia."""
