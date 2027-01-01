@@ -672,6 +672,17 @@ def _tipos_rosca(v, ctx):
     return fams | {v["tipo_rosca"]: actual["nombre"]} if actual and actual["conica"] else fams
 
 
+def _clases_del_lado(fam, lados):
+    """B-2444: las clases de `fam` que sirven para las caras elegidas (`lados`: True = agujero, False = eje)."""
+    tabla = _tol().CLASES_POR_FAMILIA.get(fam, {})
+    return {k: t for k, t in _CLASES[fam].items() if k in ("", "auto") or all(tabla.get(k) in (None, i) for i in lados)}
+
+
+def _lados_de(v, ctx):
+    """De qué lado es cada cara elegida (True = agujero); vacío si no se sabe."""
+    return {i for i in (_interna_de(dict(v, caras=[h]), ctx) for h in v.get("caras") or []) if i is not None}
+
+
 def _lista_designaciones(v, clave_tipo, automatico):
     """Designaciones del tamaño elegido, sin el prefijo que separa nombres iguales de dos tipos (GB M6x1 → M6x1)."""
     sc, fam = _sc(), v.get(clave_tipo)
@@ -680,9 +691,10 @@ def _lista_designaciones(v, clave_tipo, automatico):
         d: d.split(" ", 1)[1] if fam in sc.tablas_rosca.FAMILIAS else d for d in des}
 
 
-def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, clases=True, grupo=None, seccion=None, tipos=None, finos_avanzados=False):
+def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, clases=True, grupo=None, seccion=None, tipos=None, finos_avanzados=False, lados=lambda v: ()):
     """Tipo, Tamaño (uno por familia), Designación (lista viva) y Clase (si la familia tiene). `defectos`: valores
-    iniciales (lo recordado); `automatico`: el tamaño puede ser «Automático» (según la cara); `tipos(v)`: lista viva de tipos."""
+    iniciales (lo recordado); `automatico`: el tamaño puede ser «Automático» (según la cara); `tipos(v)`: lista viva de tipos; `lados(v)`: de qué
+    lado es la rosca (ver `_clases_del_lado`)."""
     sc = _sc()
     defecto = defectos.get(clave_tipo) or ("iso_metrica" if "iso_metrica" in familias else next(iter(familias)))
     campos = [OpcionesVivas(clave_tipo, "Tipo de rosca", tipos, defecto, visible_si=visible, grupo=grupo, seccion=seccion) if tipos else
@@ -695,7 +707,8 @@ def _campos_rosca(clave_tipo, familias, visible, defectos, automatico=False, cla
         defecto = defectos.get(f"tam_{fam}") or ("auto" if automatico else _tamano_inicial(fam, tams))
         tamanos.append(Opciones(f"tam_{fam}", "Tamaño", opciones, defecto=defecto, visible_si=de_fam, grupo=grupo, seccion=seccion))
         if clases and fam in _CLASES:
-            clase_por_fam.append(Opciones(f"clase_{fam}", "Clase", _CLASES[fam], defecto=defectos.get(f"clase_{fam}", "auto"),
+            clase_por_fam.append(OpcionesVivas(f"clase_{fam}", "Clase", lambda v, fam=fam: _clases_del_lado(fam, lados(v)),
+                                          defectos.get(f"clase_{fam}", "auto"),
                                           grupo=grupo, seccion=seccion, avanzado=finos_avanzados, visible_si=lambda v, fam=fam, de_fam=de_fam: de_fam(v) and
                                           clases(v) if callable(clases) else de_fam(v)))
     des = OpcionesVivas(f"des_{clave_tipo}", "Designación", lambda v: _lista_designaciones(v, clave_tipo, automatico),
@@ -928,7 +941,7 @@ class Agujero(Comando):
             Opciones("ajuste", "Ajuste", {"fino": "Cercano (serie fina)", "normal": "Normal (serie media)",
                                           "grueso": "Holgado (serie gruesa)"}, defecto="normal", seccion=fo,
                      visible_si=r("holgura"), ayuda="Diámetro del agujero de paso según ISO 273."),
-            *_campos_rosca("tipo_rosca", _familias(conicas=False, interior=True), r("cosmetica"), {}, clases=modelada, seccion=fo),
+            *_campos_rosca("tipo_rosca", _familias(conicas=False, interior=True), r("cosmetica"), {}, clases=modelada, seccion=fo, lados=lambda v: {True}),
             *_campos_rosca("tipo_conica", _familias(conicas=True), r("conico"), {}, clases=False, seccion=fo),
             Info("info_rosca", "Detalle de rosca", self._info, visible_si=r("holgura", "cosmetica", "conico"), seccion=fo,
                  compacta=True),
@@ -1160,7 +1173,7 @@ class Rosca(Comando):
                 Expresion("longitud", "Longitud", "10 mm", visible_si=lambda v: not v.get("largo_completo"), avanzado=True),
                 Personalizado("biblioteca", "Biblioteca", self._fila_biblioteca, avanzado=True),
                 *_campos_rosca("tipo_rosca", _familias(), lambda v: True, recuerdo, automatico=True, finos_avanzados=True,
-                               tipos=lambda v: _tipos_rosca(v, ctx)),
+                               tipos=lambda v: _tipos_rosca(v, ctx), lados=lambda v: _lados_de(v, ctx)),
                 Info("info_rosca", "Detalle de rosca", self._info, compacta=True),
                 Opciones("mano", "Dirección", {"derecha": "Mano derecha", "izquierda": "Mano izquierda"}, avanzado=True),
                 Casilla("recordar", "Recordar tamaño", bool(recuerdo), avanzado=True),
