@@ -95,7 +95,8 @@ def test_sin_instalador_comprobable_no_hay_descarga(cambio, tmp_path):
 
 
 @pytest.mark.parametrize("respuesta", [b"{roto", b"[]", b"{}", b"x" * (act.TOPE_JSON + 1), b"[" * 100_000,
-                                       urllib.error.URLError("sin red"), TimeoutError("lento")])
+                                       urllib.error.URLError("sin red"), TimeoutError("lento")],
+                         ids=["rota", "lista", "vacia", "enorme", "anidada", "sin_red", "lenta"])   # cortos: Windows corta en 32 767
 def test_respuesta_rara_o_sin_red(red, respuesta):
     red["api"] = respuesta
     with pytest.raises(act.ErrorActualizacion):

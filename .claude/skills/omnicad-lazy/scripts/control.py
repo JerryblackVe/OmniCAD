@@ -487,12 +487,13 @@ def main():
     lineas.append(f"RESULTADO: {resultado} ({avisos} avisos)")
     texto = "\n".join(lineas)
     (pieza.parent / "control_resultado.txt").write_text(texto, encoding="utf-8")
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(texto)
     sys.exit(1 if fallas else 2 if sin_comprobar else 0)
 
 
 if __name__ == "__main__":
+    for salida_texto in (sys.stdout, sys.stderr):       # en Windows no escriben UTF-8 solos
+        salida_texto.reconfigure(encoding="utf-8", errors="replace")
     try:
         main()
     except (AttributeError, IndexError, KeyError, TypeError, ValueError, OSError, subprocess.TimeoutExpired) as e:
