@@ -2252,3 +2252,12 @@ def test_p704_herramienta_para_agentes(activar):
     assert len(sesion.doc.estado_final.cuerpos) == 4
     r = _falla(sesion, "plugin_patrones_pro__pattern", objects=[caja], pattern="circular")
     assert "eje" in str(r), r
+
+
+def test_p682_la_flecha_salta_de_a_un_milimetro():
+    _donde, mover = P._asa_distancia("cantidad", "distancia", lambda _v: (1, 0, 0))
+    valores = {"patron": "rectangular", "cantidad": 3, "distancia": "20 mm", "_mm_por_pixel": 0.3}
+    assert mover(87.53, valores)["distancia"] == round(mover(87.53, valores)["distancia"])
+    cerca = mover(87.53, {**valores, "_mm_por_pixel": 0.01})["distancia"]
+    assert cerca == round(cerca, 1)
+    assert mover(-1000, valores)["distancia"] == 1.0

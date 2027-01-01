@@ -1752,7 +1752,8 @@ def _asa_distancia(cuenta, medida, direccion, segunda=False):
 
     def mover(m, v):
         signo, factor, lado, margen = escala(v)
-        return {medida: round(signo * max(0.1, (lado * m - margen) / factor), 2)}
+        paso = 1.0 if _px(v) > 0.02 else 0.1      # P-682: de a 1 mm; de a 0,1 con el zoom muy cerca (1 mm = 50 px o más)
+        return {medida: round(signo * max(paso, round((lado * m - margen) / factor / paso) * paso), 2)}
 
     return donde, mover
 
