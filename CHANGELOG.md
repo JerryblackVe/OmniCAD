@@ -9,6 +9,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
+- **Cortar y unir:** si la pieza no tiene caras planas, como una esfera, salen botones para elegir el corte: de arriba, de frente o de costado.
+- **Plugins con flechas:** si al cambiar un valor una flecha queda fuera de la pantalla, la vista se aleja sola hasta mostrarla.
 - **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
 - **Avisos de impresión:** Vaciado avisa si la pared es muy fina y ofrece una que sale; Empalme avisa si el borde redondo apoya en la cama y ofrece un chaflán.
 - **Render:** «Foto de la pieza» saca en un clic una imagen lista para publicar; un marco muestra qué va a entrar en la foto; hay vistas de frente, de arriba, de la derecha e isométrica, y se guarda también en JPG.

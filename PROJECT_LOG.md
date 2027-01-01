@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · P-697 y P-700 (parte), aprobadas por Gerardo («SI»).** Planos de origen si no hay caras planas; `seguir_asas` aleja la vista. test_manipuladores.py. test_b173: el volumen esperado era el error de OpenCascade (3,986e6; la malla da 4,060e6). Sin Windows.
 - **2027-01-01 · B-2622 y P-749, medidas.** `nucleo/medida_tramos.py` integra tramo por tramo (600 a 4000 tramos: hasta −23 % → 0). Al integrar apareció −43 % en splines de grado 3 con más de 500 tramos: corregido con su prueba. `revolve` con pared fina. Altas B-2625, B-2626, P-750.
 - **2027-01-01 · Restos de plugins.** P-684 (Patrones PRO 1.19.0, SDK 1.92), B-2572 (Cortar y unir) y B-2581 (Trazador 1.4.7). P-697 y P-700 con muestra. Sin Windows.
 - **2027-01-01 · B-2566, pared fina en curvas libres.** Si el desfase normal falla, `banda_cerrada` corta el plano con las curvas desfasadas. 144 de 144 combinaciones (antes 31). Prueba `test_b2566_pared_fina_curvas_libres.py`. Trazados ultra: hasta 24 s. Falta verlo en la ventana.
