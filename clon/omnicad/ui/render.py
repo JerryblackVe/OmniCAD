@@ -2233,6 +2233,7 @@ class VentanaRender(QMainWindow):
                                       if d.get("calcomania")]        # las imágenes de referencia no se renderizan
         self.seleccion = [c for c in self.seleccion if c in self.lienzo.objetos]
         self._resaltar()
+        self._t_miniatura.start()           # P-667: el diseño cambió, la vista previa también
 
     def _refrescar_previa_aspecto(self):
         """Traduce la previa compartida de Aspecto a las propiedades que dibuja el lienzo de Renderizar."""

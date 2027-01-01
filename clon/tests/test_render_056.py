@@ -413,3 +413,14 @@ def test_una_preferencia_rota_no_impide_saber_la_forma_de_la_foto(ventana, tmp_p
     ajustes.setValue("render/tamano", "cualquier cosa")
     ventana.prefs = type("P", (), {"q": ajustes})()
     assert ventana._marco_recordado() == pytest.approx(16 / 9)
+
+
+def test_la_miniatura_sigue_los_cambios_del_diseno(ventana, monkeypatch):
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: False)
+    ventana.mostrar_escena()
+    QTest.qWait(600)
+    antes = ventana.panel_escena.miniatura.pixmap().toImage()
+    _llamar(ventana.sesion, "create_cylinder", diameter=8, height=30, x=25)
+    ventana.actualizar()
+    QTest.qWait(600)
+    assert ventana.panel_escena.miniatura.pixmap().toImage() != antes
