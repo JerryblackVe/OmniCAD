@@ -176,3 +176,18 @@ def test_volver_a_renderizar_repite_el_motor_y_guarda_un_archivo_nuevo(ventana, 
     assert (tmp_path / "foto_3.png").is_file() and (tmp_path / "foto_2.png").read_bytes() == b"ajeno"
     ventana.renderizar(64, 48, "gl", 1)
     assert ventana.volver_a_renderizar(len(ventana.renders) - 1)["ruta"] is None and motores[-1] == "gl"
+
+
+def test_la_camara_de_la_api_no_acepta_una_distancia_absurda_y_encuadra_para_el_tamano_pedido(ventana):
+    """B-2529: distance=1e12 dejaba la imagen vacía sin aviso y el encuadre 16:9 cortaba la pieza en una vertical."""
+    s = ventana.sesion
+    assert api.llamar(s, "set_render_camera", {"distance": 1e12})["error_kind"] == "INVALID_ARGUMENTS"
+    assert "render" not in s.doc.espacios
+    for distancia, palabra in ((3000, "diminuta"), (5, "cortada")):
+        r = api.llamar(s, "set_render_camera", {"distance": distancia})
+        assert r["ok"] and palabra in " ".join(r["avisos"]), r
+    _llamar(s, "set_render_scene", ground=False, shadows=False, background="color", background_color=[0, 0, 0])
+    _llamar(s, "set_render_camera", view="front")
+    img = np.asarray(Image.open(io.BytesIO(_bytes(_llamar(s, "render_image", width=100, height=400)))).convert("RGB"))
+    columnas = np.nonzero((img.astype(int).sum(axis=2) > 30).any(axis=0))[0]
+    assert 0 < columnas[0] and columnas[-1] < 99, columnas[[0, -1]]

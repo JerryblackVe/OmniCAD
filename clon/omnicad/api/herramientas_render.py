@@ -14,7 +14,8 @@ from ..nucleo import render_cpu as rc
 from ..timeline.ops_ensamblar import cuerpos_ocultos
 from ..timeline.ops_insertar import calcomanias_vigentes
 from .errores import error
-from .herramientas_inspeccion import _VISTAS, _camara, _con_analisis, _cuerpos, _es_malla, _esquinas, _objetos_render
+from .herramientas_inspeccion import (_VISTAS, _camara, _con_analisis, _cuerpos, _distancia, _es_malla, _esquinas,
+                                      _objetos_render)
 from .registro import Imagen, herramienta
 
 
@@ -176,12 +177,31 @@ def set_render_camera(sesion, view: Literal["iso", "front", "back", "top", "bott
     """
     datos = _datos(sesion)
     escena = rc.escena_normalizada(datos.get("escena"))
-    cam, vista = (None, None) if clear else _encuadrar(
-        escena, _cajas(_cuerpos_del_render(sesion, bodies)), 16 / 9, view, direction, distance)
+    cam, vista = None, None
+    if not clear:
+        cuerpos = _cuerpos_del_render(sesion, bodies)
+        cajas = _cajas(cuerpos)
+        cam, vista = _encuadrar(escena, cajas, 16 / 9, view, direction, distance)
+        if distance is None:
+            # Encuadre automático: `render_image` lo repite para la forma de cada imagen (B-2529). [] = todos.
+            cam["auto"] = [c.id for c in cuerpos] if bodies else []
+        else:
+            _revisar_distancia(sesion, distance, _encuadrar(escena, cajas, 16 / 9, view, direction)[0]["distancia"])
     datos["escena"] = {**(datos.get("escena") or {}), **escena}
     datos["camara"] = cam
     sesion.doc.espacios["render"] = datos
     return {"camera": cam, "view": vista}
+
+
+def _revisar_distancia(sesion, distancia, justa):
+    """`justa`: la del encuadre automático, que deja la pieza entera con un 6 % de margen."""
+    if distancia > 1000 * justa:
+        raise error("INVALID_ARGUMENTS", f"Con distance={distancia:g} mm la pieza no se vería.",
+                    f"El encuadre automático usa {justa:.0f} mm: omití distance o pasá un valor cercano.")
+    if distancia > 20 * justa:
+        sesion.avisar(f"La pieza se va a ver diminuta: el encuadre automático usa {justa:.0f} mm.")
+    elif distancia < justa / 1.06:
+        sesion.avisar(f"La pieza puede quedar cortada: para que entre entera hacen falta unos {justa:.0f} mm.")
 
 
 def _reducir(rgba, width, height, transparente):
@@ -270,6 +290,11 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     cam = datos["camara"]
     if not cam or view is not None or direction is not None:
         cam, _ = _encuadrar(escena, cajas, ancho_muestra / alto_muestra, view, direction)
+    elif cam.get("auto") is not None:
+        elegidas = [caja for cid, caja in cajas.items() if caja and (not cam["auto"] or cid in cam["auto"])]
+        distancia, centro = _distancia(np.asarray(cam["R"], float), _esquinas(elegidas or [c for c in cajas.values() if c]),
+                                       ancho_muestra / alto_muestra, rc.focal_a_fov(escena["focal"]))
+        cam = {**cam, "distancia": distancia, "objetivo": [float(x) for x in centro]}
     cam = {**cam, "fov": rc.focal_a_fov(escena["focal"]), "ortografica": escena["camara"] == "ortografica"}
     objetos = _objetos_render(sesion, cuerpos, cam, alto_muestra, cajas)
     if not objetos:
