@@ -446,6 +446,10 @@ class Comando:
         """Referencia propia del comando para lo tocado en el navegador, o None (se usa la de siempre)."""
         return None
 
+    def sin_resalte_de(self, valores, clave):
+        """True si, con estos valores, lo elegido en `clave` no se resalta en la vista."""
+        return False
+
     def dibujo_ayuda(self, v):
         """P-462: clave del dibujito que acompaña a la ayuda «?» según los valores (ver `ui/ayuda_dibujos`), o None."""
         return None
@@ -2337,6 +2341,8 @@ class PanelComando(QFrame):
             self._programar()
 
     def _limpiar(self, campo):
+        if campo.maximo == 1:
+            self.comando.al_reordenar(self, campo.clave, [])
         self.valores[campo.clave] = []
         self._refrescar_seleccion()
         self._activar(campo)
@@ -2563,7 +2569,8 @@ class PanelComando(QFrame):
         self._previa_aislada = False     # otra selección es otra geometría: la próxima previa vuelve a ensayarse aislada
         prims = []
         for c in self.campos:
-            if isinstance(c, Seleccion) and self._visible(c) and not c.sin_resalte:
+            if isinstance(c, Seleccion) and self._visible(c) and not c.sin_resalte \
+                    and not self.comando.sin_resalte_de(self.valores, c.clave):
                 for h in self.valores.get(c.clave) or []:
                     dibujo = h.get("dibujo") or []
                     if c.solo_contorno:

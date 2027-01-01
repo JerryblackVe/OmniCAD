@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QTab
 
 from ...nucleo.analisis import TABLA_MATERIALES as MATERIALES
 from ...nucleo import impresion
+from ...nucleo import referencias as refs_n
 from ...nucleo import solidos_modificar as sm
 from ...timeline import enganche, entidades as ent
 from ...timeline.operaciones import OPERACIONES_COMBINAR, OpCombinar, espesor_plastico
@@ -1007,6 +1008,29 @@ def _punto_clic(v):
     return [float(x) for x in v["pivote_xyz"]] if v.get("pivote_xyz") is not None else None
 
 
+def _pose_libre(ctx, v, E):
+    """(R, t) del movimiento libre de la tarjeta, como lo calcula `OpMover`: un punto x del original se ve en
+    R·(x - pivote) + pivote + t."""
+    import numpy as np
+
+    from ...timeline.ops_modificar import _matriz_rotacion
+    R = np.identity(3)
+    for i, k in enumerate(("rx", "ry", "rz")):
+        R = _matriz_rotacion(np.zeros(3), E[i], evaluar_o_cero(ctx, v.get(k), ANGULO))[:3, :3] @ R
+    return R, E.T @ np.array([evaluar_o_cero(ctx, v.get(k)) for k in ("dx", "dy", "dz")])
+
+
+def _compensar_pivote(panel, E, antes, despues):
+    """Al cambiar el punto de giro (coordenadas del original) con la pieza girada, corrige la distancia para que la
+    pieza no salte. Sin giro no toca nada."""
+    import numpy as np
+    R, t = _pose_libre(panel.ctx, panel.valores, E)
+    salto = (np.identity(3) - R) @ (antes - despues)
+    if float(np.linalg.norm(salto)) > 1e-7:
+        d = E @ (t + salto)
+        panel.set_valores({k: f"{round(float(x), 6) + 0.0:.12g} mm" for k, x in zip(("dx", "dy", "dz"), d, strict=True)})
+
+
 def _clase_pivote_arrastrable():
     """Asa del pivote de «Definir punto de giro» (P-459): se arrastra sobre el plano de la vista y se engancha a las
     esquinas, puntos medios y centros de cara de los cuerpos cercanos (los de Agujero)."""
@@ -1035,7 +1059,7 @@ def _clase_pivote_arrastrable():
             if float(np.linalg.norm(q - self.punto)) > 1e-6 or len(resalte) != len(getattr(g, "_resalte_pivote", [])):
                 self.punto = np.asarray(q, float)
                 g._resalte_pivote = resalte
-                g.panel.valores["pivote_xyz"] = [float(x) for x in q]
+                self.al_punto(g.panel, self.punto)
                 g.panel._programar()
                 g.redibujar()
 
@@ -1059,7 +1083,7 @@ def _clase_pivote_arrastrable():
             q = nuevos.get("pivote_xyz")
             if q is not None:
                 self.punto = np.asarray(q, float)
-                g.panel.valores["pivote_xyz"] = [float(x) for x in q]       # sin campo propio: no hay nada que mostrar
+                self.al_punto(g.panel, self.punto)       # sin campo propio: no hay nada que mostrar
                 g.panel._programar()
             return {}
 
@@ -1155,6 +1179,8 @@ class MoverCopiar(Comando):
     def al_cambiar(self, panel, clave):
         if clave == "objeto":
             panel._pintar_filas()          # el botón vacío dice qué se elige en ese modo («Elegir componente»)
+        if clave in ("definir_pivote", "tipo"):
+            panel._refrescar_seleccion()
         # P-709: con la pieza ya elegida, en «Trasladar» el clic siguiente da la dirección (como el eje en «Rotar»),
         # no suma otro cuerpo
         if clave == "tipo" and panel.valores.get("tipo") == "traslacion" and panel.valores.get("cuerpos"):
@@ -1174,6 +1200,21 @@ class MoverCopiar(Comando):
         for k, x in zip("xyz", punto, strict=True):
             panel.set_valor(k, f"{round(float(x), 4) + 0.0:g} mm")
         panel._posicion_puesta = [v.get(k) for k in "xyz"]
+
+    def sin_resalte_de(self, v, clave):
+        """Eligiendo el punto de giro no se pinta lo elegido en su lugar original: la pieza está en otro."""
+        return clave == "cuerpos" and v.get("tipo") == "libre" and bool(v.get("definir_pivote"))
+
+    def al_reordenar(self, panel, clave, nueva):
+        """Cambiar el «Punto de giro» con la pieza girada no la hace saltar."""
+        if clave != "pivote" or panel.valores.get("tipo") != "libre":
+            return
+        try:
+            antes, despues = (self._pivote_de(panel.ctx, dict(panel.valores, pivote=h))
+                              for h in (panel.valores.get("pivote"), nueva))
+            _compensar_pivote(panel, self._ejes_de(panel.ctx, panel.valores), antes, despues)
+        except Exception:  # noqa: BLE001 — una referencia rota la dice el paso al calcularse
+            log.debug("punto de giro de Mover", exc_info=True)
 
     def dibujo_ayuda(self, v):
         return v.get("tipo") or "libre"      # P-462: el «?» muestra el dibujito del tipo elegido
@@ -1291,12 +1332,114 @@ class MoverCopiar(Comando):
     def ajustar_hit(self, campo, hit, ctx, visor):
         """En «Componentes», tocar un cuerpo en la vista elige su componente."""
         panel = getattr(ctx.ventana, "panel", None)
+        if campo.clave in ("pivote", "origen", "destino", "eje", "marco", "direccion") and panel is not None:
+            return self._hit_del_original(hit, ctx, visor, self._ids_objetivo(ctx, panel.valores))
         if campo.clave != "cuerpos" or panel is None or panel.valores.get("objeto") != "componentes":
             return hit
         cuerpo = ctx.estado.cuerpos.get(hit["ref"].get("cuerpo"))
         if cuerpo is None or cuerpo.componente not in ctx.estado.componentes:
             return hit
         return hit_desde_ref({"tipo": "componente", "componente": cuerpo.componente}, ctx.estado)
+
+    @staticmethod
+    def _hit_del_original(hit, ctx, visor, movidos):
+        """Tocar la pieza que la vista previa corrió da una referencia armada donde se ve; el paso la busca en el
+        original. El movimiento no reordena la topología: vale la del mismo número en el original."""
+        ref = hit.get("ref") or {}
+        cid = ref.get("cuerpo")
+        if cid not in movidos or "indice" not in ref:
+            return None
+        forma = ctx.estado.cuerpos[cid].forma
+        subs = refs_n.subformas(forma, ref["tipo"])
+        if visor._formas.get(cid) is forma or len(subs) != ref["de"]:
+            return None
+        return dict(hit, ref=refs_n.referencia(cid, subs[ref["indice"]], forma))
+
+    @staticmethod
+    def _ejes_de(ctx, v):
+        """Ejes X, Y, Z (filas) sobre los que se miden distancias y giros: los mismos que `OpMover._ejes_marco`."""
+        import numpy as np
+
+        from ...timeline import entidades as ent
+        from .. import manipuladores as mp
+        tipo = v.get("tipo")
+        if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
+            try:
+                pl = ent.como_plano(mp.entidad(v["marco"][0], ctx.estado))
+                return np.array([pl.u, pl.v, pl.normal], float)
+            except Exception:  # noqa: BLE001 — marco inválido: la tríada sigue en los ejes del diseño
+                pass
+        elif v.get("ejes_pieza") and v.get("objeto") == "componentes" and tipo in ("libre", "traslacion") and not v.get("direccion"):
+            from ...timeline.ops_modificar import ejes_de_componente        # B8: ejes del componente elegido
+            return ejes_de_componente(ctx.estado, next(iter(_duenos(ctx.estado, v)), None))
+        elif _ejes_principales_validos(v) and _cuerpos(v):        # P-437: ejes principales de la pieza
+            try:
+                return _ejes_principales(ctx.estado.cuerpos[_cuerpos(v)[0]].forma)
+            except Exception:  # noqa: BLE001 — malla o sin masa: la tríada sigue en los ejes del diseño
+                pass
+        return np.identity(3)
+
+    def _formas_elegidas(self, ctx, v):
+        """Lo que se mueve: los cuerpos enteros o, con «Caras» y «Objetos del boceto», lo elegido."""
+        if v.get("objeto") in ("caras", "bocetos"):
+            return [h["forma"] for h in v.get(v.get("objeto")) or [] if h.get("forma") is not None]
+        return [ctx.estado.cuerpos[c].forma for c in self._ids_objetivo(ctx, v)]
+
+    def _centro_de(self, ctx, v):
+        """B-1189: centro de la caja de todo lo elegido, en su lugar original."""
+        import numpy as np
+
+        from ...nucleo import geometria as geo
+        cajas = []
+        for forma in self._formas_elegidas(ctx, v):
+            try:
+                caja = geo.caja_envolvente(forma)
+            except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta
+                caja = None
+            if caja:
+                cajas.append(np.array(caja, float))
+        if not cajas:
+            return np.zeros(3), cajas
+        return (np.min([c[0] for c in cajas], axis=0) + np.max([c[1] for c in cajas], axis=0)) / 2, cajas
+
+    def _pivote_de(self, ctx, v):
+        """El punto de giro vigente, en coordenadas del original: el elegido, el arrastrado o el centro."""
+        import numpy as np
+
+        from ...timeline import entidades as ent
+        from .. import manipuladores as mp
+        if v.get("pivote"):
+            return np.asarray(ent.como_punto_centro(mp.entidad(v["pivote"][0], ctx.estado), ctx.estado), float)
+        arrastrado = _punto_clic(v)
+        return np.asarray(arrastrado, float) if arrastrado is not None else self._centro_de(ctx, v)[0]
+
+    def _asa_pivote(self, ctx, v, E, pivote, R, t):
+        """El asa del punto de giro (P-459), con todo donde se ve la pieza AHORA: el punto, los enganches de lo que se
+        mueve (con «Crear copia», también los del original, que sigue ahí) y lo que se guarda, en el original."""
+        import numpy as np
+        movidas = self._formas_elegidas(ctx, v)
+        quietas = [c.forma for c in ctx.estado.cuerpos.values() if v.get("copiar") or all(c.forma is not f for f in movidas)]
+
+        def puntos(formas):
+            for forma in formas[:12]:      # P-487: de cualquier cuerpo; shortcut: 12 por grupo, subir si falta
+                try:
+                    yield from _puntos_giro_cuerpo(forma)
+                except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
+                    continue
+        cands = [*puntos(quietas), *((R @ (p - pivote) + pivote + t, tp, None if n is None else [R @ x for x in n])
+                                     for p, tp, n in puntos(movidas))]
+
+        def al_punto(panel, q):
+            vals = panel.valores
+            antes = self._pivote_de(panel.ctx, vals)
+            giro, corre = _pose_libre(panel.ctx, vals, E)
+            nuevo = giro.T @ (np.asarray(q, float) - antes - corre) + antes
+            vals["pivote_xyz"] = [float(x) for x in nuevo]
+            _compensar_pivote(panel, E, antes, nuevo)
+        asa = _clase_pivote_arrastrable()("pivote", pivote + t, (0.0, 0.0, 1.0), lambda q: {"pivote_xyz": q},
+                                          candidatos=[(p, tp) for p, tp, _n in cands], normales=[n for _p, _t, n in cands])
+        asa.al_punto, asa.sigue_mouse = al_punto, not v.get("pivote_fijo")
+        return asa
 
     def construir(self, v, ctx):
         por_caras, por_bocetos = v.get("objeto") == "caras", v.get("objeto") == "bocetos"
@@ -1324,8 +1467,7 @@ class MoverCopiar(Comando):
                 raise ErrorComando("Indicá una distancia o un ángulo, no cero.")
         p = {k: v.get(k) for k in ("tipo", "dx", "dy", "dz", "rx", "ry", "rz", "distancia", "angulo", "x", "y", "z",
                                     "copiar", "ligera")}
-        p["pivote_xyz"] = _punto_clic(v) if v.get("tipo") == "libre" and not v.get("pivote") and not por_caras \
-            and not por_bocetos else None
+        p["pivote_xyz"] = _punto_clic(v) if v.get("tipo") == "libre" and not v.get("pivote") else None
         p.update(cuerpos=[] if por_caras or por_bocetos else _cuerpos(v), caras=refs(v, "caras") if por_caras else [],
                  bocetos=enteros, curvas_boceto=refs(v, "bocetos") if por_bocetos and not enteros else [],
                  ligera=bool(v.get("ligera")) and not por_caras, pivote=ref1(v, "pivote"), direccion=ref1(v, "direccion"), eje=ref1(v, "eje"),
@@ -1388,7 +1530,7 @@ class MoverCopiar(Comando):
     def manipuladores(self, ctx, v):
         """Las asas de `_asas` más el fantasma del original y la regla en vivo (P-454)."""
         asas = self._asas(ctx, v)
-        if not asas or v.get("tipo") not in ("libre", "traslacion", "rotacion"):
+        if not asas or v.get("tipo") not in ("libre", "traslacion", "rotacion") or self.sin_resalte_de(v, "cuerpos"):
             return asas
         import numpy as np
 
@@ -1474,36 +1616,13 @@ class MoverCopiar(Comando):
         if not ids and not sueltas:
             return []
         L = lambda k: evaluar_o_cero(ctx, v.get(k))  # noqa: E731
-        cajas = []
-        for forma in [ctx.estado.cuerpos[c].forma for c in ids] + sueltas:
-            try:
-                caja = geo.caja_envolvente(forma)
-            except Exception:  # noqa: BLE001 — cuerpos de malla: sin caja exacta
-                caja = None
-            if caja:
-                cajas.append(np.array(caja, float))
-        # B-1189: centro de la caja de todo lo elegido (un cuerpo, varios o un componente)
-        centro = (np.min([c[0] for c in cajas], axis=0) + np.max([c[1] for c in cajas], axis=0)) / 2 if cajas else np.zeros(3)
+        centro, cajas = self._centro_de(ctx, v)
         if (arrastrado := _punto_clic(v)) is not None:        # P-459: el punto de giro arrastrado
             centro = np.asarray(arrastrado, float)
         tipo = v.get("tipo")
         # sin imán ni freno para caras y curvas: engancharían contra el cuerpo del que salen
         imanes = _imanes_otros_cuerpos(ctx, ids, mp, geo) if ids and tipo in ("libre", "traslacion") else []
-        E = np.identity(3)                  # P-458: ejes de la selección (plano o cara plana), como la tríada de Fusion
-        if v.get("marco") and tipo in ("libre", "traslacion") and not v.get("direccion"):
-            try:
-                pl = ent.como_plano(mp.entidad(v["marco"][0], ctx.estado))
-                E = np.array([pl.u, pl.v, pl.normal], float)
-            except Exception:  # noqa: BLE001 — marco inválido: la tríada sigue en los ejes del diseño
-                pass
-        elif v.get("ejes_pieza") and v.get("objeto") == "componentes" and tipo in ("libre", "traslacion") and not v.get("direccion"):
-            from ...timeline.ops_modificar import ejes_de_componente        # B8: ejes del componente elegido
-            E = ejes_de_componente(ctx.estado, next(iter(_duenos(ctx.estado, v)), None))
-        elif _ejes_principales_validos(v) and _cuerpos(v):        # P-437: ejes principales de la pieza
-            try:
-                E = _ejes_principales(ctx.estado.cuerpos[_cuerpos(v)[0]].forma)
-            except Exception:  # noqa: BLE001 — malla o sin masa: la tríada sigue en los ejes del diseño
-                pass
+        E = self._ejes_de(ctx, v)           # P-458: ejes de la selección, como la tríada de Fusion
         freno = None          # P-706: las piezas se frenan al tocarse (solo corridas, sin giro)
         if imanes and cajas and np.allclose(E, np.identity(3)) and not any(L(k) for k in ("rx", "ry", "rz")):
             freno = ((np.min([x[0] for x in cajas], axis=0), np.max([x[1] for x in cajas], axis=0)),
@@ -1531,16 +1650,7 @@ class MoverCopiar(Comando):
             if v.get("definir_pivote") and e is None:      # P-459: el punto de giro se arrastra con imán
                 for a in asas:
                     a.inerte = True       # B-1193: mientras se define el giro, solo se mueve el punto de giro
-                cands = []
-                for cuerpo in list(ctx.estado.cuerpos.values())[:12]:      # P-487: de cualquier cuerpo; shortcut: 12 cuerpos, subir si falta
-                    try:
-                        cands += _puntos_giro_cuerpo(cuerpo.forma)
-                    except Exception:  # noqa: BLE001 — un cuerpo sin enganches no frena a los demás
-                        continue
-                asa = _clase_pivote_arrastrable()("pivote", pivote, (0.0, 0.0, 1.0),     # primero: gana el empate con la esfera
-                                                  lambda q: {"pivote_xyz": q}, candidatos=[(p, t) for p, t, _n in cands],
-                                                  normales=[n for _p, _t, n in cands])
-                asa.sigue_mouse = not v.get("pivote_fijo")
+                asa = self._asa_pivote(ctx, v, E, np.asarray(pivote, float), *_pose_libre(ctx, v, E))     # primero: gana el empate con la esfera
                 asas.insert(0, asa)
             else:
                 v.pop("pivote_fijo", None)      # al salir de «Definir punto de giro», la próxima vez el punto vuelve a seguir al mouse
