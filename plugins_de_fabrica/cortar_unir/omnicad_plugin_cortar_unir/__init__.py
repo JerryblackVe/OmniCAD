@@ -125,12 +125,12 @@ class CortarUnir(Operacion):
     def ejecutar(self, estado, ctx):
         pid, pieza = _pieza(estado, self.p["pieza"])
         punto, normal = _plano_de_corte(estado, self.p["corte"])
-        punto = punto + normal * ctx.evaluar(self.p["posicion"])
+        punto = punto + normal * _medida(ctx, self.p, "posicion")
         try:
-            res = motor.dividir(pieza.forma, punto, normal, self.p["tipo"], ctx.evaluar(self.p["ancho"]),
-                                ctx.evaluar(self.p["profundidad"]), ctx.evaluar(self.p["holgura"]), self.p["cantidad"],
+            res = motor.dividir(pieza.forma, punto, normal, self.p["tipo"], _medida(ctx, self.p, "ancho"),
+                                _medida(ctx, self.p, "profundidad"), _medida(ctx, self.p, "holgura"), self.p["cantidad"],
                                 _puntos(estado, self.p["puntos"]), _conector(estado, self.p["tipo"], self.p["conector"], pid),
-                                self.p["invertir"], ctx.evaluar(self.p["distancia"]), self.p["version_calculo"])
+                                self.p["invertir"], _medida(ctx, self.p, "distancia"), self.p["version_calculo"])
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
         pedazos = aplicar_resultado(estado, ctx, self.id, res.semi, "cortar", objetivo=pid)     # queda la parte A
@@ -171,10 +171,10 @@ class UnirPiezas(Operacion):
         if self.p["invertir"]:
             con_saliente, con_hueco = con_hueco, con_saliente
         try:
-            res = motor.unir_piezas(con_saliente[1].forma, con_hueco[1].forma, self.p["tipo"], ctx.evaluar(self.p["ancho"]),
-                                    ctx.evaluar(self.p["profundidad"]), ctx.evaluar(self.p["holgura"]), self.p["cantidad"],
+            res = motor.unir_piezas(con_saliente[1].forma, con_hueco[1].forma, self.p["tipo"], _medida(ctx, self.p, "ancho"),
+                                    _medida(ctx, self.p, "profundidad"), _medida(ctx, self.p, "holgura"), self.p["cantidad"],
                                     _puntos(estado, self.p["puntos"]), _conector(estado, self.p["tipo"], self.p["conector"], con_saliente[0], con_hueco[0]),
-                                    ctx.evaluar(self.p["distancia"]), self.p["version_calculo"])
+                                    _medida(ctx, self.p, "distancia"), self.p["version_calculo"])
         except motor.ErrorMotor as exc:
             raise ErrorOperacion(str(exc)) from exc
         for herramienta, operacion, objetivo in ((res.unir_A, "unir", con_saliente[0]), (res.cortar_A, "cortar", con_saliente[0]),
@@ -184,6 +184,18 @@ class UnirPiezas(Operacion):
         _sueltas(estado, self.id, res, {c.nombre for _k, c in estado.cuerpos.items()})
         for aviso in res.avisos:
             ctx.aviso(aviso)
+
+
+def _medida(ctx, p, clave):
+    """P-688: la medida `clave` ya evaluada; si no es un número, el error dice en qué campo."""
+    try:
+        return ctx.evaluar(p[clave])
+    except Exception:      # noqa: BLE001  (expresión vacía o con un nombre que no existe)
+        raise ErrorOperacion(f"{_NOMBRES_MEDIDA[clave]}: escribí un número o un parámetro.", campo=clave) from None
+
+
+_NOMBRES_MEDIDA = {"ancho": "Ancho", "profundidad": "Profundidad", "holgura": "Holgura", "posicion": "Posición",
+                   "distancia": "Separación"}
 
 
 def _sueltas(estado, op_id, res, usados):

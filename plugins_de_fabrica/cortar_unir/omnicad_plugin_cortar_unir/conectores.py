@@ -139,7 +139,7 @@ def _lengueta(w, d, g, _extra):
                   radio=w + g, orientado=True, avisos=avisos)    # la mitad de su largo: así la pared mínima vale en toda la lengüeta
 
 
-def _bayoneta(w, d, g, _extra):
+def _bayoneta(w, d, g, _extra, version):
     """Perno con 3 levas que entra por 3 canales con la pieza girada GIRO_BAYONETA° y traba al alinearla. La cara de abajo de cada leva y el techo de
     la ranura de la otra parte son rampas de ANG_REV: no piden soporte."""
     r, t = w / 2, math.tan(math.radians(ANG_REV))
@@ -151,7 +151,8 @@ def _bayoneta(w, d, g, _extra):
     za = 0.3 * d
     perfil = [(r - 0.2, za), (r + dr, za + rampa), (r + dr, za + rampa + 1.0), (r - 0.2, za + rampa + 1.0)]
     zc = perfil[2][1]
-    gt = max(1.0, math.degrees(g / (r + dr)))
+    # P-688: el giro que deja `g` se mide donde la leva es más angosta (la cara del perno), no en su punta
+    gt = max(1.0, math.degrees(g / (r if version >= 2 else r + dr)))
     levas = [_revolucion(perfil, ARCO_LENGUETA, 120 * i + GIRO_BAYONETA) for i in range(3)]   # ya giradas: alineada = trabada
     canales = [_revolucion([(0, 0), (r + dr + g, 0), (r + dr + g, zc + g), (0, zc + g)], ARCO_LENGUETA + 2 * gt, 120 * i - gt)
                for i in range(3)]
@@ -235,5 +236,5 @@ PUNTUALES = {"clavija_suelta": _tarugo, "clavija_integral": _perno, "iman": _ima
 
 
 def construir(tipo, ancho, prof, holgura, extra=None, version=m.VERSION_CALCULO):
-    extras = (extra, version) if tipo == "propio" else (extra,)
+    extras = (extra, version) if tipo in ("propio", "bayoneta") else (extra,)
     return PUNTUALES[tipo](float(ancho), float(prof), float(holgura), *extras)

@@ -626,6 +626,17 @@ def unir_piezas(forma_a, forma_b, tipo, ancho, prof, holgura, cantidad=2, puntos
                      version)
 
 
+def _ancho_que_entra(caras, fr, pz, ancho):
+    """P-688: el ancho (entero, mm) que deja la pared mínima en el punto más holgado de la sección; 0 si ninguno."""
+    lugar = 0.0
+    for cara in caras:
+        segs = _segmentos(cara, fr)
+        if len(segs):
+            _pu, _pv, dentro, dist, _caja = _cuadricula(segs)
+            lugar = max(lugar, float(dist[dentro].max(initial=0.0)))
+    return max(int(ancho * (lugar - PARED_MIN) / pz.radio), 0)      # el radio crece en proporción al ancho
+
+
 def _otro_lugar(caras, fr, pz, cantidad, probar, intentos=60):
     """Recorre la sección probando de a un conector, de lo más holgado y centrado a lo demás, hasta juntar `cantidad`.
     shortcut: `intentos` puntos por cara, separados entre sí; en una sección enorme puede quedar un rincón sin probar."""
@@ -838,6 +849,8 @@ def _conectar(A0, B0, semi, fr, caras, tipo, ancho, prof, holgura, cantidad, pun
             raise ErrorMotor("Quedaba menos de 1,2 mm de pared: achicá o elegí Puntos.")
         if hubo_salida:
             raise ErrorMotor("No entra: toca un hueco o una pared. Probá con Puntos.")
+        if pz is not None and not elegidos and (hasta := _ancho_que_entra(caras, fr, pz, ancho)) and hasta < ancho:
+            raise ErrorMotor(f"No entra: probá un ancho de hasta {hasta} mm.")
         raise ErrorMotor("Sección muy chica: probá un ancho menor." if not avisos else "Sección muy chica: probá otra medida o posición.")
     if pz is not None:
         avisos.extend(pz.avisos)

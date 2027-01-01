@@ -107,3 +107,22 @@ def test_b2571_el_conector_propio_se_elige_a_la_vista(activo):  # noqa: F811
     from omnicad import sdk
     campos = sdk.COMANDOS_VISUALES["plugin_cortar_unir__cortar_unir_v1"][1]
     assert next(c for c in campos if c[0] == "conector")[3]["a_la_vista"]
+
+
+def test_p688_la_bayoneta_deja_la_holgura_pedida():
+    r = m.dividir(caja(120, 60, 40), (0, 0, 20), (0, 0, 1), "bayoneta", 10, 8, 0.1, 1)
+    assert distancia(r.unir_A, r.B) == pytest.approx(0.1, abs=0.003)
+
+
+def test_p688_dice_el_ancho_que_si_entra():
+    with pytest.raises(m.ErrorMotor, match=r"ancho de hasta \d+ mm") as e:
+        m.dividir(caja(40, 20, 20), (0, 0, 0), (1, 0, 0), "clavija_suelta", 19, 6, 0.1, 1)
+    hasta = int(str(e.value).split("hasta ")[1].split()[0])
+    assert m.dividir(caja(40, 20, 20), (0, 0, 0), (1, 0, 0), "clavija_suelta", hasta, 6, 0.1, 1).centros
+
+
+def test_p688_un_texto_en_una_medida_dice_cual(activo):  # noqa: F811
+    s = api.Sesion()
+    _caja(s)
+    r = api.llamar(s, "plugin_cortar_unir__split_and_connect", {"cut": "YZ", "spacing": "abc", "count": 3})
+    assert not r["ok"] and "Separación: escribí un número" in r["mensaje"]
