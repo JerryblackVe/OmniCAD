@@ -30,7 +30,7 @@ _PRESETS = {"web": (1024, 768), "hd": (1280, 720), "full_hd": (1920, 1080), "squ
             "print": (3000, 2000)}
 _CALIDADES = {"draft": 1, "standard": 2, "final": 3}
 # Tope de píxeles que se calculan en un render (el supermuestreo los multiplica): es el presupuesto de memoria del
-# render por CPU de la API. La ventana de RENDERIZAR usa la placa y tiene su propio límite.
+# render por CPU de la API; la ventana de RENDERIZAR usa el mismo (B-2527).
 TOPE_PIXELES = 25_000_000
 _SUPERMUESTREOS = (3, 2, 1.5, 1)     # escalones del supermuestreo: si el pedido no entra, se baja de escalón en escalón
 # Mosaico del renderizador (el mismo que usa la ventana): con 2048 el render grande pide el doble de memoria
