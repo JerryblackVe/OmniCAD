@@ -51,6 +51,7 @@ def _iniciar_opencascade():
     global TopAbs_WIRE, TopAbs_IN, TopAbs_ON, BRepClass3d_SolidClassifier, BRepExtrema_IsInFace
     global TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin
     global gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf, gp_Vec, gp_XYZ
+    global GeomProjLib
     from OCP.BOPAlgo import BOPAlgo_MakerVolume
     from OCP.BRep import BRep_Builder, BRep_Tool
     from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Curve2d, BRepAdaptor_Surface
@@ -88,6 +89,7 @@ def _iniciar_opencascade():
     from OCP.BRepExtrema import BRepExtrema_IsInFace
     from OCP.TopExp import TopExp, TopExp_Explorer
     from OCP.TopoDS import TopoDS, TopoDS_Edge, TopoDS_Face, TopoDS_Shape, TopoDS_Shell, TopoDS_Solid
+    from OCP.GeomProjLib import GeomProjLib
     from OCP.gp import (gp_Ax3, gp_Cylinder, gp_Dir, gp_GTrsf, gp_Lin, gp_Mat, gp_Pln, gp_Pnt, gp_Pnt2d, gp_Trsf,
                         gp_Vec, gp_XYZ)
 
@@ -6172,6 +6174,7 @@ def revisar_curvas(forma, reparar=True, limite=1.0):
                 BRep_Builder().UpdateEdge(e, None, cara, 1e-7)
                 ShapeFix_ShapeTolerance().SetTolerance(e, 1e-7)
                 ShapeFix_Edge().FixAddPCurve(e, cara, False, 1e-4)
+                _afinar_pcurva(e, cara)
         if not geo.es_valida(copia):
             arreglo = ShapeFix_Shape(copia)
             arreglo.Perform()
@@ -6183,11 +6186,30 @@ def revisar_curvas(forma, reparar=True, limite=1.0):
     return forma, True
 
 
-def _desvio_pcurva(arista, cara):
+def _afinar_pcurva(e, cara):
+    """La curva sobre la cara que rehace ShapeFix queda a centésimas de milésima de mm: la cambia por la proyección exacta, si cae
+    en el mismo lugar, y deja la tolerancia que de verdad hace falta (con 1e-7 a secas la forma podía dar inválida)."""
+    hecha, desvio = BRep_Tool.CurveOnSurface_s(e, cara, 0.0, 1.0), _desvio_pcurva(e, cara, 200)
+    rango = BRepAdaptor_Curve(e)
+    f, u = rango.FirstParameter(), rango.LastParameter()
+    try:
+        exacta = GeomProjLib.Curve2d_s(BRep_Tool.Curve_s(e, 0.0, 1.0), f, u, BRep_Tool.Surface_s(cara), 1e-7)
+        if exacta is not None and exacta.Value((f + u) / 2).Distance(hecha.Value((f + u) / 2)) < 1e-3:
+            BRep_Builder().UpdateEdge(e, exacta, cara, 1e-7)
+            if (nuevo := _desvio_pcurva(e, cara, 200)) < desvio:
+                desvio = nuevo
+            else:
+                BRep_Builder().UpdateEdge(e, hecha, cara, 1e-7)
+    except Exception:  # noqa: BLE001 - sin proyección exacta queda la de ShapeFix
+        BRep_Builder().UpdateEdge(e, hecha, cara, 1e-7)
+    ShapeFix_ShapeTolerance().SetTolerance(e, max(1e-7, 1.5 * desvio))
+
+
+def _desvio_pcurva(arista, cara, puntos=5):
     """Distancia máxima (mm) entre la arista 3D y su curva sobre la cara."""
     c3, c2, sup = BRepAdaptor_Curve(arista), BRepAdaptor_Curve2d(arista, cara), BRepAdaptor_Surface(cara)
     peor = 0.0
-    for t in np.linspace(c3.FirstParameter(), c3.LastParameter(), 5):
+    for t in np.linspace(c3.FirstParameter(), c3.LastParameter(), puntos):
         uv = c2.Value(float(t))
         peor = max(peor, sup.Value(uv.X(), uv.Y()).Distance(c3.Value(float(t))))
     return peor
