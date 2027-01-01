@@ -2636,7 +2636,13 @@ class GestorManipuladores(QObject):
         self._decimales = self._decimales_en(o + r * float(getattr(self.visor, "distancia", 100.0)))
         self._arrastre = {"m": m, "sub": sub, "estado": estado, "claves": set(), "antes": dict(self.panel.valores),
                           "otros": False}           # B-2465: el asa escribió algo que no es un número
-        self._sano = None if not getattr(self.panel, "_previa_ok", False) else {}
+        # B-2572: agarrada antes de la primera previa todavía no se sabe si el valor sirve: se frena igual. Solo queda sin
+        # freno lo que ya se calculó y falló.
+        pendiente = getattr(self.panel, "_hijo_previa", None) is not None or \
+            getattr(self.panel, "_t_previa", None) is not None and self.panel._t_previa.isActive()
+        previa_ok = getattr(self.panel, "_previa_ok", False)
+        self._sano = {} if pendiente or previa_ok else None
+        self._sin_probar = pendiente and not previa_ok      # se comprueba antes de volver a ese valor
         self._freno, self._soltado = {}, None
         self._aviso_tope = ""
         self.redibujar()
@@ -2710,6 +2716,11 @@ class GestorManipuladores(QObject):
         malos = {k: v for k, v in actuales.items() if k in self._sano and abs(v - self._sano[k]) > 1e-9}
         if not malos:
             return
+        if self._sin_probar:         # B-2572: si el valor con que se agarró tampoco sirve, no hay adónde frenar
+            self._sin_probar = False
+            if self.panel.previa_sana({k: self.texto(k, self._sano[k]) for k in malos}, 300) is False:
+                self._sano = None
+                return
         tope = self._buscar_tope(malos)
         self._aviso_tope = " ".join(f"{getattr(self.campo(k), 'etiqueta', k)} máx. {self.texto(k, v)}"
                                     for k, v in tope.items())      # P-158: 1 renglon; el error ya esta en rojo

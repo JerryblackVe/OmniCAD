@@ -8,7 +8,7 @@ transformaciones sin usar el patrón nativo de la app.
 
 - ID del plugin: `patrones_pro` · Operación: `plugin_patrones_pro__patron_v1`
 - SDK mínimo real: **1.67** · API 2 · Python ≥ 3.12
-- Paquete: `omnicad_plugin_patrones_pro-1.18.0-py3-none-any.whl` (solo Python, sin red)
+- Paquete: `omnicad_plugin_patrones_pro-1.19.0-py3-none-any.whl` (solo Python, sin red)
 
 ## Versiones (CHANGELOG)
 
@@ -17,6 +17,8 @@ La regla está en `pyproject.toml`: cada paquete nuevo lleva número nuevo
 (`plugin_patrones_pro__patron_v1`) **no cambia** con la versión del paquete;
 solo se crea un `patron_v2` si un parámetro ya guardado cambia de significado.
 
+- **1.19.0** — La Cantidad acepta parámetros y cuentas («n», «2*3»), en la tarjeta y por MCP/CLI; el paso guarda la cuenta
+  y cambia con el parámetro. Pide SDK 1.92.
 - **1.18.0** — Repetir un paso de varios cuerpos da un cuerpo por copia; un plano repetido queda como marco (no sale en el
   STL); «unir» junta con la pieza original; invertir en Trayectoria respeta la cantidad y «no» es no por API (todo esto en
   pasos nuevos: `version_repetir` 4). Repetir agujeros y cortes es mucho más rápido. El aviso de copias que se tocan cuenta

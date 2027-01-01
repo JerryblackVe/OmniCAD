@@ -872,8 +872,11 @@ class Operacion:
 
     FILAS_EXPR = {}     # SDK 1.86: {clave de un campo «repetible»: subcampos que son expresiones}; lo pone el SDK al cargar el plugin
 
+    CUENTAS_EXPR = ()   # SDK 1.92: campos «entero» que admiten cuentas (su texto es una expresión); lo pone el SDK
+
     def expresiones(self):
         return [self.p[k] for k in self.EXPRESIONES] + [
+            self.p[k] for k in self.CUENTAS_EXPR if isinstance(self.p.get(k), str)] + [
             f[s] for k, subs in self.FILAS_EXPR.items() for f in self.p.get(k) or () if isinstance(f, dict)
             for s in subs if isinstance(f.get(s), str)]
 

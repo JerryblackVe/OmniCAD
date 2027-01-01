@@ -60,6 +60,9 @@ _MINIATURAS = {}     # (ruta, mtime_ns, tamaño) -> miniatura de esa imagen (o e
 _DECODIFICANDO = {}  # lo mismo -> el hilo que la está decodificando
 _ESPERA_DECODIFICAR = 0.12   # lo que espera la vista a una imagen que no es JPEG (tiene 0,25 s en total)
 _LADO_VISTA = 400
+# B-2581: parte de los píxeles que cambian de lado contra el vecino, a lo ancho y a lo alto. El ruido da 0,41 o más en los
+# dos sentidos; un texto chico, 0,22; una cuadrícula cada 4 píxeles, 0,37.
+_RUIDO_VISTA = 0.39
 _BORDES_VISTA = 2500     # bordes de píxel que la previa traza holgada dentro del tope (~40 ms)
 # La vista tiene 0,25 s o el anfitrión detiene el plugin: `en_plano` carga OpenCascade la primera vez (~0,5 s),
 # así que se paga acá, al cargar el plugin (tope de 40 s), y no en la primera vista.
@@ -194,7 +197,10 @@ def _miniatura(ruta):
     canales = np.concatenate([np.asarray(fondo.convert("RGB"), dtype=np.int16),
                               np.asarray(rgba.getchannel("A"), dtype=np.int16)[:, :, None]], axis=2)
     fg = canales < canales.mean(axis=(0, 1))
-    bordes = int((fg[:, 1:] != fg[:, :-1]).any(axis=2).sum() + (fg[1:] != fg[:-1]).any(axis=2).sum())
+    a_lo_ancho, a_lo_alto = (fg[:, 1:] != fg[:, :-1]).any(axis=2), (fg[1:] != fg[:-1]).any(axis=2)
+    img.info["ruido"] = bool(a_lo_ancho.size and a_lo_alto.size
+                             and min(a_lo_ancho.mean(), a_lo_alto.mean()) > _RUIDO_VISTA)
+    bordes = int(a_lo_ancho.sum() + a_lo_alto.sum())
     if bordes > _BORDES_VISTA:   # foto con mucho detalle: menos píxeles, o la vista pasa el tope
         lado = max(64, int(_LADO_VISTA * _BORDES_VISTA / bordes))
         img.thumbnail((lado, lado), Image.BILINEAR)
@@ -309,6 +315,8 @@ def _vista(valores, estado):
         listas = [[(x + dx, y + dy) for x, y in pts] for pts in listas]
     dibujos = [sdk.Polilinea(tuple(pts), color="aviso") for pts in listas]
     dibujos = sdk.en_plano(plano_geo, *dibujos) if dibujos else []
+    if img.info.get("ruido"):      # B-2581: se dice antes de Aceptar, que con ruido tarda minutos o falla
+        dibujos.append(_rotulo("Aviso: parece puro ruido: usá otra imagen"))
     if aviso:
         dibujos.append(_rotulo(f"Aviso: {aviso}"))
     if aviso_cara:

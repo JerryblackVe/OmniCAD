@@ -29,7 +29,7 @@ from .. import manipuladores as man
 from ..aspectos_ui import BotonColor, _icono_color
 from ..panel_plugins import contenido
 from ..vista_plugins import ControlesEnVista, capas_de_visor
-from ..comando import (_ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorArchivo, ErrorComando, Expresion, Info, ListaSeleccion,
+from ..comando import (entero_de, _ComboSinRueda, Botones, Casilla, Comando, Deslizador, DosTopes, Entero, ErrorArchivo, ErrorComando, Expresion, Info, ListaSeleccion,
                        Opciones, Personalizado, Seleccion, Texto, buscar_misma, hit_desde_ref, hits, hits_cuerpos)
 from ..formulario import NumeroEntero, describir_ref, texto_filtros, un_renglon
 from ..iconos import DIBUJOS, icono as icono_ui
@@ -196,7 +196,8 @@ class _ComandoPlugin(Comando):
             elif tipo == "texto":
                 campo = Texto(clave, etiqueta, defecto, **kw)
             elif tipo == "entero":
-                campo = Entero(clave, etiqueta, defecto, extras.get("minimo", 0), extras.get("maximo", 100000), **kw)
+                campo = Entero(clave, etiqueta, defecto, extras.get("minimo", 0), extras.get("maximo", 100000),
+                               expresion=extras.get("expresion", False), **kw)
             elif tipo == "opciones" and "iconos" in extras:      # SDK 1.41: mosaico de miniaturas
                 dibujos = {k: _icono_comando(f"{self.CLAVE}:{clave}:{k}", extras["iconos"][k]) for k in extras["opciones"]}
                 campo = Botones(clave, etiqueta, {k: (t, dibujos[k]) for k, t in extras["opciones"].items()}, defecto,
@@ -318,6 +319,11 @@ class _ComandoPlugin(Comando):
                 try:
                     valor = ctx.evaluar(valor, _UNIDADES[tipo])
                 except ErrorExpresion:
+                    valor = None
+            elif tipo == "entero" and isinstance(valor, str):
+                try:
+                    valor = entero_de(ctx.evaluar, valor, extras.get("minimo", 0), extras.get("maximo", 100000))
+                except ValueError:
                     valor = None
             elif tipo == "repetible":
                 valor = repetible_evaluado(valor, extras, lambda v, t: _evaluar_o_nada(ctx, v, t))

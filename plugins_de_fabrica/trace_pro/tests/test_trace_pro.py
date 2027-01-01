@@ -2530,3 +2530,31 @@ def test_b2567_los_errores_de_datos_no_son_falla_del_plugin():
             pkg.trace_pro(api.Sesion(), {**pkg._VALORES, **valores})
         assert e.value.error_kind == "INVALID_ARGUMENTS"
     assert pkg._ancho_mm_accion(api.Sesion(), {"ancho_final": "60 MM"}) == pytest.approx(60.0)
+
+
+# ------------------------------------------------- B-2581: con puro ruido avisa antes de Aceptar
+@pytest.mark.parametrize("forma", ["color", "gris", "blanco_y_negro"])
+def test_la_vista_avisa_con_puro_ruido(tmp_path, forma):
+    pkg = _paquete_real()
+    rng = np.random.default_rng(1)
+    tam = (600, 600, 3) if forma == "color" else (600, 600)
+    datos = rng.integers(0, 2, tam) * 255 if forma == "blanco_y_negro" else rng.integers(0, 256, tam)
+    ruta = tmp_path / "ruido.png"
+    Image.fromarray(datos.astype(np.uint8)).save(ruta)
+    for _ in range(50):
+        dibujos = pkg._vista({"imagen": str(ruta)}, None)
+        if not any("imagen grande" in getattr(d, "texto", "") for d in dibujos):
+            break
+    assert any("puro ruido" in getattr(d, "texto", "") for d in dibujos)
+
+
+def test_la_vista_no_llama_ruido_a_una_cuadricula_fina(tmp_path):
+    datos = np.full((400, 400), 255, np.uint8)
+    datos[:, ::4] = datos[::4, :] = 0
+    ruta = tmp_path / "grilla.png"
+    Image.fromarray(datos).save(ruta)
+    for _ in range(50):
+        dibujos = _paquete_real()._vista({"imagen": str(ruta)}, None)
+        if not any("imagen grande" in getattr(d, "texto", "") for d in dibujos):
+            break
+    assert not any("ruido" in getattr(d, "texto", "") for d in dibujos)
