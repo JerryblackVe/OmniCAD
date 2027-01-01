@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -32,6 +33,7 @@ def aislar(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("HOME", str(falso))
     monkeypatch.setenv("APPDATA", str(falso / "AppData" / "Roaming"))
     monkeypatch.delenv("CLINE_MCP_SETTINGS_PATH", raising=False)
+    monkeypatch.delenv("CODEX_HOME", raising=False)
     monkeypatch.setattr(cmd_setup, "_buscar", lambda nombre: None)
 
     def prohibido(*a, **k):
@@ -661,3 +663,76 @@ def test_encabezado_de_cada_skill_es_yaml_valido(carpeta):
                 f"`{m.group(1)}` tiene que ir entre comillas dobles"
         claves[m.group(1)] = valor
     assert claves["name"] == carpeta and 0 < len(claves["description"]) <= 1024     # tope de la especificación
+
+
+# ---------------------------------------------------------------- Codex
+def _codex_toml(home):
+    return tomllib.loads((home / ".codex" / "config.toml").read_text(encoding="utf-8-sig"))["mcp_servers"]
+
+
+def test_codex_con_todos_solo_si_esta_instalado(capsys, home):
+    codigo, res = setup_json(capsys, home, "--aplicar")             # sin ~/.codex: ni lo toca ni lo crea
+    assert all(c != "codex" for c, _ in estados(res)) and any("Codex no está instalado" in a for a in res["avisos"])
+    assert not (home / ".codex").exists() and not (home / ".agents").exists()
+    (home / ".codex").mkdir()
+    codigo, res = setup_json(capsys, home)                          # vista previa: nada escrito, texto a la vista
+    assert estados(res)[("codex", "mcp")] == "pending" and not list((home / ".codex").iterdir())
+    assert "[mcp_servers.omnicad]" in next(a["merge"] for a in res["result"]["actions"] if a["client"] == "codex"
+                                           and a["kind"] == "mcp")
+    codigo, res = setup_json(capsys, home, "--aplicar")
+    assert codigo == 0 and estados(res)[("codex", "mcp")] == "done" and estados(res)[("codex", "skill")] == "done"
+    assert _codex_toml(home)["omnicad"] == {"command": PYTHON, "args": ["-m", "omnicad.servidor_mcp"],
+                                            "startup_timeout_sec": 30, "tool_timeout_sec": 600}
+    for nombre in ("omnicad", *cmd_setup.HERMANAS):
+        assert (home / ".agents" / "skills" / nombre / "SKILL.md").is_file()
+    antes = instantanea(home)
+    codigo, res = setup_json(capsys, home, "--aplicar")
+    assert codigo == 0 and estados(res)[("codex", "mcp")] == "unchanged" and instantanea(home) == antes
+
+
+@pytest.mark.parametrize("salto", ["\n", "\r\n"])
+def test_codex_agrega_al_final_sin_tocar_lo_del_usuario(capsys, home, salto):
+    previo = salto.join(['\ufeff# mis ajustes', 'model = "x"   # no tocar', '[mcp_servers.otro]', 'command = "y"',
+                         '[mcp_servers.otro.env]', 'CLAVE = "secreta"']).encode()       # sin salto final
+    ruta = home / ".codex" / "config.toml"
+    ruta.parent.mkdir()
+    ruta.write_bytes(previo)
+    ruta.chmod(0o600)
+    codigo, res = setup_json(capsys, home, "--cliente", "codex", "--aplicar")
+    assert codigo == 0 and estados(res)[("codex", "mcp")] == "done"
+    nuevo = ruta.read_bytes()
+    assert nuevo.startswith(previo) and _codex_toml(home)["otro"] == {"command": "y", "env": {"CLAVE": "secreta"}}
+    assert nuevo.count(b"\r\n") == (nuevo.count(b"\n") if salto == "\r\n" else 0)
+    assert (ruta.parent / "config.toml.bak").read_bytes() == previo
+    if os.name != "nt":
+        assert ruta.stat().st_mode & 0o777 == 0o600                 # el archivo puede tener claves
+
+
+@pytest.mark.parametrize("previo, estado", [
+    ('[mcp_servers.omnicad]\ncommand = "viejo"\n[mcp_servers.omnicad.env]\nA = "1"\n', "manual"),
+    ('mcp_servers = { otro = { command = "y" } }\n', "manual"),    # tabla en línea: no admite sumar abajo
+    ('esto no es toml [', "error"),
+    ('mcp_servers = 3\n', "error"),
+])
+def test_codex_lo_que_no_se_puede_sumar_no_se_toca(capsys, home, previo, estado):
+    ruta = home / ".codex" / "config.toml"
+    ruta.parent.mkdir()
+    ruta.write_text(previo, encoding="utf-8")
+    codigo, res = setup_json(capsys, home, "--cliente", "codex", "--aplicar")
+    assert codigo == 1 and estados(res)[("codex", "mcp")] == estado and estados(res)[("codex", "skill")] == "done"
+    assert ruta.read_text(encoding="utf-8") == previo and not list(ruta.parent.glob("*.bak*"))
+    codigo, out, _ = correr(capsys, "setup", "--inicio", home, "--cliente", "codex")
+    assert '[mcp_servers.omnicad]\ncommand = ' in out               # el texto exacto para copiar
+
+
+def test_codex_respeta_codex_home_salvo_con_inicio(capsys, monkeypatch, aislar, tmp_path):
+    propia = tmp_path / "otro_codex"
+    propia.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(propia))
+    codigo, _, _ = correr(capsys, "setup", "--cliente", "codex", "--aplicar", "--json")
+    assert codigo == 0 and (propia / "config.toml").is_file() and not (aislar / ".codex").exists()
+    assert (aislar / ".agents" / "skills" / "omnicad" / "SKILL.md").is_file()   # las skills no dependen de CODEX_HOME
+    carpeta = tmp_path / "con_inicio"
+    carpeta.mkdir()
+    setup_json(capsys, carpeta, "--cliente", "codex", "--aplicar")
+    assert (carpeta / ".codex" / "config.toml").is_file()

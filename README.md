@@ -68,7 +68,7 @@ OmniCAD trae un **servidor MCP** y una **CLI** (`omnicad`) con las mismas herram
 medirlas, ver una imagen y exportarlas, también **en vivo** sobre la ventana abierta.
 
 ```
-omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode y Cline CLI (con copia .bak)
+omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode, Cline CLI y Codex (con copia .bak)
 ```
 
 Detalle: [docs/agentes/](docs/agentes/README.md).

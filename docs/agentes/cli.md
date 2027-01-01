@@ -566,7 +566,7 @@ Salida: 0 si termina listo, 1 si falla o no se puede repetir, 2 por error de uso
 
 ### setup
 
-Registra el MCP y copia la skill `omnicad` en Claude Code, OpenCode y Cline CLI, e instala en Fusion 360 el complemento OmniCADPuente (opcional: los `.f3d`/`.f3z` se abren sin Fusion; el complemento es el respaldo y trae los parámetros). Detalle y rutas: [conectar.md](conectar.md).
+Registra el MCP y copia la skill `omnicad` en Claude Code, OpenCode, Cline CLI y Codex, e instala en Fusion 360 el complemento OmniCADPuente (opcional: los `.f3d`/`.f3z` se abren sin Fusion; el complemento es el respaldo y trae los parámetros). Detalle y rutas: [conectar.md](conectar.md).
 
 ```
 $ omnicad setup --cliente todos
@@ -575,7 +575,7 @@ omnicad setup: PLAN, no se escribió nada. Para aplicarlo agregá --aplicar.
 ```
 
 - Sin `--aplicar` solo muestra el plan. Con `--aplicar` escribe, respalda cada archivo con `.bak` y no borra otros servidores; correrlo dos veces no duplica.
-- `--cliente claude-code | opencode | cline | fusion | todos` (por defecto `todos`; con `todos`, Cline y Fusion solo si están instalados).
+- `--cliente claude-code | opencode | cline | codex | fusion | todos` (por defecto `todos`; con `todos`, Cline, Codex y Fusion solo si están instalados).
 - `--inicio CARPETA`: usa otra carpeta como la del usuario (para pruebas; nunca toca la real).
 
 ## Recetas rápidas

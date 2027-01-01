@@ -71,7 +71,7 @@ OmniCAD ships an **MCP server** and a **CLI** (`omnicad`) with the same tools. A
 them, look at an image and export them, also **live** on the open window.
 
 ```
-omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode and Cline CLI (with a .bak copy)
+omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode, Cline CLI and Codex (with a .bak copy)
 ```
 
 Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
