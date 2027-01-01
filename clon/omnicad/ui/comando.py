@@ -643,6 +643,8 @@ def acepta(filtros, hit):
     firma = ref.get("firma")
     geom = firma.get("geom") if isinstance(firma, dict) else None
     if t == "cara":
+        if "solo_cilindros" in filtros and geom != "cilindro":       # B-2445: Rosca
+            return False
         return "cara" in filtros or (bool(filtros & {"cara_plana", "plano"}) and hit.get("plano") is not None) or \
             ("eje" in filtros and geom in ("cilindro", "cono"))
     if t == "arista":

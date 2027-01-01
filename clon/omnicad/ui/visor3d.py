@@ -306,7 +306,7 @@ ESCALA_EXTENDIDO = 2.5                        # Redimensionar › Extendido: cu�
 # Filtros de selección que entiende `elegir_entidad` (los diálogos de comando piden uno o varios).
 FILTROS = ("cara", "cara_plana", "arista", "arista_lineal", "arista_circular", "vertice", "cuerpo", "perfil",
            "curva_boceto", "punto_boceto", "boceto", "plano", "eje", "punto", "forzado", "centro_masa",
-           "punto_cara", "sin_construccion")
+           "punto_cara", "sin_construccion", "solo_cilindros")
 
 
 def es_curva_construccion(boceto, cid):
@@ -2751,7 +2751,7 @@ class Visor3D(QOpenGLWidget):
             plano = geo.plano_de_cara(cara)
             acepta = ("cara" in filtros or ("cara_plana" in filtros or "plano" in filtros) and plano is not None
                       or "eje" in filtros and "eje" in refs.firma_cara(cara))
-            if acepta:
+            if acepta and not ("solo_cilindros" in filtros and refs.firma_cara(cara)["geom"] != "cilindro"):   # B-2445
                 return _hit("cara", self._referencia(cid, cara), [("tris", tris, None, 0.45)], t_cara,
                             o + d * t_cara, cuerpo=cid, forma=cara, plano=plano)
             if "cuerpo" in filtros:

@@ -1166,7 +1166,7 @@ class Rosca(Comando):
     def campos(self, ctx):
         modelada = lambda v: bool(v.get("modelada"))  # noqa: E731
         recuerdo = dict(Rosca._recuerdo)
-        return [Seleccion("caras", "Caras", {"cara"}, maximo=None),
+        return [Seleccion("caras", "Caras", {"cara", "solo_cilindros"}, maximo=None),
                 Casilla("modelada", "Modelado", True),  # nace tildada (pedido de Gerardo); la API sigue cosmética
                 Casilla("largo_completo", "Longitud completa", True, avanzado=True),
                 Expresion("desfase", "Desfase", "0 mm", visible_si=lambda v: not v.get("largo_completo"), avanzado=True),

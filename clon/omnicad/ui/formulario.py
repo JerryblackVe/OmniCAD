@@ -237,7 +237,7 @@ def texto_filtros(filtros, varios=False):
              "curva_boceto", "punto_boceto", "boceto", "plano", "eje", "punto")
     general = {"cara_plana": "cara", "arista_lineal": "arista", "arista_circular": "arista"}
     nombres = []
-    for f in sorted(filtros, key=lambda f: orden.index(f) if f in orden else 99):
+    for f in sorted(filtros - {"solo_cilindros"}, key=lambda f: orden.index(f) if f in orden else 99):
         if general.get(f) in filtros:
             continue
         n = _NOMBRE_FILTRO.get(f) or _SINGULAR.get(f, f)
