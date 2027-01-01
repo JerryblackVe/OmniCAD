@@ -114,7 +114,7 @@ def test_vaciar_un_cuerpo_con_rosca_falla_al_instante(ventana):
     eje = _cuerpo(ventana, "Eje")
     tapa = next(c for c in geo.caras(eje.forma) if refs.firma_cara(c)["geom"] == "plano")
     inicio = time.perf_counter()
-    with pytest.raises(geo.ErrorGeometria, match="no se puede vaciar"):
+    with pytest.raises(geo.ErrorGeometria, match="vaciá antes de roscar"):
         sm.vaciado(eje.forma, [tapa], espesor_interior=1.0)
     assert time.perf_counter() - inicio < 5
 
