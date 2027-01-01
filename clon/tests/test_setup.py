@@ -736,3 +736,18 @@ def test_codex_respeta_codex_home_salvo_con_inicio(capsys, monkeypatch, aislar, 
     carpeta.mkdir()
     setup_json(capsys, carpeta, "--cliente", "codex", "--aplicar")
     assert (carpeta / ".codex" / "config.toml").is_file()
+
+
+@pytest.mark.parametrize("cliente, relativa", [("claude-code", ".claude.json"), ("opencode", ".config/opencode/opencode.json"),
+                                               ("cline", ".cline/data/settings/cline_mcp_settings.json")])
+def test_los_json_con_claves_conservan_permisos_y_saltos(capsys, home, cliente, relativa):
+    """Un archivo 600 con claves quedaba legible por todos (664) y uno con CRLF, mudado a LF."""
+    ruta = home / relativa
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    ruta.write_bytes(b'{\r\n  "clave": "secreta"\r\n}\r\n')
+    ruta.chmod(0o600)
+    codigo, _ = setup_json(capsys, home, "--cliente", cliente, "--aplicar")
+    nuevo = ruta.read_bytes()
+    assert codigo == 0 and json.loads(nuevo)["clave"] == "secreta" and nuevo.count(b"\n") == nuevo.count(b"\r\n") > 3
+    if os.name != "nt":
+        assert ruta.stat().st_mode & 0o777 == 0o600

@@ -104,17 +104,27 @@ def _leer_json(ruta):
     return datos, None
 
 
-def _escribir_json(ruta, datos, como_original=""):
-    """Escritura atómica (archivo temporal + reemplazo). Conserva el salto de línea del original."""
-    salto = "\r\n" if "\r\n" in como_original else "\n"
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    temporal = ruta.with_name(ruta.name + ".tmp-omnicad")
+def _reemplazar(ruta, contenido):
+    """Escritura atómica (archivo temporal + reemplazo). Puede haber claves adentro: conserva los permisos del original
+    (uno nuevo queda solo para el usuario) y nunca es legible por otros, ni un instante."""
+    destino = ruta.resolve()                    # un enlace (dotfiles) sigue siendo enlace
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_name(destino.name + ".tmp-omnicad")
     try:
-        with open(temporal, "w", encoding="utf-8", newline=salto) as f:
-            f.write(json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
-        os.replace(temporal, ruta)
+        temporal.unlink(missing_ok=True)        # el de una corrida cortada podría tener otros permisos
+        temporal.touch(mode=0o600)
+        temporal.write_bytes(contenido)
+        if destino.is_file():
+            shutil.copymode(destino, temporal)
+        os.replace(temporal, destino)
     finally:
         temporal.unlink(missing_ok=True)
+
+
+def _escribir_json(ruta, datos, como_original=""):
+    """Conserva el salto de línea del original."""
+    texto = json.dumps(datos, indent=2, ensure_ascii=False) + "\n"
+    _reemplazar(ruta, (texto.replace("\n", "\r\n") if "\r\n" in como_original else texto).encode("utf-8"))
 
 
 def _respaldar(ruta):
@@ -136,7 +146,7 @@ def _guardar_fusion(ruta, modificar):
     original = ""
     datos = {}
     if ruta.is_file():
-        original = ruta.read_text(encoding="utf-8-sig")
+        original = ruta.read_bytes().decode("utf-8-sig")       # `read_text` cambiaría los saltos de línea
         datos, error = _leer_json(ruta)
         if datos is None:
             raise _Falla(f"{ruta} no es JSON válido ({error}): no se toca.")
@@ -495,17 +505,7 @@ def _accion_codex_mcp(ns, inicio):
 
     def aplicar():
         respaldo = _respaldar(ruta)
-        destino = ruta.resolve()                    # un enlace (dotfiles) sigue siendo enlace
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        temporal = destino.with_name(destino.name + ".tmp-omnicad")
-        try:
-            temporal.touch(mode=0o600)              # nunca legible por otros, ni un instante
-            temporal.write_bytes(nuevo)
-            if destino.is_file():
-                shutil.copymode(destino, temporal)  # puede tener claves: conserva sus permisos
-            os.replace(temporal, destino)
-        finally:
-            temporal.unlink(missing_ok=True)
+        _reemplazar(ruta, nuevo)
         return respaldo
 
     return Accion("codex", "mcp", "pending", str(ruta),
