@@ -707,15 +707,114 @@ def test_plano_del_plano_de_la_pieza_y_corte_de_la_fija():
                      target=["base"]))
 
 
-def test_boceto_en_un_plano_puesto_antes_de_la_union_avisa():
+# ------------------------------------------------------------ B-2612: el plano puesto antes de la unión va con su pieza
+def _sin_union(plano):
+    """Las dos piezas y el plano, todavía sin componentes ni unión."""
     s = Sesion()
     _ok(s, "create_box", length=20, width=20, height=10, name="base")
     _ok(s, "create_box", length=10, width=10, height=50, z=20, name="porta")
-    plano = _plano_de(s, "desfase")
+    return s, _plano_de(s, plano)
+
+
+def _unir(s, tipo, mas):
     _ok(s, "create_component", bodies=["base"], name="C1", grounded=True)
     _ok(s, "create_component", bodies=["porta"], name="C2")
     _ok(s, "create_as_built_joint", origin=[5, 5, 20], component2="C1", joint_type="slider", slide_axis="Z")
-    assert _fijo(_ok(s, "sketch_from_spec", plane=plano, entities=[{"type": "circle", "center": [0, 0], "radius": 1}]))
+    _union_de(s, tipo, **mas)
+
+
+def _plano_en_la_pieza(s, pid):
+    m = np.linalg.inv(_matriz_de_porta_np(s))
+    p = s.doc.estado_final.planos[pid]
+    return [*(m[:3, :3] @ p.origen + m[:3, 3]), *(m[:3, :3] @ p.normal), *(m[:3, :3] @ p.u)]
+
+
+@pytest.mark.parametrize("tipo, mas, claves", MOVIDAS)
+@pytest.mark.parametrize("plano", ["desfase", "angulo"])
+@pytest.mark.parametrize("accionada", [0, 25])
+def test_plano_puesto_antes_de_la_union(plano, tipo, mas, claves, accionada):
+    s, pid = _sin_union(plano)
+    _unir(s, tipo, mas)
+    if accionada:
+        _accionada(s, claves, accionada)
+    antes = _plano_en_la_pieza(s, pid)
+    _muesca_en_plano(s, pid)
+    v = _rigida_en(s, claves, (accionada, 40, -70))
+    assert _plano_en_la_pieza(s, pid) == pytest.approx(antes, abs=1e-6)
+    doc = Documento.desde_dict(json.loads(json.dumps(s.doc.a_dict())))
+    assert geo.volumen(_porta(doc)) == pytest.approx(v[0])
+
+
+def test_plano_de_un_plano_puesto_antes_de_la_union_y_suprimirla():
+    s, primero = _sin_union("desfase")
+    _ok(s, "create_construction_plane", plane=primero, offset="-3 mm")
+    segundo = _paso(s).id
+    z = s.doc.estado_final.planos[segundo].origen[2]
+    _unir(s, "revolucion", {})
+    _muesca_en_plano(s, segundo)
+    _rigida_en(s, ["giro"])
+    s.doc.suprimir(_union(s).id, True)
+    assert s.doc.estado_final.planos[segundo].origen[2] == pytest.approx(z)
+    assert _medida(s) < 4999
+
+
+def test_un_plano_de_antes_puesto_antes_de_la_union_queda_donde_estaba_y_avisa():
+    s, pid = _sin_union("desfase")
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("con_pieza", None)                    # así lo guardaba la versión anterior
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    quieto = [*s.doc.estado_final.planos[pid].origen]
+    _unir(s, "revolucion", {})
+    _accionada(s, ["giro"], -70)
+    assert [*s.doc.estado_final.planos[pid].origen] == pytest.approx(quieto)
+    assert _fijo(_ok(s, "sketch_from_spec", plane=pid, entities=[{"type": "circle", "center": [0, 0], "radius": 1}]))
+    nueva = next(o for o in s.doc.operaciones if o.id == pid).copia()
+    nueva.p["distancia"] = "-1 mm"                  # editar la medida no lo hace seguir
+    s.doc.reemplazar(pid, nueva)
+    assert "con_pieza" not in next(o for o in s.doc.operaciones if o.id == pid).a_dict()
+
+
+# ------------------------------------------------------------ B-2609: los demás tipos de plano
+def _otro_plano(s, tipo):
+    def cara(selector):
+        return _ok(s, "find_faces", body="porta", selector=selector)["result"]["faces"][0]["id"]
+
+    def aristas():      # las cuatro verticales, en orden
+        todas = _ok(s, "find_edges", body="porta", selector="|Z")["result"]["edges"]
+        return [a["id"] for a in todas]
+
+    esquinas = [[5, 5, 20], [-5, 5, 70], [-5, -5, 20]]
+    if tipo == "tangente":
+        _ok(s, "create_cylinder", radius=3, height=10, z=70, operation="join", target=["porta"])
+        args = dict(type="tangent", references=[next(
+            f["id"] for f in _ok(s, "find_faces", body="porta")["result"]["faces"] if f["type"] == "cylinder")])
+    elif tipo == "medio":
+        args = dict(type="middle", references=[cara(">X"), cara("<X")])
+    elif tipo == "tres_puntos":
+        args = dict(type="three_points", references=esquinas)
+    elif tipo == "perpendicular":
+        args = dict(type="perpendicular", references=[cara(">X")], location=[5, 1, 55])
+    else:
+        args = dict(type="path", references=[aristas()[0]], position=0.4)
+    _ok(s, "create_construction_plane", body="porta", **args)
+    return _paso(s).id
+
+
+@pytest.mark.parametrize("tipo", ["tangente", "medio", "tres_puntos", "perpendicular", "ruta"])
+@pytest.mark.parametrize("antes_de_la_union", [False, True])
+def test_los_demas_planos_van_con_la_pieza(tipo, antes_de_la_union):
+    s = Sesion()
+    _ok(s, "create_box", length=20, width=20, height=10, name="base")
+    _ok(s, "create_box", length=10, width=10, height=50, z=20, name="porta")
+    pid = _otro_plano(s, tipo) if antes_de_la_union else None
+    _unir(s, "cilindrica", {})
+    pid = pid or _otro_plano(s, tipo)
+    antes = _plano_en_la_pieza(s, pid)
+    for valor in (40, -70):
+        _accionada(s, ["giro", "desliz"], valor)
+        assert _matriz_de_porta(s) != pytest.approx(np.identity(4).ravel().tolist())
+        assert _plano_en_la_pieza(s, pid) == pytest.approx(antes, abs=1e-6)
 
 
 def test_plano_medio_entre_la_pieza_que_se_mueve_y_la_fija_avisa():
@@ -735,3 +834,26 @@ def test_un_plano_que_cambia_de_cara_vuelve_a_decidir_a_quien_sigue():
     nueva.p["refs"] = _paso(s).p["refs"]
     s.doc.reemplazar(plano, nueva)
     assert next(o for o in s.doc.operaciones if o.id == plano).seguir == {}
+
+
+def test_plano_puesto_antes_por_el_archivo_en_proceso_aparte_y_cortando_la_fija(tmp_path):
+    from omnicad.timeline.operaciones import operacion_desde_dict
+    s, pid = _sin_union("desfase")
+    _unir(s, "revolucion", {})
+    _muesca_en_plano(s, pid)
+    v = _medida(s)
+    boceto = next(o for o in s.doc.operaciones if o.TIPO == "boceto")
+    assert _fijo(_ok(s, "extrude", sketch=boceto.nombre, distance=200, direction="symmetric", operation="cut",
+                     target=["base"]))
+    s.doc.deshacer()
+    d = s.doc.operaciones[-1].a_dict()                  # el corte de «porta», otra vez pero en el proceso aparte
+    s.doc.deshacer()
+    assert s.doc.agregar(operacion_desde_dict(d), aparte=True).estado == "ok"
+    _accionada(s, ["giro"], 55)
+    assert _medida(s) == pytest.approx(v)
+    ruta = str(tmp_path / "a.omnicad")
+    _ok(s, "save_document", path=ruta)
+    otra = Sesion()
+    _ok(otra, "open_document", path=ruta)
+    _accionada(otra, ["giro"], -70)
+    assert _medida(otra) == pytest.approx(v)

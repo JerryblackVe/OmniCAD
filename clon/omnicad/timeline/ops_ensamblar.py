@@ -416,6 +416,10 @@ def _mover_componentes(estado, comps, m):
         if k in estado.componentes:
             actual = np.asarray(estado.componentes[k].get("matriz", np.identity(4).tolist()), float)
             estado.componentes[k]["matriz"] = (m @ actual).tolist()
+    for pid, cuerpos in estado.planos_de_pieza.items():      # B-2612: un plano va con los cuerpos de donde sale
+        if pid in estado.planos and all(k in estado.cuerpos and estado.cuerpos[k].componente in comps for k in cuerpos):
+            p, giro = estado.planos[pid], m[:3, :3]
+            estado.planos[pid] = geo.Plano.desde_marco(giro @ p.origen + m[:3, 3], giro @ p.normal, giro @ p.u, p.nombre)
     for uid, u in estado.uniones.items():
         if u["comp2"] in comps:     # B-1246: el marco de la unión vive en el componente 2 y viaja con él
             estado.uniones[uid] = dict(u, marco=(m @ np.asarray(u["marco"], float)).tolist())    # copia superficial
