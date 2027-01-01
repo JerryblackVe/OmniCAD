@@ -1,6 +1,6 @@
 [project]
 name = "omnicad-plugin-cortar-unir"
-version = "2.1.7"
+version = "2.1.8"
 description = "Parte una pieza grande en dos y le pone conectores que se imprimen sin soportes con el corte hacia arriba."
 requires-python = ">=3.12"
 license = { text = "GPL-3.0-or-later" }
