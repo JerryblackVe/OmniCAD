@@ -914,8 +914,14 @@ def solevar(secciones, *, carriles=(), linea_central=None, cerrada=False, solido
         antes, forma = forma, geo.booleano(forma, hueco, "cortar")
         # El agujero que asoma quita menos que su volumen y deja la pared abierta (OCC la da por válida).
         # shortcut: por volumen no ve una rendija que quite menos de 5e-5 del agujero (el ruido medido llega a 2e-5)
-        if carriles and geo.volumen_exacto(antes) - geo.volumen_exacto(forma) < (1 - 5e-5) * geo.volumen_exacto(hueco):
-            raise geo.ErrorGeometria("Los rieles abren la pared por el agujero.")
+        if carriles:
+            tope = geo.volumen_exacto(antes) - (1 - 5e-5) * geo.volumen_exacto(hueco)
+            if geo.volumen_exacto(forma) > tope:
+                # B-2507: con la pared en 0 mm exactos, según el procesador el kernel devuelve la pieza sin cortar. Con
+                # tolerancia difusa corta; `pegar` no sirve: daba por bueno un agujero que asoma.
+                forma = geo._booleana(antes, hueco, "cortar", fuzzy=1e-6)
+                if geo.volumen_exacto(forma) > tope:
+                    raise geo.ErrorGeometria("Los rieles abren la pared por el agujero.")
         # el agujero solo acompaña el corrimiento promedio: con rieles opuestos la pared llega a cero sin asomar
         if lisas is not None and _separacion(lisas, _sin_tapas(hueco, () if cerrada else (cadena[0][1], cadena[-1][1]))) < 0.01:
             raise geo.ErrorGeometria("Los rieles dejan la pared en cero.")

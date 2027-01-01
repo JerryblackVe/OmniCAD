@@ -825,11 +825,23 @@ class OpBobina(_OpCrear):
                 "posicion": ("dentro", "sobre", "fuera"), "operacion": OPERACIONES_CUERPO}
     REFS = ("plano", "centro")
 
+    def expresiones(self):
+        clic = self.p.get("centro_xyz")      # B-2498: cada coordenada puede ser una expresión
+        return super().expresiones() + [v for v in clic if isinstance(v, str)] if isinstance(clic, list) else super().expresiones()
+
+    @staticmethod
+    def punto_clic(valores, evaluar):
+        """`centro_xyz` en mm: los números van tal cual y las expresiones se calculan con `evaluar`."""
+        try:
+            return [evaluar(v) if isinstance(v, str) else float(v) for v in valores or ()]
+        except (TypeError, ValueError):
+            raise ErrorOperacion("centro_xyz: números en mm o expresiones.") from None
+
     def ejecutar(self, estado, ctx):
         p = self.p
         plano = ent.como_plano(_resolver(p["plano"], estado)) if p["plano"] else geo.Plano("XY")
-        centro = (ent.como_punto(_resolver(p["centro"], estado)) if p["centro"]
-                  else p["centro_xyz"] if p.get("centro_xyz") else plano.origen)   # centro_xyz: el clic sobre el plano
+        clic = self.punto_clic(p.get("centro_xyz"), ctx.evaluar)     # el clic sobre el plano
+        centro = ent.como_punto(_resolver(p["centro"], estado)) if p["centro"] else clic or plano.origen
         datos = {"revoluciones": None, "altura": None, "paso": None}
         for k in self.DATOS[p["tipo"]]:
             datos[k] = ctx.evaluar(p[k], "escalar" if k == "revoluciones" else "longitud")

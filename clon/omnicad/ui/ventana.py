@@ -39,6 +39,7 @@ from ..api import cinta_personal
 from ..api.nombres_simples import DESPUES, nombre_simple
 from . import navegador_boceto
 from . import vista_plugins
+from .aviso_version import AvisoVersion
 from .entrada_plugins import EntradaPlugins
 from .mas_comando import FiltroMas, _normal, leer_barra, leer_teclas
 from .panel_plugins import BarrasPlugins
@@ -122,6 +123,15 @@ def texto_atajo(secuencia):
     for qt, es in NOMBRES_TECLAS:
         texto = texto.replace(qt, es)
     return texto
+
+
+def cada_4_px(q):
+    """Una polilínea en pantalla (K×2) con un punto cada 4 px o menos; sin un `linspace` por tramo (B-2614: 150 ms)."""
+    d = np.diff(q, axis=0)
+    n = (np.minimum(np.hypot(*d.T), 16000) // 4).astype(int) + 2
+    i = np.repeat(np.arange(len(n)), n)
+    t = (np.arange(len(i)) - (np.cumsum(n) - n)[i]) / (n - 1)[i]
+    return q[i] + d[i] * t[:, None]
 
 
 def dentro_del_poligono(puntos, poligono):
@@ -551,6 +561,7 @@ class VentanaPrincipal(QMainWindow):
         self._puente_sesion = False         # encendido con --puente solo para esta sesión
         self._pref_puente = None            # valor de la preferencia la última vez que se aplicó
         self.asistente = None               # panel del Asistente IA (ui/asistente.py), se crea al abrirlo
+        self.aviso_version = AvisoVersion(self)     # P-731: la busca OmniCAD.py, no las pruebas
         self._vista_inicial()
         self.aplicar_preferencias()
         QTimer.singleShot(1000, self, lambda: threading.Thread(target=_precargar_scipy, daemon=True).start())
@@ -2749,7 +2760,7 @@ class VentanaPrincipal(QMainWindow):
         """Las aristas, vértices y caras (de `tipos`) dentro del polígono: la ventana y el lazo de un campo de plugin."""
         from ..nucleo import geometria as geo
         from ..nucleo import referencias as refs
-        from .comando import hit_desde_ref
+        from .comando import hit_de_subforma, hit_desde_ref
 
         def candidatos(cuerpo, forma):     # (subforma, sus puntos, si es una línea)
             for s in refs.subformas(forma, "arista") if "arista" in tipos else ():
@@ -2767,30 +2778,49 @@ class VentanaPrincipal(QMainWindow):
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue
             forma = estado.cuerpos[m["id"]].forma
-            for s, pts, linea in candidatos(m["id"], forma) if not es_malla(forma) else ():
-                if not len(pts):
+            todas = [(s, pts, linea) for s, pts, linea in (candidatos(m["id"], forma) if not es_malla(forma) else ())
+                     if len(pts)]
+            if not todas:
+                continue
+            # B-2614: todas las candidatas se proyectan y se prueban juntas, no una por una
+            p, ok = self.visor.puntos_pantalla(np.concatenate([np.asarray(pts, float) for _, pts, _ in todas]))
+            tramos, i = [], 0
+            for _, pts, linea in todas:
+                q = p[i:i + len(pts)][ok[i:i + len(pts)]]
+                i += len(pts)
+                if cruce and linea and len(q) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
+                    q = cada_4_px(q)
+                tramos.append(q)
+            junto, paso = np.concatenate(tramos), max(1, 500_000 // len(poligono))     # por partes: el lazo tiene cientos de lados
+            dentro = np.concatenate([dentro_del_poligono(junto[k:k + paso], poligono) for k in range(0, len(junto), paso)]
+                                    or [np.zeros(0, bool)])
+            caja, mapas, i = geo.caja_envolvente(forma), {}, 0     # una vez por cuerpo, no por subforma elegida
+            for (s, pts, _), q in zip(todas, tramos, strict=True):
+                suyo = dentro[i:i + len(q)]
+                i += len(q)
+                if not (len(suyo) and (suyo.any() if cruce else suyo.all())):
                     continue
-                p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
-                p = p[ok]
-                if cruce and linea and len(p) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
-                    p = np.concatenate([np.linspace(a, b, int(min(np.hypot(*(b - a)), 16000) // 4) + 2)
-                                        for a, b in zip(p[:-1], p[1:], strict=True)])
-                dentro = dentro_del_poligono(p, poligono) if len(p) else np.zeros(0, bool)
-                if len(dentro) and (dentro.any() if cruce else dentro.all()):
-                    hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma), estado))
+                tipo = refs.tipo_topologico(s)
+                mapa = mapas[tipo] if tipo in mapas else mapas.setdefault(tipo, refs.mapa_de_subformas(forma, tipo))
+                ref = refs.referencia(m["id"], s, forma, caja, mapa)
+                hits.append(hit_desde_ref(ref, estado) if tipo == "cara" else hit_de_subforma(ref, s, pts))
         return hits
 
     def _seleccion_region(self, poligono, cruce):
-        """Selección en ventana o de forma libre: cuerpos (o caras con prioridad de cara) dentro del polígono. Con un
-        comando abierto (H-72) va al campo activo, caras o cuerpos según lo que pide ese campo."""
+        """Selección en ventana o de forma libre: cuerpos dentro del polígono, o lo que deje el filtro si excluye los
+        cuerpos (aristas, caras, vértices). Con un comando abierto (H-72) va al campo activo."""
         campo = self.panel.activa if self.panel is not None else None
         estado = self.panel.ctx.estado if self.panel is not None else self._estado_visible()
-        caras = "cara" in campo.filtros if campo is not None else getattr(self, "prioridad_seleccion", None) == "cara"
-        finos = set()      # aristas, vértices y caras planas de un campo de plugin: se eligen ellas, no el cuerpo
-        if campo is not None and campo.lazo:
-            finos = campo.filtros & ({"arista", "vertice"} if caras else {"arista", "vertice", "cara_plana"})
+        filtro = self.filtro_actual() if campo is None else campo.filtros
+        cuerpos = campo is not None or "cuerpo" in filtro      # sin comando, el filtro puede excluirlos («solo aristas»)
+        caras = "cara" in filtro and (campo is not None or not cuerpos or getattr(self, "prioridad_seleccion", None) == "cara")
+        finos = set()      # aristas, vértices y caras planas: se eligen ellas, no el cuerpo
+        if campo is None and not cuerpos:
+            finos = filtro & {"arista", "vertice"}
+        elif campo is not None and campo.lazo:
+            finos = filtro & ({"arista", "vertice"} if caras else {"arista", "vertice", "cara_plana"})
         nuevos = self._subformas_en_region(finos, poligono, cruce, estado) if finos else []
-        for m in [] if finos and not caras else self.visor._mallas:
+        for m in self.visor._mallas if caras or (cuerpos and not finos) else []:
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue                              # lo que solo existe en la vista previa no se elige
             if caras:
@@ -2810,7 +2840,7 @@ class VentanaPrincipal(QMainWindow):
             dentro = dentro_del_poligono(s[ok], poligono) if ok.any() else np.zeros(0, bool)
             if len(dentro) and (dentro.any() if cruce else dentro.all()):
                 nuevos.append(m["id"])
-        if not caras and not finos:
+        if cuerpos and not caras and not finos:
             nuevos = self._hits_cuerpos(self._expandir_componentes(nuevos))
         if "perfil" in (campo.filtros if campo is not None else self.visor.filtro or ()):
             nuevos += self._perfiles_en_region(poligono, cruce, estado)     # B-268: la caja elige perfiles (Fusion)
@@ -5156,6 +5186,7 @@ class VentanaPrincipal(QMainWindow):
     def closeEvent(self, e):
         if self._salir_de_boceto() and self._confirmar_cerrar_todo():
             proyecto.esperar_autoguardado()   # no cortar un ZIP a medio escribir (quedaría el temporal)
+            self.aviso_version.cerrando()     # P-731: ya se guardó o descartó: recién acá se abre el instalador
             if self.puente is not None:
                 self.puente.detener()         # cierra las conexiones y borra puente.json
             if self.asistente is not None:

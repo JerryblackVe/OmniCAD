@@ -96,6 +96,12 @@ def _ids(sesion, bodies, todos=None):
     return [sesion.cuerpo(ref).id for ref in bodies]
 
 
+def _pivote(punto):
+    if len(punto) != 3 or not all(math.isfinite(x) for x in punto):
+        raise error("INVALID_ARGUMENTS", "pivot son tres números en mm: [x, y, z].")
+    return [float(x) for x in punto]
+
+
 # ---------------------------------------------------------------- cuadros sin ventana
 def _camara_ajustada(sesion, vista, aspecto):
     """Cámara que encuadra todo el modelo desde una vista estándar (la misma cuenta que get_viewport_image)."""
@@ -269,7 +275,7 @@ def add_animation_action(sesion, storyboard: str | int | None = None,
                          type: Literal["transform", "restore", "visibility"] = "transform",
                          bodies: list[str] | None = None, translation: list[float] | None = None,
                          rotation: list[float] | None = None, visible: bool = False,
-                         start: float = 0.0, duration: float = 1.0):
+                         start: float = 0.0, duration: float = 1.0, pivot: list[float] | None = None):
     """
     storyboard: nombre del guion gráfico, índice (desde 0) o vacío = el actual.
     type: "transform" mueve y gira; "restore" vuelve a la posición del diseño; "visibility" muestra u oculta.
@@ -279,6 +285,7 @@ def add_animation_action(sesion, storyboard: str | int | None = None,
     visible: true muestra, false oculta (solo visibility); con duration > 0 se desvanece.
     start: instante en que empieza la acción, en segundos.
     duration: cuánto dura, en segundos (0 = instantáneo).
+    pivot: [x, y, z] en mm del punto de giro al empezar la acción; vacío = el centro de sus cajas (solo transform).
     """
     doc = sesion.doc
     datos, guiones, actual = _guiones(doc, crear=True)
@@ -291,6 +298,8 @@ def add_animation_action(sesion, storyboard: str | int | None = None,
     if type == "transform":
         a["traslacion"] = [float(x) for x in (translation or (0.0, 0.0, 0.0))]
         a["giro"] = [float(x) for x in anim.euler_a_giro(*(float(x) for x in (rotation or (0.0, 0.0, 0.0))))]
+        if pivot is not None:
+            a["pivote"] = _pivote(pivot)
     elif type == "visibility":
         a["visible"] = bool(visible)
     a = g.agregar(a)
@@ -305,7 +314,8 @@ def add_animation_action(sesion, storyboard: str | int | None = None,
 def edit_animation_action(sesion, storyboard: str | int | None = None, action: str = "",
                           start: float | None = None, duration: float | None = None,
                           translation: list[float] | None = None, rotation: list[float] | None = None,
-                          visible: bool | None = None, text: str | None = None, camera: dict | None = None):
+                          visible: bool | None = None, text: str | None = None, camera: dict | None = None,
+                          pivot: list[float] | None = None):
     """
     storyboard: nombre del guion gráfico, índice (desde 0) o vacío = el actual.
     action: id de la acción (a1, a2, …; lo lista get_storyboard).
@@ -316,6 +326,7 @@ def edit_animation_action(sesion, storyboard: str | int | None = None, action: s
     visible: true muestra, false oculta (solo acciones visibility).
     text: texto nuevo (solo anotaciones).
     camera: cámara nueva, {"R", "objetivo", "distancia", "fov"} (solo acciones vista).
+    pivot: [x, y, z] en mm del punto por el que gira (solo acciones transform); [] = el centro de sus cajas.
     """
     doc = sesion.doc
     datos, guiones, actual = _guiones(doc, crear=True)
@@ -335,6 +346,10 @@ def edit_animation_action(sesion, storyboard: str | int | None = None, action: s
         a["giro"] = [float(x) for x in anim.euler_a_giro(*(float(x) for x in rotation))]
     if visible is not None:
         a["visible"] = bool(visible)
+    if pivot == []:
+        a.pop("pivote", None)
+    elif pivot is not None:
+        a["pivote"] = _pivote(pivot)
     if text is not None:
         a["texto"] = str(text)
     if camera is not None:
@@ -494,7 +509,8 @@ def get_animation_frame(sesion, storyboard: str | int | None = None, time: float
 # ---------------------------------------------------------------- MCP-10: publicar video
 @herramienta("export_animation_video", "animacion", "Publica la animación como GIF animado o secuencia de imágenes "
             "PNG, renderizando cada cuadro con el renderizador por software (como PUBLICAR de ANIMACIÓN, sin abrir "
-            "la ventana).")
+            "la ventana). Tarda según cuadros, tamaño y cuerpos: puede pasar el tiempo de espera del cliente MCP sin "
+            "dejar archivo; en ese caso bajá fps, width y height.")
 def export_animation_video(sesion, path: str, storyboard: str | int | None = None,
                            all_storyboards: bool = False, format: Literal["gif", "png"] = "gif",
                            width: int = 640, height: int = 360, fps: int = 15):
@@ -535,6 +551,7 @@ def export_animation_video(sesion, path: str, storyboard: str | int | None = Non
                     "Creala primero, o usá una ruta de una carpeta que exista.")
     cam_defecto = _camara_ajustada(sesion, "iso", width / height)
     archivos, cuadros = [], []
+    total = len(tramos) + (format != "png")              # el GIF suma el paso de escribir el archivo
     for i, (g, t) in enumerate(tramos):
         fr = anim.evaluar(g, t, centros)
         img = _render_cuadro(sesion, fr, fr["camara"] or cam_defecto, width, height)
@@ -544,8 +561,10 @@ def export_animation_video(sesion, path: str, storyboard: str | int | None = Non
             archivos.append(str(nombre))
         else:
             cuadros.append(anim.cuadro_gif(img))
+        sesion.informar_avance(i + 1, total, f"Cuadro {i + 1} de {len(tramos)}")
     if format != "png":
         anim.guardar_gif(cuadros, ruta, int(fps))
         archivos = [str(ruta)]
+        sesion.informar_avance(total, total, "GIF escrito")
     return {"files": archivos, "frames": len(tramos), "path": archivos[0] if len(archivos) == 1 else str(ruta),
             "format": format, "fps": int(fps)}

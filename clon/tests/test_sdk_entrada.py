@@ -216,3 +216,14 @@ def test_en_el_boceto_se_arrastra_esc_no_cierra_nada_y_dibujar_sigue_igual(venta
     sdk._MANEJADORES["tecla"].append(("mira", lambda doc, d: teclas.append((d["tecla"], d["donde"]))))
     _esc(lienzo)                                    # Qt ofrece dos veces el ShortcutOverride: el plugin la oye una
     assert teclas == [("Esc", "boceto")]
+
+
+def test_la_tarjeta_entrega_referencias_no_los_clics_de_la_ventana():
+    """B-2547: en la ventana lo elegido son hits con la forma del núcleo, que no se copia; el plugin ve la referencia."""
+    import threading
+
+    from omnicad.sdk_tarjeta import Tarjeta
+    ref = {"tipo": "cuerpo", "cuerpo": "op1.c1"}
+    hit = {"tipo": "cuerpo", "ref": ref, "dibujo": [], "forma": threading.Lock()}        # como TopoDS: no se copia
+    tarjeta = Tarjeta("x", [], {}, {"objetos": [hit], "filas": [{"cara": hit, "n": 2}]}, None, lambda c: None)
+    assert tarjeta.valores == {"objetos": [ref], "filas": [{"cara": ref, "n": 2}]}

@@ -19,7 +19,7 @@ Las tres salen de un solo catálogo (`clon/omnicad/api/`): una herramienta se de
 
 ## Empezar en 3 pasos
 
-1. **Conectá el agente.** Copiá el bloque de tu cliente de [conectar.md](conectar.md). Si no hay MCP, usá la CLI.
+1. **Conectá el agente.** `omnicad setup` lo hace en Claude Code, OpenCode, Cline CLI y Codex; para los demás, copiá el bloque de tu cliente de [conectar.md](conectar.md). Si no hay MCP, usá la CLI.
 2. **Leé la guía.** Pedí `get_guide` con `topic="flujo"` (o leé [guia_diseno.md](guia_diseno.md)): el ciclo es mirar, hacer, ver la imagen, medir, guardar.
 3. **Armá una pieza.** Seguí un ejemplo de [ejemplos/agentes](../../ejemplos/agentes/README.md): un soporte en L con agujeros y empalmes, en tres formas.
 

@@ -22,7 +22,7 @@ Decisiones:
 """
 import asyncio
 import json
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import suppress
 from functools import partial
 
@@ -42,6 +42,7 @@ GRUPOS_CONOCIDOS = ("documento", "parametros", "boceto", "vectores", "solido", "
 # `dev` solo con --dev; `asistente` solo con --toolsets: assistant_ask gasta plata en la API del usuario.
 GRUPOS_POR_DEFECTO = tuple(g for g in GRUPOS_CONOCIDOS if g not in ("dev", "asistente"))
 MODOS = ("auto", "vivo", "sin_ventana")
+ESPERA_AVANCE = 0.2     # s: lo máximo que una herramienta espera a que salga un aviso de avance
 AVISO_VIVO = ("MODO EN VIVO: desde ahora trabajás sobre el documento ABIERTO en la ventana de OmniCAD ({doc}), no "
               "sobre el documento sin ventana del servidor. El usuario ve cada cambio.")
 AVISO_SIN_VENTANA = ("MODO SIN VENTANA: OmniCAD se cerró o apagó el puente. Desde ahora trabajás sobre el documento "
@@ -105,6 +106,26 @@ class ServidorOmniCAD(MCPServer):
         """Ejecuta `funcion` en el hilo de la API (una llamada a la vez)."""
         return await asyncio.get_running_loop().run_in_executor(self._ejecutor, funcion, *args)
 
+    def _despachar_con_avance(self, nombre, args, context, bucle):
+        """B-2499: corre en el hilo de la API y manda el avance por el bucle. Si el cliente no lo pidió (sin
+        `progressToken`), el SDK no envía nada. Con un cliente que dejó de leer se espera una sola vez, poco: mientras
+        ese aviso no salga, los siguientes se saltean."""
+        pendiente = None
+
+        def avanzar(hecho, total, texto):
+            nonlocal pendiente
+            if pendiente is not None and not pendiente.done():
+                return
+            with suppress(Exception):           # un aviso que no sale nunca hace fallar la herramienta
+                pendiente = asyncio.run_coroutine_threadsafe(context.report_progress(hecho, total, texto), bucle)
+                wait([pendiente], ESPERA_AVANCE)   # para que lleguen en orden y antes de la respuesta
+
+        self.sesion.al_avanzar = avanzar if context is not None else None
+        try:
+            return self.despachar(nombre, args)
+        finally:
+            self.sesion.al_avanzar = None
+
     def cerrar(self):
         self._ejecutor.shutdown(wait=False, cancel_futures=True)
         if self.cliente is not None:
@@ -139,13 +160,15 @@ class ServidorOmniCAD(MCPServer):
             if self.guardar_en and respuesta.get("ok") and self._herramientas.get(nombre, {}).get("modifica"):
                 proyecto.guardar(self.sesion.doc, self.guardar_en, incluir_cache=False, avisar=False)
             return respuesta
+        al_avanzar = self.sesion.al_avanzar                # B-2611: la app manda su avance por el puente
+        extra = {} if al_avanzar is None else {"avance": al_avanzar}
         if self.modo == "vivo":
-            respuesta = self.cliente.llamar(nombre, args)
+            respuesta = self.cliente.llamar(nombre, args, **extra)
             self.modo_activo = None if respuesta.get("error_kind") == "APP_NOT_RUNNING" else "vivo"
             return respuesta
         vivo = self.cliente.conectar()                     # auto: la app, si está escuchando
         aviso = self._cambio_de_modo("vivo" if vivo else "sin_ventana")
-        respuesta = self.cliente.llamar(nombre, args) if vivo else api.llamar(self.sesion, nombre, args)
+        respuesta = self.cliente.llamar(nombre, args, **extra) if vivo else api.llamar(self.sesion, nombre, args)
         if aviso:
             respuesta["avisos"] = [aviso, *respuesta.get("avisos", [])]
         return respuesta
@@ -210,9 +233,11 @@ class ServidorOmniCAD(MCPServer):
                 respuesta = _error("INVALID_ARGUMENTS", "args tiene que ser un objeto con los argumentos de la "
                                    "herramienta.", "find_tools(names=[...]) da su esquema.")
             else:
-                respuesta = await self.en_hilo(self.despachar, real, args)
+                respuesta = await self.en_hilo(self._despachar_con_avance, real, args, context,
+                                               asyncio.get_running_loop())
         else:
-            respuesta = await self.en_hilo(self.despachar, name, arguments)
+            respuesta = await self.en_hilo(self._despachar_con_avance, name, arguments, context,
+                                           asyncio.get_running_loop())
         real = arguments.get("name") if name == "call_tool" else name
         if context is not None and real == "reload_plugin" and respuesta.get("ok"):
             for avisar in (context.notify_tools_changed, context.session.send_tool_list_changed):    # protocolo nuevo y viejo

@@ -4,22 +4,25 @@ La única cola de trabajo. Lo que no está acá no se toma. Ordena este archivo.
 Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJECT_LOG.md`. Quién toma qué: [secciones.md](secciones.md).
 
 **La 0.5.1 se publicó el 31/12** (etiqueta `v0.5.1`; instaladores de Windows y Linux probados). La siguiente sale cuando haya condiciones (CLAUDE.md › «Versiones cortas y seguidas»):
-- **0.5.2** (rama `item/V052`): todo integrado; faltan las pruebas completas en Linux y Windows, los tiempos y el instalador.
-- **0.5.3** (rama `item/V053`): Calibrar lienzo, menú al lado del cubo y barra de vista, integrados; faltan las pruebas completas en Linux y Windows.
-- **0.5.4** (rama `item/V054`, sobre la 0.5.3): Asistente nuevo; faltan el OK de las capturas, el llavero en Windows y las pruebas completas.
+- **0.5.5** (rama `item/V055`): junta lo de la 0.5.2 a la 0.5.4 (Gerardo, 31/12: una sola publicación); cerrada a cosas nuevas; faltan Windows completo, tiempos e instaladores.
+- **0.5.6**: lo de nivel 2 que encontraron las auditorías del 31/12 (Gerardo: se audita para arreglar) y «Mover fácil» si lo aprueba.
+- **0.5.7**: lo de nivel 3 de esas auditorías (plugins y Render) y las mejoras que él apruebe con imagen.
 - Tanda 28: lo ya hecho en ramas (lista en `~/coordinador/decisiones_14.md`), y lo de nivel 2 de abajo.
 
 ## Ahora (metas de Fusion: `~/coordinador/decisiones_14.md`, en el servidor)
 
 | Sesión | Nivel | Ítem | Qué |
 |---|---|---|---|
-| Rosca | 2 | B-2469, B-2465 | Decir para qué tornillo es la rosca de un agujero; Ctrl+Z en la tarjeta |
-| Auditor | 2 | Vaciado | Auditar lo de la tanda 28 cuando esté junto |
+| Empalme | 2 | B-2486, B-2482, B-2485 | Uno por vez, para la 0.5.6 |
+| Mover fácil | 2 | P-705, P-706, B-2582 a B-2584 | Rama `item/MOVER-FACIL`; no entra hasta el sí de Gerardo |
+| Agentes | 2 | Prueba completa de la 0.5.6 · Mover fácil (B-2597 a B-2601, rama de prueba) | Ramas `item/*-056` |
 
 ## Sigue (en orden, por sesión)
 
 | Sesión | Ítems |
 |---|---|
+| 0.5.6, en este orden | P-731 (falta Windows); P-736 (falta probarlo en un teléfono y en la PC); **Auditoría de Modificar:** B-2593; B-2499 (falta OpenCode real), P-658 (espera el OK) |
+| 0.5.7 | **Nivel 3** de las auditorías del 31/12: B-2493 a B-2495, B-2551 a B-2581 (plugins), B-2522 a B-2530 (Render), B-2466, B-2467, B-2488, B-2489 |
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
 | Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
 | Ventana | **Nivel 2:** B-2150, B-2102, B-2108, B-2134, B-2158 |

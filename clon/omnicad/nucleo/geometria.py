@@ -1392,6 +1392,8 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
                     return 2, f"{que} ({comun:.6g} mm³)", comun, vb + vh
     except Exception:  # noqa: BLE001 — una integración que falla no es motivo para rechazar el resultado
         pass
+    if volumenes is None and operacion == "cortar" and (entera := _corte_sin_cortar(objetivo, herramienta, resultado)):
+        return entera
     if volumenes is None and operacion == "unir" and (perdida := _union_libre_perdida(objetivo, herramienta, resultado)):
         return perdida
     problemas, peso = [], 0.0
@@ -1408,6 +1410,25 @@ def _problema_booleana(objetivo, herramienta, operacion, resultado, volumenes, c
     elif not problemas:
         _recordar_valida(resultado, (objetivo, herramienta))     # REN-15: válido si las entradas lo son
     return (1, " y ".join(problemas), peso, 0.0) if problemas else None
+
+
+def _corte_sin_cortar(objetivo, herramienta, resultado):
+    """B-2513: con caras libres no hay control de volumen, y según el procesador un corte entre formas tangentes volvía
+    sin cortar (el común también vacío). Sospechoso solo si salen las mismas caras y el mismo volumen; ahí, si la mitad o
+    más de la herramienta está adentro, es imposible. Devuelve el problema o None.
+    shortcut: un objetivo de más de _MAX_CARAS_REVISADAS caras con la herramienta metida en su caja no se muestrea."""
+    if len(caras(resultado)) != len(caras(objetivo)):
+        return None
+    try:
+        va, vr = (abs(_integral(f, BRepGProp.VolumeProperties_s)) for f in (objetivo, resultado))
+        if abs(va - vr) > 1e-9 * va:
+            return None
+        afuera = _parte_afuera(herramienta, objetivo)
+    except Exception:  # noqa: BLE001 — sin medir no se puede afirmar nada
+        return None
+    if afuera is None or afuera > 0.5:
+        return None
+    return 2, "el corte no quitó material aunque la herramienta lo atraviesa", 1 - afuera, va
 
 
 def _cambia_el_volumen(a, b, volumenes):

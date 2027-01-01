@@ -182,6 +182,11 @@ def _empalme_de_siempre(forma, grupos, indices, cadena_tangente, salida):
     return solidos_modificar._empalme_aparte(forma, grupos, indices, cadena_tangente, salida)
 
 
+def _probar_empalme(forma, leyes):
+    from . import solidos_modificar
+    return solidos_modificar._probar_empalme_aparte(forma, leyes)
+
+
 def _desfase_de_cuerpo(forma, distancia, redondeada, salida):
     from . import solidos_modificar
     return solidos_modificar._desfase_aparte(forma, distancia, redondeada, salida)
@@ -198,7 +203,7 @@ def _respaldo_de_cuerpo(forma, camino, indices, ti, extra, salida):
 
 
 _TAREAS = {"autointersecciones": _autointersecciones, "proyeccion_exacta": _proyeccion_exacta,
-           "silueta_exacta": _silueta_exacta, "empalme_de_siempre": _empalme_de_siempre,
+           "silueta_exacta": _silueta_exacta, "empalme_de_siempre": _empalme_de_siempre, "probar_empalme": _probar_empalme,
            "desfase_de_cuerpo": _desfase_de_cuerpo, "vaciado_de_cuerpo": _vaciado_de_cuerpo,
            "respaldo_de_cuerpo": _respaldo_de_cuerpo}
 

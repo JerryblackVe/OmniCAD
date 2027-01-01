@@ -404,17 +404,27 @@ class OpQuitar(Operacion):
             del estado.cuerpos[estado.cuerpo(cid).id]
 
 
-def empalme_de_reglas(p, estado, radio, ctx):
+def empalme_de_reglas(p, estado, radio, ctx, op_id=""):
     """Empalme de reglas (Rule Fillet) con `caras_a`, `caras_b`, `regla` y `redondeos` de `p`; también en superficie."""
     otras = _por_cuerpo(p["caras_b"], estado, "caras") if p["regla"] == "entre" else {}
     for cid, caras in _por_cuerpo(p["caras_a"], estado, "caras").items():
         c = estado.cuerpo(cid)
         avisos = []
-        c.forma = _sm().empalme_reglas(c.forma, caras, otras.get(cid) if p["regla"] == "entre" else None,
-                                       radio=radio, tipo=p["regla"], redondeos=p["redondeos"],
-                                       por_centro=_version_de(p, "version_perfil") == 1, avisos=avisos)
+        forma = _sm().empalme_reglas(c.forma, caras, otras.get(cid) if p["regla"] == "entre" else None,
+                                     radio=radio, tipo=p["regla"], redondeos=p["redondeos"],
+                                     por_centro=_version_de(p, "version_perfil") == 1, avisos=avisos)
+        if op_id:
+            _retocar(estado, op_id, c, forma)
+        else:
+            c.forma = forma
         for texto in avisos:
             ctx.aviso(texto)
+
+
+def _retocar(estado, op_id, cuerpo, forma):
+    """Cambia la forma del cuerpo y anota la de antes y la de después (`estado.retoques`, B-2550)."""
+    estado.retoques[op_id] = estado.retoques.get(op_id, ()) + ((cuerpo.forma, forma),)
+    cuerpo.forma = forma
 
 
 class OpEmpalme(Operacion):
@@ -464,7 +474,7 @@ class OpEmpalme(Operacion):
             raise ErrorOperacion("Las 3 caras tienen que ser del mismo cuerpo.")
         c = estado.cuerpo(central.cuerpo)
         try:
-            c.forma = sm.empalme_completo(c.forma, central.forma, l1.forma, l2.forma)
+            _retocar(estado, self.id, c, sm.empalme_completo(c.forma, central.forma, l1.forma, l2.forma))
         except sm.geo.ErrorGeometria as err:
             raise ErrorOperacion(str(err)) from err
 
@@ -480,7 +490,7 @@ class OpEmpalme(Operacion):
         if p["tipo"] == "completo":
             return self._completo(estado)
         if p["tipo"] == "reglas":
-            return empalme_de_reglas(p, estado, ctx.evaluar(p["radio"]), ctx)
+            return empalme_de_reglas(p, estado, ctx.evaluar(p["radio"]), ctx, self.id)
         por_centro = _version_de(p, "version_perfil") == 1
 
         def grupo(d):
@@ -499,8 +509,9 @@ class OpEmpalme(Operacion):
         for cid, grupos in por_cuerpo.items():
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
-            c.forma = sm.empalme(c.forma, grupos, cadena_tangente=p["cadena_tangente"], peso_tangencia=peso,
-                                 avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2)
+            _retocar(estado, self.id, c, sm.empalme(c.forma, grupos, cadena_tangente=p["cadena_tangente"],
+                                                    peso_tangencia=peso, avisos=avisos,
+                                                    solo_elegidas=_version_de(p, "version_cadena") == 2))
             for texto in avisos:
                 ctx.aviso(texto)
 
@@ -527,8 +538,9 @@ class OpChaflan(Operacion):
         for cid, aristas in _por_cuerpo(p["aristas"], estado, tramos=_version_de(p, "version_tramos") == 2).items():
             c = estado.cuerpo(cid)
             avisos = []                  # B-855: si el conteo no llegó, aviso de 1 renglón (la compuerta no rechaza)
-            c.forma = sm.chaflan(c.forma, [dict(grupo, aristas=aristas)], cadena_tangente=p["cadena_tangente"],
-                                 esquina=p["esquina"], avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2)
+            _retocar(estado, self.id, c, sm.chaflan(
+                c.forma, [dict(grupo, aristas=aristas)], cadena_tangente=p["cadena_tangente"], esquina=p["esquina"],
+                avisos=avisos, solo_elegidas=_version_de(p, "version_cadena") == 2))
             for texto in avisos:
                 ctx.aviso(texto)
 
@@ -825,7 +837,9 @@ class OpDividirCara(Operacion):
 class OpDividirCuerpo(Operacion):
     """Dividir cuerpo de Fusion [SLD-SPLIT-BODY-SOLID]: el cuerpo queda partido en varios cuerpos."""
     TIPO, ETIQUETA, ICONO = "dividir_cuerpo", "Dividir cuerpo", "⊘"
-    PARAMS = {"cuerpo": "", "herramienta": None, "extender": True}
+    # version_dividir 2 (B-2592): descarta láminas sin volumen
+    PARAMS = {"cuerpo": "", "herramienta": None, "extender": True, "version_dividir": 2}
+    migrar_receta = _migrador("version_dividir")
 
     def dependencias(self):
         return (_deps_objetivo(self.p["cuerpo"]) | _deps_refs(self.p["herramienta"])) - {self.id}
@@ -834,10 +848,17 @@ class OpDividirCuerpo(Operacion):
         if not self.p["cuerpo"] or not self.p["herramienta"]:
             raise ErrorOperacion("Elegí el cuerpo a dividir y la herramienta.")
         c = estado.cuerpo(self.p["cuerpo"])
+        nuevo = _version_de(self.p, "version_dividir") == 2
         partes = _sm().dividir_cuerpo(c.forma, _herramienta(self.p["herramienta"], estado),
                                       extender=self.p["extender"])
+        if geo.solidos(c.forma):
+            utiles = [p for p in partes if not geo.sin_volumen(p)]
+            if nuevo:
+                partes = utiles
+            elif len(utiles) < len(partes):
+                ctx.aviso("Quedó una parte sin volumen.")
         if len(partes) < 2:
-            ctx.aviso("La herramienta no divide el cuerpo.")
+            raise ErrorOperacion("La herramienta no divide el cuerpo.")
         c.forma = partes[0]
         for parte in partes[1:]:
             estado.nuevo_cuerpo(self.id, parte, c.tipo, **atributos_copia(c))

@@ -6,7 +6,7 @@ Bloques listos para copiar. Hay uno por cliente.
 > Lo que sí se verificó: el formato de cada cliente contra su documentación oficial (fuente al pie de cada sección)
 > y que el comando del servidor arranca por stdio y lista las herramientas (1,3 s en esta PC).
 
-## Atajo: `omnicad setup` (Claude Code, OpenCode y Cline CLI)
+## Atajo: `omnicad setup` (Claude Code, OpenCode, Cline CLI y Codex)
 
 Registra el MCP y copia la skill `omnicad` sin editar nada a mano.
 
@@ -15,8 +15,8 @@ omnicad setup --cliente todos            # solo MUESTRA qué haría (no escribe 
 omnicad setup --cliente todos --aplicar  # lo hace: respalda cada archivo con .bak y no borra otros servidores
 ```
 
-- `--cliente claude-code | opencode | cline | fusion | todos`. Correrlo dos veces no duplica nada. Con `todos`, Cline y
-  Fusion solo se configuran si están instalados.
+- `--cliente claude-code | opencode | cline | codex | fusion | todos`. Correrlo dos veces no duplica nada. Con `todos`, Cline,
+  Codex y Fusion solo se configuran si están instalados.
 - Fusion 360: copia el complemento OmniCADPuente a la carpeta AddIns DEL USUARIO (`%APPDATA%/Autodesk/Autodesk Fusion 360/API/AddIns/`;
   nunca a la instalación de Fusion). Arranca solo con Fusion; la primera vez, reiniciá Fusion o ejecutalo en Utilidades ›
   Complementos (Mayús+S). Es OPCIONAL: `open_document` y Archivo › Abrir leen los `.f3d`/`.f3z` sin Fusion
@@ -29,6 +29,9 @@ omnicad setup --cliente todos --aplicar  # lo hace: respalda cada archivo con .b
   `~/.claude/skills/` porque OpenCode también lee esa carpeta (dos copias darían «duplicate skill name»).
 - Cline CLI: suma `mcpServers.omnicad` a `~/.cline/data/settings/cline_mcp_settings.json` y copia la skill a
   `~/.cline/skills/omnicad/`. Con `todos` solo si existe `~/.cline`; `--cliente cline` lo fuerza.
+- Codex: suma `[mcp_servers.omnicad]` al final de `~/.codex/config.toml` (o `$CODEX_HOME`) y copia las skills a
+  `~/.agents/skills/`. Con `todos` solo si existe `~/.codex`; `--cliente codex` lo fuerza. OpenCode también lee
+  `~/.agents/skills`: ahí ve una segunda copia idéntica.
 - Los otros clientes se configuran a mano con los bloques de abajo.
 
 ## El comando del servidor
@@ -148,7 +151,7 @@ Fuente: <https://modelcontextprotocol.io/docs/develop/connect-local-servers> (ub
 - Más simple: `omnicad setup --cliente opencode --aplicar` (ver arriba).
 - Si ya existe, sumá solo la clave `omnicad` dentro de `mcp`.
 - `command` es una lista (el comando y sus argumentos juntos), no un texto más una lista.
-- `timeout` está en milisegundos y es lo que espera OpenCode para pedir las herramientas (por defecto 5000). El servidor tardó 1,3 s en arrancar en esta PC; 30000 deja margen para un arranque en frío.
+- `timeout` está en milisegundos. Cubre el arranque y el pedido de herramientas y, en algunas versiones, también cada llamada: un video o un estudio de movimiento pasan los 30 s, así que van 600000 (10 minutos).
 
 ```json
 {
@@ -158,7 +161,7 @@ Fuente: <https://modelcontextprotocol.io/docs/develop/connect-local-servers> (ub
       "type": "local",
       "command": ["C:/OmniCAD/clon/.venv/Scripts/python.exe", "-m", "omnicad.servidor_mcp"],
       "enabled": true,
-      "timeout": 30000
+      "timeout": 600000
     }
   }
 }
@@ -210,17 +213,22 @@ del BOM y lo del `--` en PowerShell salen de probar la CLI real, no de la docume
 
 ## Codex CLI
 
-**Estado: no probado.**
+**Estado: no probado con Codex real** (`omnicad setup --cliente codex` se probó con carpetas temporales).
 
+- Más simple: `omnicad setup --cliente codex --aplicar` (ver arriba). Solo suma al final: no toca tus comentarios ni tus
+  claves. Si ya tenés un `omnicad` distinto, o el archivo no admite sumar al final, muestra el texto para copiar.
+- Skills: `~/.agents/skills/<nombre>/SKILL.md` (fuente: <https://learn.chatgpt.com/docs/build-skills>). `CODEX_HOME`
+  cambia la carpeta de `config.toml` (<https://learn.chatgpt.com/docs/config-file/environment-variables>).
 - Archivo: `~/.codex/config.toml` (en Windows, `%USERPROFILE%\.codex\config.toml`). También sirve `.codex/config.toml` dentro del proyecto, pero solo si el proyecto es de confianza.
 - Cada servidor es una tabla `[mcp_servers.<nombre>]`.
-- `startup_timeout_sec` es el tiempo que tiene el servidor para arrancar (por defecto 10).
+- `startup_timeout_sec` es el tiempo que tiene el servidor para arrancar (por defecto 10) y `tool_timeout_sec` el de cada llamada (por defecto 60; un video puede pasarlo).
 
 ```toml
 [mcp_servers.omnicad]
 command = "C:/OmniCAD/clon/.venv/Scripts/python.exe"
 args = ["-m", "omnicad.servidor_mcp"]
 startup_timeout_sec = 30
+tool_timeout_sec = 600
 ```
 
 - Por comando (equivale a lo de arriba, sin el tiempo de arranque): `codex mcp add omnicad -- C:/OmniCAD/clon/.venv/Scripts/python.exe -m omnicad.servidor_mcp`
@@ -258,7 +266,7 @@ Fuente: <https://cursor.com/docs/mcp> (ubicaciones, formato `mcpServers`, tabla 
 
 - Archivo del proyecto: `.gemini/settings.json`. Del usuario: `~/.gemini/settings.json`.
 - Si el archivo ya existe, sumá solo la clave `omnicad` dentro de `mcpServers`.
-- `timeout` está en milisegundos.
+- `timeout` está en milisegundos y corta cada llamada (por defecto 600000).
 - Los servidores stdio solo conectan en carpetas de confianza: si `gemini mcp list` los muestra como Disconnected, corré `gemini trust` en la carpeta.
 
 ```json
@@ -267,7 +275,7 @@ Fuente: <https://cursor.com/docs/mcp> (ubicaciones, formato `mcpServers`, tabla 
     "omnicad": {
       "command": "C:/OmniCAD/clon/.venv/Scripts/python.exe",
       "args": ["-m", "omnicad.servidor_mcp"],
-      "timeout": 30000
+      "timeout": 600000
     }
   }
 }

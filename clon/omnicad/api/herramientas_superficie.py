@@ -668,7 +668,7 @@ def create_surface_coil(sesion, diameter: Expr = 20,
                         revolutions: Expr = 5, height: Expr = 30, pitch: Expr = 6, angle: Expr = 0,
                         section: Literal["circular", "square", "triangle_external", "triangle_internal"] = "circular",
                         section_size: Expr = 3, position: Literal["on", "inside", "outside"] = "on",
-                        clockwise: bool = False, plane: Referencia = "XY", center_point: list[float] | None = None,
+                        clockwise: bool = False, plane: Referencia = "XY", center_point: list[Expr] | None = None,
                         body: str | None = None):
     """
     diameter: diámetro de la bobina en mm o expresión.
@@ -682,13 +682,14 @@ def create_surface_coil(sesion, diameter: Expr = 20,
     position: sección on (sobre el diámetro), inside (dentro) u outside (fuera).
     clockwise: true invierte el sentido de giro.
     plane: plano XY/XZ/YZ, plano de construcción o cara plana.
-    center_point: [x, y, z] del centro en mm; vacío = el origen del plano.
+    center_point: [x, y, z] del centro en mm (números o expresiones); vacío = el origen del plano.
     body: cuerpo donde se evalúan los selectores.
     """
     _numero_positivo(diameter, "diameter")
     _numero_positivo(section_size, "section_size")
     return _crear(sesion, ops.OpSupBobina, plano=_referencia(sesion, plane, {"plano", "cara"}, body, "plano"),
-                  centro_xyz=[float(x) for x in center_point] if center_point else None, diametro=texto_expr(diameter),
+                  centro_xyz=[texto_expr(x) if isinstance(x, str) else float(x) for x in center_point] if center_point else None,
+                  diametro=texto_expr(diameter),
                   tipo={"revolutions_height": "rev_altura", "revolutions_pitch": "rev_paso", "height_pitch": "altura_paso",
                         "spiral": "espiral"}[coil_type],
                   revoluciones=texto_expr(revolutions), altura=texto_expr(height), paso=texto_expr(pitch),

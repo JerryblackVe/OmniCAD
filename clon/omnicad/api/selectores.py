@@ -560,6 +560,7 @@ def vertice_cercano(sesion, punto, body=None):
     if mejor is None or mejor[0] > TOL_VERTICE:
         cerca = "" if mejor is None else f" El más cercano está a {mejor[0]:.3g} mm."
         raise error("ELEMENT_NOT_FOUND", f"No hay un vértice en {list(punto)}.{cerca}",
+                    "Para el eje de un agujero, elegí su cara cilíndrica o su arista circular.",
                     "Un punto que no es un vértice se dibuja en un boceto o se crea con create_construction_point.")
     return mejor[1], refs.referencia(mejor[1].id, mejor[2], mejor[1].forma), mejor[2]
 

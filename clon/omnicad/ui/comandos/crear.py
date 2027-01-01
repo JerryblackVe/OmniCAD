@@ -826,6 +826,27 @@ def _texto_rosca_basica(datos):
     return texto
 
 
+def _para_que_tornillo(infos, modelada):
+    """B-2469: renglones de «Detalle de rosca»: para qué tornillo o tuerca es cada rosca métrica y, en un agujero con
+    justo la medida de un tornillo común (Ø20 = M20) que la rosca no achica, que ese tornillo no agarra. El
+    agujero que hace falta es la broca de la tabla."""
+    lineas = {}
+    for i in infos:
+        datos, diametro = i["datos"], 2 * i["radio"]
+        if datos["familia"] not in ("iso_metrica", "ansi_metrica", "gb_metrica"):
+            continue
+        lineas[f"Para {'un tornillo' if i['interna'] else 'una tuerca'} M{datos['diametro']:g}."] = None
+        try:
+            comun = _sc().datos_rosca(f"M{round(diametro, 1):g}")     # la de paso normal de esa medida
+        except Exception:  # noqa: BLE001 — no hay tornillo de esa medida
+            continue
+        if (i["interna"] and abs(comun["diametro"] - diametro) < 0.05
+                and (not modelada or datos["diametro"] > comun["diametro"])):
+            agujero = f"{comun['broca']:g}".replace(".", ",")
+            lineas[f"⚠ El M{comun['diametro']:g} no agarra.\nUsá un agujero de {agujero} mm."] = None
+    return list(lineas)
+
+
 def _interna_de(v, ctx):
     """¿La primera cara elegida es un agujero? None si no se puede saber."""
     try:
@@ -1193,29 +1214,32 @@ class Rosca(Comando):
         designacion = _designacion(v, "tipo_rosca", automatico=True)
         fam = v.get("tipo_rosca") or "iso_metrica"
         auto = ""
+        try:     # B-2438: la misma cuenta que `OpRosca.ejecutar`, cara por cara
+            version = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano")
+            infos = [_sc().analizar_rosca(ctx.estado.cuerpo(e.cuerpo).forma, e.forma, familia=fam, version=version,
+                                          designacion=designacion or None)
+                     for e in (_ent_resuelta(h, ctx) for h in v.get("caras") or [])]
+        except Exception:  # noqa: BLE001 — una cara que no sirve: el error lo dice la previa
+            infos = []
+        para = _para_que_tornillo(infos, bool(v.get("modelada")))
         if designacion:
             datos, interna = _sc().datos_rosca(designacion), _interna_de(v, ctx)
         else:
-            try:     # B-2438: la misma cuenta que `OpRosca.ejecutar`, cara por cara
-                version = (ctx.op.p if ctx.op is not None else OpRosca.PARAMS).get("version_tamano")
-                infos = [_sc().analizar_rosca(ctx.estado.cuerpo(e.cuerpo).forma, e.forma, familia=fam, version=version)
-                         for e in (_ent_resuelta(h, ctx) for h in v.get("caras") or [])]
-            except Exception:  # noqa: BLE001 — una cara que no sirve: el error lo dice la previa
-                infos = []
             if not infos:
                 return "Tamaño automático: el de la lista más cercano al diámetro de la cara."
             nombres = {i["datos"]["designacion"]: None for i in infos}
             auto = "Automático: " + ", ".join(d.split(" ", 1)[1] if fam in _sc().tablas_rosca.FAMILIAS else d
                                               for d in nombres)
             if len(nombres) > 1:
-                return auto
+                return "\n".join([auto, *para])
             auto += " · "
             datos, internas = infos[0]["datos"], {i["interna"] for i in infos}
             interna = internas.pop() if len(internas) == 1 else None
         texto = auto + _texto_rosca_basica(datos)
         if datos["conica"]:
             return texto + " · sobre una cara cilíndrica va cosmética"
-        return texto + " · " + _texto_limites(fam, datos, _clase(v, "tipo_rosca"), interna)
+        primero, sep, resto = (texto + " · " + _texto_limites(fam, datos, _clase(v, "tipo_rosca"), interna)).partition(" · ")
+        return "\n".join([primero, *para]) + sep + resto      # P-146: a la vista va lo de antes del « · »
 
     def construir(self, v, ctx):
         exigir(v, "caras", "Seleccioná las caras cilíndricas.")
@@ -1293,12 +1317,21 @@ class Bobina(Comando):
 
     def construir(self, v, ctx):
         ctx.evaluar(v["diametro"])
-        return self.crear_op(OpBobina, v, ctx, plano=ref1(v, "plano"), centro=ref1(v, "centro"), centro_xyz=self._clic(v), objetivos=objetivos(v),
+        clic = self._clic(v)
+        antes = ctx.op.p.get("centro_xyz") if ctx.op is not None else None
+        escritas = any(isinstance(x, str) for x in antes or ())
+        if escritas and (clic is None or OpBobina.punto_clic(antes, ctx.evaluar) == clic):
+            clic = antes                # B-2498: sin otro clic, quedan las expresiones escritas
+        return self.crear_op(OpBobina, v, ctx, plano=ref1(v, "plano"), centro=ref1(v, "centro"), centro_xyz=clic, objetivos=objetivos(v),
                              **{k: v[k] for k in ("diametro", "tipo", "revoluciones", "altura", "paso", "angulo",
                                                   "seccion", "tamano", "posicion", "horario", "girar", "operacion")})
 
     def desde_op(self, op, ctx):
-        plano = [dict(h, punto=op.p["centro_xyz"]) if op.p.get("centro_xyz") else h for h in _h1(op.p["plano"], ctx.estado)]
+        try:
+            punto = OpBobina.punto_clic(op.p.get("centro_xyz"), ctx.evaluar)
+        except Exception:               # noqa: BLE001 — una expresión rota no puede impedir abrir el paso para arreglarlo
+            punto = None
+        plano = [dict(h, punto=punto) if punto else h for h in _h1(op.p["plano"], ctx.estado)]
         return _con_objetivos(op, ctx, dict(op.p, plano=plano, centro=_h1(op.p["centro"], ctx.estado)))
 
 

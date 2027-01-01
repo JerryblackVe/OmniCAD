@@ -139,9 +139,9 @@ def test_b2169_hueco_partido_sin_agujeros(radio, espesor, volumen):
 
 
 def test_b2169_nunca_ok_con_un_lado_macizo():
-    """Las dos mitades del hueco se tocan en una línea y el kernel entrega una sola: antes decía ok."""
-    with pytest.raises(geo.ErrorGeometria, match="sin vaciar"):
-        sm.vaciado(_canal(16), [], espesor_interior=2)
+    """Las dos mitades del hueco se tocan en una línea y el kernel entrega una sola: antes decía ok, después error.
+    Con B-2587 salen las dos (volumen: área del corte sin el círculo de radio 18, por 26 de largo)."""
+    _medir(_canal(16), [], 2, 8324.53)
 
 
 @pytest.mark.parametrize("x,y", [(8, 8), (10, 8), (12, 8), (10, 10)])

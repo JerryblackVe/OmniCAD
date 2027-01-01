@@ -350,6 +350,14 @@ QComboBox[lista_corta="true"] { combobox-popup: 0; }
 #inicio_filtro:checked { background: $seleccion; color: $seleccion_texto; border-color: $seleccion_borde; }
 #pantalla_inicio #boton_primario { border-radius: ${radio_mediano}px; padding: 6px 18px; font-weight: 600; }
 
+/* P-731: tarjeta de versión nueva */
+#tarjeta_version { background: $flotante; border: 1px solid $boton_primario; border-radius: ${radio_grande}px; }
+#tarjeta_version QLabel { background: transparent; font-size: $fs11; }
+#tarjeta_version #titulo_version { font-size: $fs14; font-weight: 700; }
+#tarjeta_version QPushButton { font-size: $fs11; padding: 8px 16px; border-radius: ${radio_mediano}px; }
+#tarjeta_version #boton_primario { font-weight: 700; }
+#tarjeta_version #enlace_version { background: transparent; border: 1px solid transparent; color: $enlace; padding-left: 0; text-align: left; }
+#tarjeta_version #enlace_version:focus { border-color: $enlace; }
 #AvisoFlotante { background: $flotante; border: 1px solid $borde; border-radius: 2px; }
 #AvisoFlotante QLabel { background: transparent; }
 #AvisoFlotante QToolButton { border: none; color: $texto_tenue; font-size: $px14; }

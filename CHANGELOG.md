@@ -8,7 +8,45 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
-## [0.5.5] — 2026-12-31
+### Agregado
+- **Rosca:** la tarjeta dice para qué tornillo o tuerca es y avisa si en ese agujero el tornillo de la misma medida no agarra, con el agujero que hace falta.
+- **Agentes de IA:** `omnicad setup` también conecta Codex.
+- **Agentes de IA, avance:** al exportar una animación o hacer un estudio de movimiento, el agente ve cuánto falta, también con la ventana abierta.
+- **Bobina:** el centro puede usar parámetros y expresiones.
+- **Agentes de IA:** el vaciado toma varios cuerpos en un solo paso, y en una animación se elige el punto por el que gira la pieza.
+- **Vista previa 3D:** las piezas con uniones se arrastran y se mueven, con topes, «Probar» y «Volver»; el pedido para la IA dice en qué posición estaban.
+- **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
+
+### Cambiado
+- **Empalme y chaflán:** volver a editar uno con cientos de bordes abre en la mitad de tiempo: de 0,32 a 0,16 s con 225 bordes.
+- **Cortar y unir:** dice cómo apoyar cada parte para imprimirla sin soportes.
+- **Listas de las tarjetas:** ocupan solo los renglones que necesitan.
+- **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
+
+### Corregido
+- **Conectar agentes (Linux y macOS):** al escribir la configuración de otro programa, un archivo privado sigue siendo privado.
+- **Seleccionar con un recuadro:** si pedís solo bordes, caras o puntos, elige eso y no la pieza entera. Con cientos de bordes responde en 0,18 s en vez de 0,7.
+- **Plugins (Linux):** un plugin que quedó sin cargar por haber tenido dos OmniCAD abiertos a la vez vuelve a cargar solo.
+- **Agentes de IA:** si un dibujo no cierra, el error dice qué extremos quedaron separados y a qué distancia. El control para modelos chicos cuenta él mismo lo pedido y ya no aprueba una pieza a la que le falta algo que se pueda contar.
+- **Revisión de impresión:** los filos y las crestas de rosca ya no aparecen como paredes de 0 mm.
+- **Plugins:** un campo puede llamarse «nombre» y el paso se crea igual.
+- **Ensamblar:** al mover una unión, las piezas de un grupo rígido ya no se quedan quietas según el orden en que se crearon.
+- **Uniones:** una pieza agrupada y unida rígidamente a otra ya no se corre el doble al mover el mecanismo.
+- **Cortar, unir e intersecar:** en cualquier herramienta ya no se pierde material en piezas con una falla de geometría.
+- **Combinar y Dividir:** se pueden partir piezas vaciadas que antes daban error. Si la herramienta no cortó nada o se lleva toda la pieza, lo dice; la que no cortó no desaparece.
+- **Vaciado:** ya sale cuando el espesor es justo la mitad de la pared entre un agujero y el borde, y los mensajes de error entran en un renglón y dicen qué hacer.
+- **Empalme por regla en bordes curvos:** si el radio no entra, lo dice en pocos segundos en vez de cortar el cálculo.
+- **Cortar y unir:** en piezas redondas andan la separación entre centros y los puntos en el medio; la pared de 1,2 mm alrededor de los conectores se cumple también en piezas inclinadas y curvas.
+- **Acomodar para imprimir:** ya no falla con «Entre piezas» grande ni con muchas piezas distintas.
+- **Deshacer:** un Aceptar que crea muchas copias se deshace con un solo Ctrl+Z y deja justo las que anunció.
+- **Empalme por regla:** si el radio no entra en una arista, redondea las demás y dice dónde quedó sin redondear. Un caso difícil que tardaba 4,6 s baja a 2,5 s.
+- **Ensambles:** Extruir, Combinar o Dividir una pieza que ya tiene una unión móvil acompaña a la pieza al moverla; antes le cambiaba la forma. Si no puede acompañar, el paso lo avisa. El patrón y la simetría de un corte o un agujero también se mueven y giran con ella. Y lo dibujado sobre una cara de una pieza que se mueve, o en un plano sacado de ella, gira y se corre con la pieza. El plano va con la pieza aunque lo hayas puesto antes de la unión.
+- **Empalme:** redondear bordes curvos elegidos a mano ya no corta el cálculo: avisa que el radio no entra.
+- **Trazador:** «Solo trazo» sale limpio cuando una diagonal toca otra figura.
+- **Empalme y chaflán:** elegir la arista donde dos partes apenas se tocan da un mensaje en vez de cerrar el programa.
+- **Patrones PRO:** tocar una copia la apaga o la prende; un clic elige la pieza entera; la curva de Trayectoria está a la vista; repite chaflanes y empalmes en la misma pieza; alrededor de un cilindro da la vuelta entera.
+
+## [0.5.5] — 2027-01-01
 
 ### Agregado
 - **Mirar la pieza sin tocarla:** al lado del cubo de vistas, «Ver adentro», «Separar» y «Solo esto». El corte de «Ver adentro» se corre con una flecha, una barra o escribiendo la medida, y «Invertir» muestra la otra mitad. La barra se esconde con su solapa «Explorar».
@@ -29,6 +67,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Abrir diseños de una versión anterior:** se abren enseguida tal como se guardaron; OmniCAD avisa y los recalcula cuando los editás o con «Calcular todo».
 
 ### Corregido
+- **Solevación con rieles:** un tubo guardado con la pared en cero ya no da error al abrirlo en algunas computadoras.
 - **Patrones PRO:** arrastrar la flecha de Cantidad ya no rompe la tarjeta.
 - **Cortar y unir:** en piezas que quedan en varios pedazos (una U cortada por las patas), cada pedazo lleva su unión y los conectores ya no se pisan con la pieza.
 - **Patrones PRO:** «En cara» con Bordes «Dentro» o «Recortar» deja todas las copias que entran en la cara, en cualquier cara y lugar; antes las borraba. Un diseño guardado así suma, al recalcular, las copias que le faltaban.

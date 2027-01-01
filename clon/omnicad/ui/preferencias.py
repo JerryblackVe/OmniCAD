@@ -81,6 +81,7 @@ DEFECTOS = {
     "general/puente_agentes": False,         # MCP en vivo: apagado por defecto (ui/puente.py)
     "general/puente_codigo": False,          # execute_code en vivo (corre Python en la interfaz)
     "general/registro_uso": False,           # telemetría exclusivamente local y optativa
+    "general/avisar_versiones": True,        # P-731: una consulta por día a las Releases de GitHub
     # Registro de uso (Preferencias › Registro de uso): los rangos y valores de fábrica viven en
     # omnicad/registro_uso/__init__.py (FABRICA y RANGOS), que es la misma fuente que ve la API.
     "registro/detallado": False,
@@ -454,6 +455,7 @@ PAGINAS = [
          [("simple", "Simple: cinta con lo de uso común"), ("experto", "Experto: cinta completa")]),
         ("general/autoguardado_min", "Intervalo de guarda automática (minutos)", "entero", (1, 60)),
         ("general/info_herramientas", "Mostrar información de herramientas", "check", None),
+        ("general/avisar_versiones", "Avisar cuando haya una versión nueva", "check", None),
         ("navegador/no_desplegar_al_seleccionar", "Al seleccionar en el visor, no desplegar el navegador", "check", None),
         ("general/raton", "Configuración del ratón (encuadre, zoom, órbita)", "combo",
          [("omnicad", "OmniCAD (izquierdo: órbita)"), ("fusion", "Fusion (Mayús + medio: órbita)"),
@@ -637,6 +639,8 @@ AYUDAS_REGISTRO = {
 }
 # LOOP V2 (clarify): ayuda por campo en las claves sensibles de General y Avanzado, con el mismo mecanismo que Registro.
 AYUDAS_GENERAL = {
+    "general/avisar_versiones": ("Una vez por día, al abrir, mira si hay una versión nueva. No manda nada tuyo.",
+                                 "Una vez por día mira en la página de OmniCAD. No manda nada tuyo."),
     "general/autoguardado_min": ("Cada cuánto se guarda una copia de recuperación del diseño.",
                                  "Si OmniCAD se cierra sin guardar, el diseño se recupera desde la última copia automática."),
     "general/espacio_repite": ("La barra espaciadora repite el último comando en vez de abrir Boceto sobre la cara.",

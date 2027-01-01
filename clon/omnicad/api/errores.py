@@ -48,6 +48,7 @@ PISTAS = {
                              "list_plugins dice qué plugins están activados."],
     "INVALID_PLUGIN_PACKAGE": ["La guía docs/plugins/README.md muestra la estructura de un plugin.",
                                "pack_plugin arma el .whl desde la carpeta con pyproject.toml."],
+    "UPDATE_CHECK_FAILED": ["Sin internet o GitHub no contesta: probá más tarde."],
     "PACKAGE_CHANGED": ["El archivo no es el que revisaste: volvé a correr check_plugin_package y mirá lo que toca.",
                         "No se instaló nada."],
     "DOWNLOAD_FAILED": ["Solo se baja por https de github.com, de la sección Releases (.whl o .omplugin).",

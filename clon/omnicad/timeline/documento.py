@@ -41,11 +41,11 @@ from ..nucleo.superficies import DIRECCION_VIEJA
 from ..restricciones import ErrorBoceto
 from ..restricciones.boceto import exigir_no_diminuta
 from . import congelado
-from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
+from .entidades import (ErrorReferencia, cambiar_refs, completar, dependencias_de, entorno_en_componente, es_de_texto,
                         problema_perfil, resolver as resolver_ref)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
-                          OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
-                          propiedades_cuerpo, _deps_objetivo, fijar_cotas_borradas)
+                          OpCongelada, OpPlano, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre,
+                          operacion_desde_dict, propiedades_cuerpo, _deps_objetivo, _mismo_volumen, fijar_cotas_borradas)
 from .ops_ensamblar import OpComponente, familia, pose_de_componente
 from .parametros import (ANGULO, LONGITUD, LONGITUDES, MASAS, ErrorExpresion, TablaParametros, evaluar,
                          nombres_usados, separar_nombre, tipo_de_clave, validar_nombre)
@@ -94,7 +94,7 @@ def _cambios_de_cuerpos(antes, despues, solo_mallas=False):
     un patrón de operaciones se recalcula al abrir (`_pasos_repetidos`)."""
     va, vd = vars(antes), vars(despues)
     if list(va) != list(vd) or not all(_igual(va[k], vd[k]) for k in va
-                                       if k not in ("cuerpos", "contador_cuerpos", "herramientas")):
+                                       if k not in ("cuerpos", "contador_cuerpos", "herramientas", "retoques")):
         return None
     lista, formas = [], []
     for cid, c in despues.cuerpos.items():
@@ -120,7 +120,7 @@ def _foto_congelado(antes, despues, op_id, forma_a_dict):
     lo de `congelado.ATRIBUTOS`), para repetirlo sin el plugin. None si tocó algo que no se sabe guardar."""
     va, vd = vars(antes), vars(despues)
     if not all(_igual(va.get(k), v) for k, v in vd.items()
-               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "componente_activo", *congelado.ATRIBUTOS)):
+               if k not in ("cuerpos", "contador_cuerpos", "herramientas", "retoques", "componente_activo", *congelado.ATRIBUTOS)):
         return None
     otros = {}
     try:
@@ -354,6 +354,12 @@ class ResultadoPaso:
 def _copia_plana(objeto):
     """Atributos de `objeto` con un nivel de copia en listas, dicts y sets (B-331: el cálculo los cambia en el lugar)."""
     return {k: v.copy() if isinstance(v, (list, dict, set)) else v for k, v in vars(objeto).items()}
+
+
+def _redefinido(nueva, vieja):
+    """True si a un boceto le cambiaron la cara, o a un plano de construcción aquello de donde sale."""
+    claves = ("cara", "plano") if isinstance(nueva, OpBoceto) else ("tipo", "refs") if isinstance(nueva, OpPlano) else ()
+    return any(nueva.p.get(k) != vieja.p.get(k) for k in claves)
 
 
 class Documento:
@@ -799,13 +805,20 @@ class Documento:
         """B-118: como en Fusion, lo que combina sin objetos elegidos alcanza a lo que se veía al crear el paso. Lo
         oculto se anota en el paso: mostrar u ocultar después no cambia el resultado, y editarlo lo conserva."""
         vieja = next((o for o in self.operaciones if o.id == op.id), None)
+        # B-2517: crear un paso, o cambiarle algo, lo pasa a las reglas de hoy
+        op.reparar_curvas = not isinstance(op, OpBoceto) and (vieja is None or vieja.reparar_curvas or op.p != vieja.p)
         if vieja is not None:
             op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
-            if op.activo and isinstance(op, OpBoceto) and op.p.get("cara") != vieja.p.get("cara"):  # boceto redefinido: su marco es de ahora
-                self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
+            op.seguir, op.con_pieza = copy.deepcopy(vieja.seguir), vieja.con_pieza
+            if _redefinido(op, vieja):       # B-2607 y B-2609: su marco es de ahora
+                op.seguir, op.con_pieza = None, isinstance(op, OpPlano)
+                if isinstance(op, OpBoceto) and op.activo:
+                    self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
             return
         op.activo = self.componente_activo()
         self._fijar_activo(op)
+        op.seguir = None
+        op.con_pieza = isinstance(op, OpPlano)
         if any(k in op.p for k in ("operacion", "forma_patron", "transformaciones")):
             ocultos = self.propiedad("__navegador__", "ocultos", [])
             op.ocultos = sorted(i for i in ocultos if isinstance(i, str)) if isinstance(ocultos, list) else []
@@ -830,21 +843,199 @@ class Documento:
             if cuerpo is not None and cuerpo.componente in suyos:
                 op.pose_activo = pose
             return
+        if not self._nace_de(op, estado, suyos):
+            op.pose_activo = pose
+
+    def _nace_de(self, op, estado, suyos, deps=None):
+        """True si `op` nace de geometría de los componentes `suyos` (un boceto en una cara suya, una copia…): ya se mueve
+        con ellos. `deps`: solo esas dependencias, en vez de todas las de `op`."""
         creadores = {c.op_id for c in estado.cuerpos.values() if c.componente in suyos}
         pasos = {o.id: o for o in self.operaciones}
         vistos = set()
         # B-1150: sobre qué cuerpos corta o une (objetivo y afectados) no es de dónde nace: el paso sigue igual al componente
-        faltan = list(op.dependencias() - op._usados - _deps_objetivo(op.p.get("objetivo")) - _deps_objetivo(op.p.get("objetivos")))
+        faltan = list(deps if deps is not None else op.dependencias() - op._usados
+                      - _deps_objetivo(op.p.get("objetivo")) - _deps_objetivo(op.p.get("objetivos")))
         while faltan:
             k = faltan.pop()
             if k in vistos:
                 continue
             vistos.add(k)
             if k in creadores:
-                return
+                return True
             if k in pasos and not isinstance(pasos[k], OpComponente):    # sus cuerpos no son una referencia
                 faltan += pasos[k].dependencias()
-        op.pose_activo = pose
+        return False
+
+    def _seguir_pieza(self, i):
+        """B-2497: el paso `i`, recién calculado, corta, une o interseca: decide a qué componente movido por una unión sigue
+        su herramienta, para que al accionarla la pieza no cambie de forma. Si no se puede seguir, deja el aviso. Solo
+        pasos creados con uniones antes (`Operacion.seguir`); los de un archivo de antes no se tocan."""
+        op = self.operaciones[i]
+        antes, estado = self.estado_en(i), self.estado_en(i + 1)
+        if self.resultados[i].estado not in ("ok", "aviso"):
+            return
+        nuevo = self._decidir_seguir(op, antes, estado)
+        if nuevo.get("componente") and nuevo["componente"] == (op.seguir or {}).get("componente"):
+            return                      # ya la seguía: la pose es la de cuando se creó
+        viejo, op.seguir = op.seguir, nuevo
+        if nuevo == (viejo or {}):
+            return
+        if viejo:                       # editarlo cambió a quién sigue: lo calculado usó lo de antes
+            self.recalcular(i)
+            return
+        # recién decidido: la herramienta todavía no se movió (mismas formas), así que no hace falta calcular otra vez
+        if "componente" in nuevo:
+            op._usados = op._usados | {nuevo["componente"].split(".")[0]}
+        if "aviso" in nuevo:
+            r = self.resultados[i]
+            self.resultados[i] = ResultadoPaso("aviso", " ".join(filter(None, (r.mensaje, nuevo["aviso"]))))
+        if m := self._memo.get(op.id):
+            m.update(receta=_receta(op), resultado=self.resultados[i], op_usados=set(op._usados))
+        self._notificar()
+
+    def _decidir_seguir(self, op, antes, estado):
+        """El `seguir` que le toca a `op` (ver `Operacion.seguir`), con el estado de antes y de después del paso."""
+        if isinstance(op, (OpBoceto, OpPlano)) and op.seguir is not None:     # se decide al crearlo o al redefinirlo
+            return op.seguir
+        movidos = {c for u in antes.uniones.values() for c in u["componentes"]}
+
+        def lleva(comp):        # el componente (él o el de arriba) que una unión mueve y lo arrastra; "" si no se mueve
+            vistos = set()
+            while comp in antes.componentes and comp not in vistos:
+                if comp in movidos:
+                    return comp
+                vistos.add(comp)
+                comp = antes.componentes[comp].get("padre")
+            return ""
+
+        def de_cuerpo(ref):     # el componente movido que lleva la cara, arista o vértice `ref`; None si no es de un cuerpo
+            while isinstance(ref, dict) and ref.get("tipo") == "forzado":
+                ref = ref.get("base")
+            cid = ref.get("cuerpo") if isinstance(ref, dict) else None
+            cuerpo = antes.cuerpos.get(cid) if isinstance(cid, str) else None
+            return None if cuerpo is None else lleva(cuerpo.componente)
+
+        pasos = {o.id: o for o in self.operaciones}
+
+        def va_con_pieza(pid):      # B-2612: el plano se mueve con sus cuerpos, y todos se mueven igual
+            cuerpos = antes.planos_de_pieza.get(pid, ())
+            return bool(cuerpos) and len({k in antes.cuerpos and lleva(antes.cuerpos[k].componente) for k in cuerpos}) == 1
+
+        def suelto(pid):        # un plano de una pieza que se mueve pero que no la sigue (p. ej. de un archivo de antes)
+            plano = pasos.get(str(pid).split("_")[0])
+            if not isinstance(plano, OpPlano) or (plano.seguir or {}).get("componente") or va_con_pieza(plano.id):
+                return False
+            refs_plano = plano.p.get("refs") or []
+            return any(de_cuerpo(r) for r in refs_plano) or any(
+                suelto(k) for k in dependencias_de(refs_plano) if k != plano.id)
+
+        if isinstance(op, OpPlano):     # B-2609: un plano sacado de una pieza que se mueve va con ella, como la hoja
+            llevan = {de_cuerpo(r) for r in op.refs_de_forma()}
+            if len(llevan) == 1 and (comp := next(iter(llevan))):
+                return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
+            if any(llevan):
+                return {"aviso": f"«{op.nombre}»: sale de piezas que se mueven distinto; al accionar las uniones lo "
+                                 "dibujado en él puede cambiar."}
+            return {}
+
+        if isinstance(op, OpBoceto):
+            if op.p.get("plano") != "cara" and suelto(op.p.get("plano")):
+                return {"aviso": f"«{op.nombre}»: queda fijo en el espacio; al accionar las uniones no va con la pieza."}
+            # B-2607: la cara sola no dice cómo giró ni cuánto se corrió de costado: la hoja sigue a su pieza
+            cara = antes.cuerpos.get((op.p.get("cara") or {}).get("cuerpo")) if op.p.get("plano") == "cara" else None
+            comp = lleva(cara.componente) if cara is not None else ""
+            if not comp or (op.pose_activo is not None and lleva(op.activo) == comp):   # si está activo, ya la sigue
+                return {}
+            return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
+
+        combina, divide = op.TIPO == "combinar", op.TIPO == "dividir_cuerpo"      # B-2501 y B-2503: sin herramienta anotada
+        if op.p.get("pose") or not (combina or divide) and all(     # B-178
+                h[1] == "nuevo" for h in estado.herramientas.get(op.id, ())):
+            return {}
+        # por volumen, no solo por identidad: calculado en el proceso aparte, todas las formas vuelven nuevas
+        tocados = [c for k, c in antes.cuerpos.items() if c.tipo == "solido" and (k not in estado.cuerpos or (
+            estado.cuerpos[k].forma is not c.forma and not _mismo_volumen(c.forma, estado.cuerpos[k].forma, 1e-9)))]
+        herramientas = []       # Combinar: cuerpos de verdad; los consumidos no cuentan como lo que el paso cambia
+        if combina:
+            herramientas = [antes.cuerpo(h) for h in op.p["herramientas"]]
+            tocados = [c for c in tocados if c.id not in {h.id for h in herramientas}]
+        nombres = ", ".join(c.nombre for c in tocados)
+        aviso = {"aviso": f"«{nombres}»: queda fijo en el espacio; al accionar las uniones la pieza cambia."}
+        llevan = {lleva(c.componente) for c in tocados}
+        mueven = {lleva(h.componente) for h in herramientas} - {""}
+        moviles = {k for k in antes.componentes if lleva(k)}
+        if not any(llevan):
+            # B-2506: una pieza quieta cortada «hasta» algo de una que se mueve también cambia al accionarla; solo si la
+            # extensión lo usa (el diálogo guarda la cara aunque después se elija una distancia)
+            p = op.p
+            usa = {"hasta": p.get("extension") in ("objeto", "hasta"),
+                   "hasta2": p.get("direccion") == "dos_lados" and p.get("extension2", p.get("extension")) == "objeto"}
+            limite = any(self._nace_de(None, antes, moviles, dependencias_de([p[k]]))
+                         for k in usa if usa[k] and p.get(k))
+            # B-2607: tampoco la herramienta de un boceto que gira con una pieza que se mueve
+            faltan, vistos, hoja = list(op.dependencias()), set(), False
+            while faltan and not hoja:      # sus bocetos y los planos (y planos de planos) donde están
+                o = pasos.get(str(faltan.pop()).split("_")[0])
+                if isinstance(o, (OpBoceto, OpPlano)) and o.id not in vistos:
+                    vistos.add(o.id)
+                    hoja = bool((o.seguir or {}).get("componente")) or any(
+                        k in antes.cuerpos and lleva(antes.cuerpos[k].componente)
+                        for k in antes.planos_de_pieza.get(o.id, ()))
+                    faltan += o.dependencias()
+            return aviso if tocados and (mueven or limite or hoja) else {}
+        if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
+            return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
+        comp = next(iter(llevan))
+        def sin_calcular(o):    # sus dependencias propias, sin lo que sumó al calcularse
+            nuevo = copy.copy(o)
+            nuevo._usados = set()
+            nuevo.p = dict(o.p, objetivo="", objetivos=[])
+            return nuevo
+
+        sin_correr = sin_calcular(op)
+        if divide:
+            sin_correr.p["cuerpo"] = ""
+        for clave in ("hasta", "hasta2"):      # B-2502: hasta dónde llega no es de dónde nace
+            if clave in op.p:
+                sin_correr.p[clave] = None
+        if len(llevan) == 1:
+            suyos = {k for k in antes.componentes if lleva(k) == comp}
+
+            def ya_va(o):       # el paso `o` ya se mueve con la pieza: no hay que correrlo otra vez
+                return ((o.seguir or {}).get("componente") == comp
+                        or (o.pose_activo is not None and lleva(o.activo) == comp)
+                        or self._nace_de(sin_calcular(o), antes, suyos))    # B-2504: p. ej. un agujero en su cara
+
+            if pasos := op.p.get("pasos"):      # patrón o simetría de operaciones: copia herramientas ya puestas
+                # B-2504: el original tiene que ir con la pieza; una unión puesta después lo dejó donde estaba
+                union = max((self.indice(k.split(".")[0]) for k, u in antes.uniones.items()
+                             if any(lleva(c) == comp for c in u["componentes"])), default=-1)
+                if not all(self.indice(o.id) > union and ya_va(o)
+                           for o in self.operaciones[:self.indice(op.id)] if o.id in pasos):
+                    return aviso
+                # el eje, las direcciones o el plano de las copias: todos de la pieza, ya giran con ella; ninguno, las sigue
+                refs = [t.get(k) for t in (op.p, *op.p.get("transformaciones", ())) if isinstance(t, dict)
+                        for k in ("dir1", "dir2", "plano_dir2", "eje", "plano", "ruta", "puntos", "referencia") if t.get(k)]
+                deps = [dependencias_de(r if isinstance(r, list) else [r]) for r in refs]
+                en_pieza = [self._nace_de(None, antes, suyos, d) for d in deps]
+                if any(self._nace_de(None, antes, moviles - suyos, d) for d in deps) or any(en_pieza) != all(en_pieza):
+                    return aviso
+                return {} if any(en_pieza) else {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
+            if self._nace_de(sin_correr, antes, suyos) or (herramientas and all(
+                    lleva(h.componente) == comp for h in herramientas)):
+                return {}
+            # la herramienta que se conserva y la copia que se une a la pieza se separarían: no se duplica en silencio
+            if mueven - {comp} or (combina and op.p["mantener"] and op.p["operacion"] == "unir"):
+                return aviso
+            # un boceto suyo que se corre solo (marco propio en el componente activo) o algo nacido de otra pieza móvil
+            otros = moviles - suyos
+            sueltos = any(isinstance(o, OpBoceto) and o.pose_activo is not None and o.p.get("marco")
+                          and lleva(o.activo) and o.id in sin_correr.dependencias() for o in self.operaciones)
+            if not sueltos and not self._nace_de(sin_correr, antes, otros):
+                return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
+            if sueltos and op.pose_activo is not None and lleva(op.activo) == comp:
+                return {}
+        return aviso
 
     def actualizar_calculo(self):
         """B-2470: antes de un cambio, si lo que se ve lo calculó otra versión, se rehace todo con la de ahora: nunca se
@@ -890,6 +1081,8 @@ class Documento:
         self.marcador += 1
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        if self.estado_en(i).uniones:
+            self._seguir_pieza(i)
         if op.TIPO == "componente" and op.p.get("activar") and op.id in self.estado_final.componentes:
             self.activar_componente(op.id)        # ASM-18 «Activate»: lo que se cree después entra en él
         sdk.emitir("paso_agregado", self, op)
@@ -1000,6 +1193,9 @@ class Documento:
         self.parametros, self._contador_cotas = tabla, contador
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
+        # B-2497: un paso de antes no empieza a seguir por editarlo; un boceto que cambia de cara se decide de nuevo
+        if nueva.seguir is not None or (self.estado_en(i).uniones and _redefinido(nueva, anterior)):
+            self._seguir_pieza(i)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)
         aviso = ("La pieza cambió: se aplican las reglas de hoy." if cambia

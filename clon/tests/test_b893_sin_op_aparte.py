@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """B-893: Aceptar de un comando sin paso (`SIN_OP`: Fijar componente…) calcula en el proceso aparte desde
 otro hilo (`_cambio_aparte`, FL-3b) y el panel se cierra al terminar; antes calculaba en el hilo de la ventana y la trababa."""
+import json
 import threading
 import time
 
@@ -125,3 +126,23 @@ def test_fijar_componente_desde_el_navegador_con_un_panel_abierto(ventana, monke
     assert hilos and threading.main_thread() not in hilos
     assert all(r.estado == "ok" for r in ventana.doc.resultados)
     assert ventana.panel is panel and panel.isVisible()           # el panel no se cerró ni quedó trabado
+
+
+def test_b2578_si_un_paso_del_medio_se_difiere_vuelve_todo_atras(monkeypatch):
+    """Copiar y renombrar muchas veces (Organizador): al diferirse a la mitad, volver atrás también se difería y dejaba
+    las copias puestas, cada una con su paso de deshacer."""
+    monkeypatch.setattr(aislado, "UMBRAL_PREVUELO_PARAMETROS", 5)
+    s = api.Sesion()
+    assert api.llamar(s, "create_box", {"length": 10, "width": 10, "height": 10})["ok"]
+    doc = s.doc
+    antes, pila = json.dumps(doc.a_dict()), list(doc._deshacer)
+    doc.diferir_calculo = True
+    with pytest.raises(documento.CalculoDiferido):
+        with s.transaccion():
+            for k in range(1, 6):
+                r = api.llamar(s, "move_body", {"body": [next(iter(doc.estado_final.cuerpos))], "translate": [20 * k, 0, 0], "copy": True})
+                assert r["ok"], r
+                assert api.llamar(s, "rename", {"target": r["result"]["bodies_created"][0]["id"], "new_name": f"Copia {k}"})["ok"]
+            boceto = api.llamar(s, "create_sketch", {"plane": "XY"})["result"]["sketch"]["id"]
+            api.llamar(s, "draw_rectangle", {"sketch": boceto, "x1": 0, "y1": 50, "x2": 30, "y2": 80})     # acá se difiere
+    assert json.dumps(doc.a_dict()) == antes and doc._deshacer == pila and doc.diferir_calculo

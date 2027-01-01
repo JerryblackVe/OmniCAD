@@ -22,6 +22,7 @@ del primer cambio de un diseño abierto se les guarda en "completada" los datos 
 import hashlib
 import math
 import re
+from bisect import bisect_left
 from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -204,9 +205,9 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
                 nivel = niveles[ref["tipo"]]
                 propio = nivel[posicion - 1]
                 ordenes = []        # [n.º de orden entre las iguales, cuántas son] para vecindades de 1, 2 y 3 pasos
-                for hasta in (1, 2, 3):
-                    iguales = [k for k, n in enumerate(nivel) if n[:hasta] == propio[:hasta]]
-                    ordenes.append([iguales.index(posicion - 1), len(iguales)])
+                for hasta, grupos in zip((1, 2, 3), _grupos(nivel), strict=True):
+                    iguales = grupos[tuple(propio[:hasta])]
+                    ordenes.append([bisect_left(iguales, posicion - 1), len(iguales)])
                 rigidas = [round(float(x), 6) for x in medidas[ref["tipo"]][posicion - 1][:3]]
                 m = ordenes[-1][0]      # dónde está la igual anterior (o la siguiente): delata que las demás se movieron
                 vecina = None
@@ -220,6 +221,23 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
 
 # ---------------------------------------------------------------- entorno (vecindad sin medidas)
 _ENTORNOS = OrderedDict()   # id(forma) → (forma, {tipo: [(nivel 0, 1, 2) por subforma]}, huella del cuerpo)
+
+
+_GRUPOS = OrderedDict()   # id(nivel) → (nivel, [{vecindad: índices} a 1, 2 y 3 pasos])
+
+
+def _grupos(nivel):
+    """Los índices con la misma vecindad, una vez por cuerpo: recorrerlos por referencia era cuadrático."""
+    e = _GRUPOS.get(id(nivel))
+    if e is None or e[0] is not nivel:
+        tablas = [{}, {}, {}]
+        for k, n in enumerate(nivel):
+            for hasta, tabla in enumerate(tablas, 1):
+                tabla.setdefault(tuple(n[:hasta]), []).append(k)
+        e = _GRUPOS[id(nivel)] = nivel, tablas
+        while len(_GRUPOS) > 48:      # 16 cuerpos × cara, arista y vértice
+            _GRUPOS.popitem(last=False)
+    return e[1]
 
 
 def _huella(x):
@@ -380,12 +398,22 @@ def _movida(ref, medidas, firmas, i, reordenado):
     return bool(otras and (not iguales[i] or reordenado))
 
 
+_FAMILIAS = OrderedDict()   # (id(medidas), cuáles) → (medidas, familia)
+
+
 def _familia(medidas, i):
     """Dónde están las subformas del mismo tamaño y radio que la `i`, ella incluida (las instancias de un patrón son de
     la misma familia): una huella por lugar, o una sola de todas si son muchas, para no inflar el archivo."""
-    iguales = np.isclose(medidas[:, :2], medidas[i, :2], rtol=1e-6, atol=1e-5).all(axis=1)
-    lugares = sorted(_huella(x) for x in (np.round(medidas[iguales, 3:], 3) + 0.0).tolist())
-    return lugares if len(lugares) <= 64 else [_huella(lugares)]
+    propia = medidas[i, :2]     # lo mismo que `np.isclose(rtol=1e-6, atol=1e-5)`, sin su costo por llamada
+    iguales = (np.abs(medidas[:, :2] - propia) <= 1e-5 + 1e-6 * np.abs(propia)).all(axis=1)
+    # un recuadro de 687 aristas referencia a la misma familia cientos de veces: 1 s sin recordar las huellas
+    clave = id(medidas), iguales.tobytes()
+    if (hecha := _FAMILIAS.get(clave)) is None or hecha[0] is not medidas:
+        lugares = sorted(_huella(x) for x in (np.round(medidas[iguales, 3:], 3) + 0.0).tolist())
+        hecha = _FAMILIAS[clave] = medidas, lugares if len(lugares) <= 64 else [_huella(lugares)]
+        while len(_FAMILIAS) > 64:
+            _FAMILIAS.popitem(last=False)
+    return list(hecha[1])
 
 
 def _fuera(forma, punto):
@@ -663,15 +691,20 @@ def resolver(forma, ref, umbral=0.35):
     tipo = ref["tipo"]
     caja, subs, firmas = _firmas(forma, tipo, "rel" in ref["firma"])
     escala = max(math.dist(caja[0], caja[1]), 1e-6) if caja else 1.0
-    distancias = [_distancia(tipo, ref["firma"], g, escala) for g in firmas]
-    i = de_firma = _por_firma(ref, subs, firmas, distancias, umbral)
     entorno = ref.get("entorno")
     if not _entorno_valido(entorno):
         entorno = None
+    movido, cortado, repartido = _cambios_de_historia(ref)
+    # B-2588: la arista intacta se reconoce sin medir su parecido contra todas (225 bordes: 160 ms)
+    if tipo == "arista" and entorno and not movido and umbral >= 1e-6:
+        i = _identica(ref["firma"], firmas, escala)
+        if i is not None and entorno[8][3] == _huella_geometria(forma):
+            return subs[i]
+    distancias = [_distancia(tipo, ref["firma"], g, escala) for g in firmas]
+    i = de_firma = _por_firma(ref, subs, firmas, distancias, umbral)
     avisar = False      # True: avisa siempre; False: solo si la geometría la hace dudosa
     seguro = reordenado = faltan = girado = inclinado = False
     tope = 0            # hasta qué nivel coincide la vecindad más parecida
-    movido, cortado, repartido = _cambios_de_historia(ref)
     # La geometría del cuerpo no cambió (a lo sumo el orden de sus caras) y la referida está en su lugar: es esa, sin
     # calcular el entorno ni avisar.
     if entorno and not movido and i is not None and distancias[i] <= 1e-6 and entorno[8][3] == _huella_geometria(forma):
@@ -752,6 +785,18 @@ def resolver(forma, ref, umbral=0.35):
     if not firme and (avisar or not (seguro or (en_su_posicion and _quieta(ref, firmas[i], con_tamano=True)))):
         _anotar_si_es_dudosa(ref, i, distancias, avisar)
     return subs[i]
+
+
+def _identica(f, firmas, escala):
+    """La arista que `_por_firma` daría con distancia ≤ 1e-6, midiendo solo las que tienen el punto medio ahí: las demás
+    ya distan más (`_distancia` suma al menos la separación de los medios sobre 4 × `escala`). None: camino normal."""
+    try:
+        medio, tol = f["medio"], 4e-6 * escala
+        cerca = [(_distancia("arista", f, g, escala), i) for i, g in enumerate(firmas) if math.dist(medio, g["medio"]) <= tol]
+        d, i = min(cerca, default=(math.inf, None))
+    except Exception:  # noqa: BLE001 — vía rápida: ante cualquier falla, la comparación completa de siempre
+        return None
+    return i if d <= 1e-6 else None
 
 
 def _convertida(ref, subs, firmas):

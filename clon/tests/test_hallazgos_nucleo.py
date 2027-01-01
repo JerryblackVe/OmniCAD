@@ -41,9 +41,8 @@ def test_vaciado_que_da_un_solido_al_reves_falla(monkeypatch):
     assert geo.es_valida(hueco) and len(geo.solidos(hueco)) == 1
     assert geo.volumen_exacto(hueco) == pytest.approx(331045.9, rel=1e-3)
     monkeypatch.setattr(sm, "_por_niveles", lambda *_a, **_k: None)
-    with pytest.raises(geo.ErrorGeometria, match="El vaciado falló: el kernel no pudo hacerlo con") as e:
+    with pytest.raises(geo.ErrorGeometria, match="Vaciado: 1 mm no sale"):
         sm.vaciado(forma, [_abajo(forma)], espesor_interior=1)
-    assert "vaciar antes de cortar" in str(e.value)
     hueco = sm.vaciado(forma, [_abajo(forma)], espesor_interior=1.9)
     assert geo.es_valida(hueco) and len(geo.solidos(hueco)) == 1
     assert geo.volumen_exacto(hueco) == pytest.approx(628353.5, rel=1e-3)
@@ -54,15 +53,14 @@ def test_vaciado_mas_grueso_que_la_pieza_falla_y_lo_dice(espesor):
     """Caja de 40 × 40 × 10 sin la tapa: con 25 o 30 mm salía un «vaciado» MÁS ALTO que la caja (z hasta 25) y con
     más volumen (18.227 mm³ contra 16.000); con 20 o 100 el mensaje culpaba a «cortes que cruzan la cara»."""
     caja = geo.caja(40, 40, 10)
-    with pytest.raises(geo.ErrorGeometria, match=rf"El vaciado falló: el espesor \({espesor} mm\) es demasiado "
-                                                 r"grande para la pieza \(su medida más chica es 10 mm\)"):
+    with pytest.raises(geo.ErrorGeometria, match=rf"{espesor} no entra: usá menos de 10 mm"):
         sm.vaciado(caja, [_tapa(caja)], espesor_interior=espesor)
 
 
 def test_vaciado_en_ambos_sentidos_con_un_lado_imposible_falla():
     """«Ambos» con 25 mm unía la parte de adentro rota con la de afuera: 1.500 mm³ y «ok»."""
     caja = geo.caja(40, 40, 10)
-    with pytest.raises(geo.ErrorGeometria, match="demasiado grande para la pieza"):
+    with pytest.raises(geo.ErrorGeometria, match="25 no entra: usá menos de 10"):
         sm.vaciado(caja, [_tapa(caja)], espesor_interior=25, espesor_exterior=25, direccion="ambos")
 
 
@@ -71,8 +69,7 @@ def test_hueco_cerrado_mas_grueso_que_la_mitad_falla_y_lo_dice(espesor):
     """Sin caras quitadas (hueco cerrado) en una caja de 10 mm de alto: 25 mm devolvía la caja intacta («ok», sin
     hueco); 5 mm, «el resultado no es un sólido válido»; 6 mm, «La operación 'cortar' falló en el kernel»."""
     caja = geo.caja(40, 40, 10)
-    with pytest.raises(geo.ErrorGeometria, match=rf"el espesor \({espesor} mm\) es demasiado grande para un hueco "
-                                                 r"cerrado: tiene que ser menor que la mitad"):
+    with pytest.raises(geo.ErrorGeometria, match=rf"{espesor} no entra: usá menos de 5 mm"):
         sm.vaciado(caja, [], espesor_interior=espesor)
 
 
@@ -264,5 +261,5 @@ def test_shell_por_la_api_con_resultado_imposible_no_cambia_el_documento():
     antes = json.dumps(s.doc.a_dict(), sort_keys=True)
     r = api.llamar(s, "shell", {"body": cid, "faces": ">Z", "thickness": 25})
     assert not r["ok"] and r["error_kind"] == "OPERATION_FAILED", r
-    assert "es demasiado grande para la pieza" in r["mensaje"]
+    assert "25 no entra: usá menos de 10" in r["mensaje"]
     assert json.dumps(s.doc.a_dict(), sort_keys=True) == antes

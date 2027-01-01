@@ -82,9 +82,9 @@ def create_coil(sesion, diameter: Expr = 20, coil_type: Literal["revolutions_hei
                 section_size: Expr = 3, position: Literal["on", "inside", "outside"] = "on",
                 clockwise: bool = False, rotate: bool = False, plane: Referencia = "XY",
                 center: Referencia | None = None, operation: Operacion = "new_body",
-                target: Cuerpos | None = None, body: str | None = None, center_point: list[float] | None = None):
+                target: Cuerpos | None = None, body: str | None = None, center_point: list[Expr] | None = None):
     """
-    center_point: [x, y, z] del centro en mm, cuando no es un punto del modelo (el clic sobre el plano); gana sobre el origen del plano.
+    center_point: [x, y, z] del centro en mm (números o expresiones), cuando no es un punto del modelo (el clic sobre el plano); gana sobre el origen del plano.
     diameter: diámetro de la bobina en mm o expresión.
     coil_type: revolutions_height, revolutions_pitch, height_pitch o spiral.
     revolutions: cantidad de vueltas (número o expresión escalar).
@@ -107,7 +107,8 @@ def create_coil(sesion, diameter: Expr = 20, coil_type: Literal["revolutions_hei
     plano = _referencia(sesion, plane, {"plano", "cara"}, body)
     if plano["tipo"] == "cara":
         ent.como_plano(ent.resolver(plano, sesion.doc.estado_final))
-    return _crear(sesion, OpBobina, plano=plano, centro_xyz=[float(x) for x in center_point] if center_point else None,
+    return _crear(sesion, OpBobina, plano=plano,
+                  centro_xyz=[texto_expr(x) if isinstance(x, str) else float(x) for x in center_point] if center_point else None,
                   centro=_referencia(sesion, center, {"punto", "punto_boceto", "vertice"}, body) if center is not None else None,
                   diametro=texto_expr(diameter), tipo={"revolutions_height": "rev_altura", "revolutions_pitch": "rev_paso",
                                                       "height_pitch": "altura_paso", "spiral": "espiral"}[coil_type],

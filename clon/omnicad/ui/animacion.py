@@ -1059,7 +1059,7 @@ class VentanaAnimacion(QMainWindow):
         p = np.concatenate(pts)
         return round(float(np.linalg.norm(np.ptp(p, axis=0))) * 0.6, 1)
 
-    def _asas_transformar(self, d, cuerpos, t):
+    def _asas_transformar(self, d, cuerpos, t, pivote=None):
         """Tríada en el lienzo para el diálogo de Transformar: sus campos se tiran con el ratón y la escena muestra el
         movimiento en vivo (la escena del instante t con el movimiento aplicado a los cuerpos elegidos)."""
         cuerpos = [c for c in cuerpos if c in self.centros]
@@ -1067,7 +1067,8 @@ class VentanaAnimacion(QMainWindow):
             return
         self.pausar()
         M = self.cuadro(t)["matrices"]
-        piv = np.mean([M[c][:3, :3] @ self.centros[c] + M[c][:3, 3] for c in cuerpos], axis=0)
+        piv = np.asarray(pivote, float) if pivote is not None else np.mean(
+            [M[c][:3, :3] @ self.centros[c] + M[c][:3, 3] for c in cuerpos], axis=0)
         gestor = mp.GestorManipuladores(_PanelTransformar(self, d, piv))
 
         def cambio():
@@ -1136,7 +1137,7 @@ class VentanaAnimacion(QMainWindow):
             valores["giro"] = a.get("giro", (0, 0, 0))
         d = DialogoAccion(self, a["tipo"], valores, len(cuerpos), nuevo=False)
         if a["tipo"] == "transformar":
-            self._asas_transformar(d, cuerpos, max(0.0, float(a["inicio"]) - 1e-6))
+            self._asas_transformar(d, cuerpos, max(0.0, float(a["inicio"]) - 1e-6), a.get("pivote"))
         try:
             aceptado = d.exec() == QDialog.Accepted
         finally:

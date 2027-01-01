@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Subcomando `setup`: conecta OmniCAD a Claude Code, OpenCode y Cline CLI (registra el MCP y copia las skills
+"""Subcomando `setup`: conecta OmniCAD a Claude Code, OpenCode, Cline CLI y Codex (registra el MCP y copia las skills
 `omnicad`, `omnicad-plugins` y `omnicad-lazy`) y instala en Fusion 360 el complemento OmniCADPuente (para abrir .f3d/.f3z desde OmniCAD).
 
 SEGURO POR DEFECTO: sin `--aplicar` solo muestra el plan y no escribe nada. Con `--aplicar`:
@@ -13,6 +13,8 @@ Dónde va cada cosa (ver el epílogo de la ayuda para las fuentes):
   OpenCode:    MCP en la clave "mcp" de ~/.config/opencode/opencode.jsonc (o .json); skill en ~/.config/opencode/skills/omnicad/ (con «todos», la de ~/.claude/skills).
   Cline CLI:   MCP en la clave "mcpServers" de ~/.cline/data/settings/cline_mcp_settings.json (o la ruta de la variable
                CLINE_MCP_SETTINGS_PATH); skill en ~/.cline/skills/omnicad/. Con «todos» solo si existe ~/.cline.
+  Codex:       MCP en [mcp_servers.omnicad] de ~/.codex/config.toml (o $CODEX_HOME), solo sumando al final; skill en
+               ~/.agents/skills/omnicad/. Con «todos» solo si existe ~/.codex.
   Fusion 360:  complemento en la carpeta AddIns DEL USUARIO (%APPDATA%/Autodesk/Autodesk Fusion 360/API/AddIns);
                nunca en la instalación de Fusion (p. ej. D:/Autodesk, que es solo lectura).
 
@@ -25,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,7 +37,7 @@ NOMBRE = "omnicad"                      # nombre del servidor MCP y de la skill
 HERMANAS = ("omnicad-plugins", "omnicad-lazy")      # van con `omnicad`: hacer plugins (P-285) y control para modelos flojos (P-635)
 ARGS_MCP = ["-m", "omnicad.servidor_mcp"]
 ESQUEMA_OPENCODE = "https://opencode.ai/config.json"
-TIMEOUT_OPENCODE_MS = 30000             # el arranque en frío puede pasar los 5 s por defecto de OpenCode
+TIMEOUT_OPENCODE_MS = 600000            # E-06: también corta las llamadas largas (video, estudio de movimiento)
 
 _buscar = shutil.which                  # reemplazables en las pruebas: nunca se corre `claude` de verdad
 _ejecutar = subprocess.run
@@ -46,13 +49,13 @@ class _Falla(Exception):
 
 @dataclass
 class Accion:
-    client: str                         # "claude-code" | "opencode" | "cline" | "fusion"
+    client: str                         # "claude-code" | "opencode" | "cline" | "codex" | "fusion"
     kind: str                           # "mcp" | "skill"
     status: str                         # pending | unchanged | manual | error | done
     file: str
     detail: str
     command: list | None = None         # comando de `claude` que se correría
-    merge: dict | None = None           # lo que se fusiona en el JSON
+    merge: dict | str | None = None     # lo que se fusiona en el JSON, o el texto que se suma al TOML
     backup: str = ""
     message: str = ""
     aplicar: object = field(default=None, repr=False)   # callable sin argumentos; no sale en el JSON
@@ -101,17 +104,27 @@ def _leer_json(ruta):
     return datos, None
 
 
-def _escribir_json(ruta, datos, como_original=""):
-    """Escritura atómica (archivo temporal + reemplazo). Conserva el salto de línea del original."""
-    salto = "\r\n" if "\r\n" in como_original else "\n"
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    temporal = ruta.with_name(ruta.name + ".tmp-omnicad")
+def _reemplazar(ruta, contenido):
+    """Escritura atómica (archivo temporal + reemplazo). Puede haber claves adentro: conserva los permisos del original
+    (uno nuevo queda solo para el usuario) y nunca es legible por otros, ni un instante."""
+    destino = ruta.resolve()                    # un enlace (dotfiles) sigue siendo enlace
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    temporal = destino.with_name(destino.name + ".tmp-omnicad")
     try:
-        with open(temporal, "w", encoding="utf-8", newline=salto) as f:
-            f.write(json.dumps(datos, indent=2, ensure_ascii=False) + "\n")
-        os.replace(temporal, ruta)
+        temporal.unlink(missing_ok=True)        # el de una corrida cortada podría tener otros permisos
+        temporal.touch(mode=0o600)
+        temporal.write_bytes(contenido)
+        if destino.is_file():
+            shutil.copymode(destino, temporal)
+        os.replace(temporal, destino)
     finally:
         temporal.unlink(missing_ok=True)
+
+
+def _escribir_json(ruta, datos, como_original=""):
+    """Conserva el salto de línea del original."""
+    texto = json.dumps(datos, indent=2, ensure_ascii=False) + "\n"
+    _reemplazar(ruta, (texto.replace("\n", "\r\n") if "\r\n" in como_original else texto).encode("utf-8"))
 
 
 def _respaldar(ruta):
@@ -133,7 +146,7 @@ def _guardar_fusion(ruta, modificar):
     original = ""
     datos = {}
     if ruta.is_file():
-        original = ruta.read_text(encoding="utf-8-sig")
+        original = ruta.read_bytes().decode("utf-8-sig")       # `read_text` cambiaría los saltos de línea
         datos, error = _leer_json(ruta)
         if datos is None:
             raise _Falla(f"{ruta} no es JSON válido ({error}): no se toca.")
@@ -439,6 +452,67 @@ def _accion_cline_mcp(ns, inicio):
                   merge=snippet, aplicar=aplicar)
 
 
+# ---------------------------------------------------------------- Codex
+def _carpeta_codex(ns, inicio):
+    """~/.codex, o CODEX_HOME si está (salvo con --inicio: las pruebas nunca tocan la configuración real)."""
+    propia = "" if ns.inicio else os.environ.get("CODEX_HOME", "").strip()
+    return Path(propia).expanduser() if propia else inicio / ".codex"
+
+
+def _bloque_codex():
+    """La tabla TOML del servidor. Una cadena o lista de cadenas en JSON también es TOML válido."""
+    programa, args = _comando_mcp()
+    return (f"[mcp_servers.{NOMBRE}]\n"
+            f"command = {json.dumps(programa, ensure_ascii=False)}\n"
+            f"args = {json.dumps(args, ensure_ascii=False)}\n"
+            "startup_timeout_sec = 30\n"
+            f"tool_timeout_sec = {TIMEOUT_OPENCODE_MS // 1000}\n")
+
+
+def _accion_codex_mcp(ns, inicio):
+    """La biblioteca estándar lee TOML pero no lo escribe: solo se SUMA la tabla al final (lo del usuario queda byte
+    a byte) y si eso no da un TOML válido, o ya hay otra entrada `omnicad`, se muestra el texto para copiar."""
+    ruta = _carpeta_codex(ns, inicio) / "config.toml"
+    programa, args = _comando_mcp()
+    bloque = _bloque_codex()
+
+    def frenar(estado, mensaje):
+        return Accion("codex", "mcp", estado, str(ruta), "no se toca", merge=bloque, message=mensaje)
+
+    original, datos = b"", {}
+    if ruta.is_file():
+        try:
+            original = ruta.read_bytes()
+            datos = tomllib.loads(original.decode("utf-8-sig"))
+        except (OSError, ValueError) as e:
+            return frenar("error", f"{ruta} no es TOML válido ({e}).")
+    servidores = datos.get("mcp_servers", {})
+    if not isinstance(servidores, dict):
+        return frenar("error", '"mcp_servers" no es una tabla TOML.')
+    existente = servidores.get(NOMBRE)
+    if isinstance(existente, dict) and _norm(existente.get("command", "")) == programa \
+            and existente.get("args", []) == args:
+        return Accion("codex", "mcp", "unchanged", str(ruta), f'"{NOMBRE}" ya está registrado con este Python')
+    if existente is not None:
+        return frenar("manual", f'Ya hay un "{NOMBRE}" distinto: cambiá a mano command y args por los de arriba.')
+    salto = b"\r\n" if b"\r\n" in original else b"\n"
+    separador = b"" if not original else salto if original.endswith(b"\n") else salto * 2
+    nuevo = original + separador + bloque.encode("utf-8").replace(b"\n", salto)
+    try:
+        tomllib.loads(nuevo.decode("utf-8-sig"))
+    except ValueError as e:
+        return frenar("manual", f"No se puede sumar al final sin reescribir el archivo ({e}): agregala a mano.")
+
+    def aplicar():
+        respaldo = _respaldar(ruta)
+        _reemplazar(ruta, nuevo)
+        return respaldo
+
+    return Accion("codex", "mcp", "pending", str(ruta),
+                  f"suma la tabla mcp_servers.{NOMBRE} al final" + (", con copia .bak" if original else ""),
+                  merge=bloque, aplicar=aplicar)
+
+
 # ---------------------------------------------------------------- plan y aplicación
 def _planear(ns):
     inicio = Path(ns.inicio) if ns.inicio else Path.home()
@@ -455,6 +529,12 @@ def _planear(ns):
     elif ns.cliente == "todos":
         avisos.append("Cline CLI no está instalado para este usuario (no existe ~/.cline): no se configura "
                       "(--cliente cline lo fuerza).")
+    if ns.cliente == "codex" or (ns.cliente == "todos" and _carpeta_codex(ns, inicio).is_dir()):
+        acciones.append(_accion_codex_mcp(ns, inicio))
+        acciones += _acciones_skill(ns, "codex", origen, inicio / ".agents" / "skills")
+    elif ns.cliente == "todos":
+        avisos.append("Codex no está instalado para este usuario (no existe ~/.codex): no se configura "
+                      "(--cliente codex lo fuerza).")
     if ns.cliente in ("fusion", "todos"):
         accion, aviso = _accion_fusion(ns.inicio, ns.cliente == "fusion")
         acciones += [accion] if accion else []
@@ -487,7 +567,8 @@ def _aplicar(acciones):
 
 
 _ROTULO = {"pending": "HARÍA", "done": "HECHO", "unchanged": "YA ESTÁ", "manual": "A MANO", "error": "ERROR"}
-_CLIENTE = {"claude-code": "Claude Code", "opencode": "OpenCode", "cline": "Cline CLI", "fusion": "Fusion 360"}
+_CLIENTE = {"claude-code": "Claude Code", "opencode": "OpenCode", "cline": "Cline CLI", "codex": "Codex",
+            "fusion": "Fusion 360"}
 
 
 def _mostrar(acciones, avisos, aplicado):
@@ -503,8 +584,8 @@ def _mostrar(acciones, avisos, aplicado):
         util.decir(f"        {a.detail}")
         if a.command:
             util.decir(f"        comando: {' '.join(map(str, a.command))}")
-        if a.merge and a.status in ("pending", "manual", "done"):
-            util.decir("        contenido: " + util.a_json(a.merge))
+        if a.merge and (a.status in ("pending", "manual", "done") or isinstance(a.merge, str)):
+            util.decir("        contenido: " + ("\n" + a.merge if isinstance(a.merge, str) else util.a_json(a.merge)))
         if a.backup:
             util.decir(f"        respaldo: {a.backup}")
         if a.message:
@@ -539,8 +620,12 @@ dónde escribe (carpeta del usuario; --inicio la reemplaza):
   Cline CLI    MCP    ~/.cline/data/settings/cline_mcp_settings.json, clave "mcpServers" (CLINE_MCP_SETTINGS_PATH la
                       reemplaza; con --inicio se ignora)
                skill  ~/.cline/skills/omnicad/ (con «todos» solo si existe ~/.cline; --cliente cline lo fuerza)
+  Codex        MCP    ~/.codex/config.toml (o $CODEX_HOME; con --inicio se ignora), tabla [mcp_servers.omnicad];
+                      solo suma al final: una entrada distinta se cambia a mano
+               skill  ~/.agents/skills/omnicad/ (con «todos» solo si existe ~/.codex; --cliente codex lo fuerza)
 fuentes: code.claude.com/docs/en/mcp y /skills; opencode.ai/docs/mcp-servers, /skills y /config;
-docs.cline.bot/mcp/mcp-overview y /customization/skills. La carpeta de OpenCode en Windows se confirmó con
+docs.cline.bot/mcp/mcp-overview y /customization/skills; learn.chatgpt.com/docs/build-skills y /docs/extend/mcp.
+La carpeta de OpenCode en Windows se confirmó con
 `opencode debug paths` (la documentación solo dice ~/.config/opencode/). La entrada de Cline usa la forma que escribe
 su propia CLI (`transport`); `cline config mcp --json` la lista.
 no confirmado: que se respeten CLAUDE_CONFIG_DIR ni XDG_CONFIG_HOME (se usa siempre ~/.claude.json y ~/.config), ni
@@ -553,15 +638,15 @@ Un opencode.jsonc con comentarios no se reescribe (se perderían): el comando mu
 
 def registrar(sub, comun):
     p = sub.add_parser("setup", parents=[comun], epilog=EPILOGO,
-                       help="conecta OmniCAD a Claude Code, OpenCode y Cline CLI (MCP + skill) y a Fusion 360 "
+                       help="conecta OmniCAD a Claude Code, OpenCode, Cline CLI y Codex (MCP + skill) y a Fusion 360 "
                             "(complemento); sin --aplicar solo muestra el plan",
                        description="Registra el servidor MCP de OmniCAD y copia la skill `omnicad` en Claude Code, "
-                                   "OpenCode y/o Cline CLI. SIN --aplicar solo muestra qué haría y no escribe nada. Con --aplicar "
-                                   "respalda (.bak) cada archivo de configuración que modifica, fusiona el JSON sin "
+                                   "OpenCode, Cline CLI y/o Codex. SIN --aplicar solo muestra qué haría y no escribe nada. Con --aplicar "
+                                   "respalda (.bak) cada archivo de configuración que modifica, fusiona la configuración sin "
                                    "borrar otros servidores y es idempotente. El MCP se registra con el Python que "
                                    "corre este comando (ruta absoluta).")
-    p.add_argument("--cliente", "-c", choices=["claude-code", "opencode", "cline", "fusion", "todos"], default="todos",
-                   help="a quién conectar (defecto todos; con todos, Cline y Fusion solo si están instalados)")
+    p.add_argument("--cliente", "-c", choices=["claude-code", "opencode", "cline", "codex", "fusion", "todos"], default="todos",
+                   help="a quién conectar (defecto todos; con todos, Cline, Codex y Fusion solo si están instalados)")
     p.add_argument("--aplicar", action="store_true", help="escribir de verdad (sin esto solo muestra el plan)")
     p.add_argument("--inicio", metavar="DIR", help="usar esta carpeta en lugar de la del usuario (para pruebas); "
                    "implica editar ~/.claude.json a mano en vez de correr `claude`")

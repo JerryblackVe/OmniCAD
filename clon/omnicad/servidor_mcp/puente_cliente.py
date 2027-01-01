@@ -12,6 +12,7 @@ Cliente del puente en vivo (sin Qt): manda cada llamada a la app abierta por TCP
 import json
 import select
 import socket
+from contextlib import suppress
 
 from ..api import protocolo_puente as proto
 from ..api.errores import error
@@ -69,18 +70,21 @@ class ClientePuente:
         self._socket, self.info, self._buffer = None, None, b""
 
     # ------------------------------------------------------------ llamadas
-    def llamar(self, herramienta, args=None):
-        """Llama `herramienta` en la app. Devuelve el dict de `api.llamar` con las imágenes como `api.Imagen`."""
+    def llamar(self, herramienta, args=None, avance=None):
+        """Llama `herramienta` en la app. Devuelve el dict de `api.llamar` con las imágenes como `api.Imagen`.
+        `avance(hecho, total, texto)`: recibe el avance de una herramienta larga, si la app lo manda (B-2611)."""
         if not self.conectar():
             return error("APP_NOT_RUNNING", "OmniCAD no está abierto con el puente para agentes encendido "
                          f"(no hay una app escuchando según {self.archivo or proto.ruta_info()}).").a_dict()
         self._contador += 1
         ident = self._contador
         pedido = {"id": ident, "token": self.info["token"], "tool": herramienta, "args": args or {}}
+        if avance is not None:
+            pedido["progress"] = True
         try:
             self._socket.settimeout(self.tiempo_respuesta)
             self._socket.sendall(proto.linea(pedido))
-            texto = self._leer_linea()
+            respuesta = self._leer_respuesta(ident, avance)
         except TimeoutError:
             self.cerrar()                      # la respuesta tardía desordenaría la próxima: conexión nueva
             return error("APP_NOT_RESPONDING", f"OmniCAD no contestó «{herramienta}» en {self.tiempo_respuesta:g} s.").a_dict()
@@ -88,8 +92,6 @@ class ClientePuente:
             self.cerrar()
             return error("BRIDGE_ERROR", f"Se cortó la conexión con OmniCAD durante «{herramienta}» ({e}): no se sabe "
                          "si se aplicó.").a_dict()
-        try:
-            respuesta = json.loads(texto)
         except ValueError:
             self.cerrar()
             return error("BRIDGE_ERROR", "La app devolvió una respuesta que no es JSON.").a_dict()
@@ -100,6 +102,17 @@ class ClientePuente:
             self.cerrar()                      # la app ya cerró esta conexión
         respuesta.pop("id")
         return proto.desde_cable(respuesta)
+
+    def _leer_respuesta(self, ident, avance):
+        """La respuesta del pedido `ident`; las líneas de avance que lleguen antes van a `avance`. El plazo corre por
+        línea: una herramienta que avanza no se corta. ValueError si una línea no es JSON."""
+        while True:
+            m = json.loads(self._leer_linea())
+            if not (isinstance(m, dict) and m.get("id") == ident and "ok" not in m and "progress" in m):
+                return m
+            if avance is not None:
+                with suppress(Exception):       # un aviso mal formado no tira la llamada
+                    avance(*m["progress"])
 
     def _leer_linea(self):
         while b"\n" not in self._buffer:

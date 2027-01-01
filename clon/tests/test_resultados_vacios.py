@@ -244,10 +244,10 @@ def test_vaciado_que_deja_la_cara_puesta_falla(monkeypatch):
     monkeypatch.setattr(sm, "_por_laminas", lambda *a: None)              # ni cara por cara (B-2219)
     monkeypatch.setattr(sm, "_por_niveles", lambda *_a, **_k: None)       # ni el de las placas (B-2219)
     monkeypatch.setattr(sm, "BRepOffsetAPI_MakeThickSolid", _VaciadoFalso)
-    with pytest.raises(geo.ErrorGeometria, match="El vaciado falló: el kernel no pudo quitar esas caras"):
+    with pytest.raises(geo.ErrorGeometria, match="vaciá antes de cortar"):
         sm.vaciado(caja, [_tapa(caja)], espesor_interior=2)
     monkeypatch.setattr(sm, "BRepOffsetAPI_MakeThickSolid", _VaciadoQueRevienta)
-    with pytest.raises(geo.ErrorGeometria, match="El vaciado falló: el kernel no pudo con ese espesor"):
+    with pytest.raises(geo.ErrorGeometria, match="Vaciado: 2 mm no sale"):
         sm.vaciado(caja, [_tapa(caja)], espesor_interior=2)
 
 

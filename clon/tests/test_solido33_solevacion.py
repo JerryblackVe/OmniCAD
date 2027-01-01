@@ -85,6 +85,29 @@ def test_b2018_lo_guardado_sigue_abriendo(version):
     assert _volumen(doc) > 0
 
 
+@pytest.mark.parametrize("x,version,volumen,error", [
+    (4, 7, None, "Los rieles dejan la pared en cero."),
+    (4, 2, 4882.4, None), (4, 3, 4882.4, None), (3, 7, 5673.1, None),
+    (4.5, 7, None, "Los rieles abren la pared por el agujero."),
+])
+def test_b2507_si_el_kernel_devuelve_la_pieza_sin_cortar_se_reintenta(monkeypatch, x, version, volumen, error):
+    """En GitHub Windows el corte del agujero volvía entero según el procesador; acá se simula en todos."""
+    sesion, params = _cintura(x)
+    receta = sesion.doc.a_dict()
+    receta["operaciones"].append({"tipo": "solevacion", "id": "guardado", "nombre": "Guardada",
+                                  "params": {**params, "version_tope": 2, "version_solevacion": version}})
+    receta["marcador"] = len(receta["operaciones"])
+    real = geo.booleano
+    monkeypatch.setattr(geo, "booleano", lambda a, b, op, *r, **k: a if op == "cortar" else real(a, b, op, *r, **k))
+    doc = Documento.desde_dict(receta)
+    paso = doc.resultados[-1]
+    if error:
+        assert paso.estado == "error" and error in paso.mensaje, paso.mensaje
+    else:
+        assert paso.estado != "error", paso.mensaje
+        assert _volumen(doc) == pytest.approx(volumen, rel=2e-4)
+
+
 def test_b2018_el_paso_creado_o_editado_por_la_api_usa_la_version_de_hoy():
     sesion, params = _cintura(3)
     paso = _ok(sesion, "run_operation", type="solevacion", params=params)["id"]

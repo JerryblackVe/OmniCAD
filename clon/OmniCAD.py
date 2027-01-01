@@ -131,7 +131,7 @@ def main(argv=None):
     import omnicad.ui  # noqa: F401 — en Linux elige la plataforma de Qt y la de OpenGL ANTES de crear la aplicación
     from omnicad.ui import sin_placa
     sin_la_placa = not args.prueba_humo and sin_placa.preparar()      # B-488: antes de la QApplication y de OpenGL
-    from PySide6.QtCore import QLibraryInfo, QTranslator
+    from PySide6.QtCore import QLibraryInfo, QTimer, QTranslator
     from PySide6.QtGui import QSurfaceFormat
     from PySide6.QtWidgets import QApplication
 
@@ -197,6 +197,9 @@ def main(argv=None):
             ventana.mostrar_inicio()             # B-1042: sin archivo se arranca en Inicio
         ventana.verificar_autoguardado_huerfano(solo_avisar=args.puente)    # con el puente, un diálogo modal lo bloquearía
     ventana.avisar_plugins()      # después de elegir qué página se ve
+    # P-731: con la ventana ya pintada y en otro hilo. No con un agente (`--puente`) ni sin ventana.
+    if not args.puente and app.platformName() not in ("offscreen", "minimal"):
+        QTimer.singleShot(3000, ventana, ventana.aviso_version.buscar)
     if sys.platform == "win32" and not sin_la_placa:
         sin_placa.vigilar(ventana)
     elif os.environ.pop(sin_placa.AVISO, None):

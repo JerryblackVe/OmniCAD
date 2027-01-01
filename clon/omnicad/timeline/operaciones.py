@@ -128,6 +128,25 @@ class Cuerpo:
                       self.componente, self.origen, self.pose)
 
 
+_CURVAS = {}      # (forma, ¿reparar?) -> (forma reparada | None si es la misma, ¿dañada?): cada forma se mira una vez
+
+
+def _revisar_curvas(forma, reparar):
+    """`solidos_modificar.revisar_curvas` recordada (B-2517): (forma sana, ¿dañada?). Sin `reparar` solo mira; con él,
+    dañada=True es que no se pudo reparar."""
+    if not es_forma(forma):       # una malla o un cuerpo de plugin mal hecho
+        return forma, False
+    clave = (forma, reparar)
+    if clave not in _CURVAS:
+        from ..nucleo.solidos_modificar import revisar_curvas
+        sana, mal = revisar_curvas(forma, reparar)
+        if len(_CURVAS) >= 1000:    # retiene formas: acotado
+            _CURVAS.clear()
+        _CURVAS[clave] = (None if sana is forma else sana, mal)
+    sana, mal = _CURVAS[clave]
+    return (forma if sana is None else sana), mal
+
+
 HEREDABLES = ("apariencia", "acabado", "material")     # propiedades que una copia toma de su original
 
 
@@ -261,7 +280,7 @@ class _DictLeido(dict):
 
 
 DICTS_ESTADO = ("cuerpos", "bocetos", "planos", "ejes", "puntos", "medidas", "componentes", "uniones", "lienzos", "herramientas",
-                "roscas")
+                "retoques", "roscas", "planos_de_pieza")
 
 
 class EstadoModelo:
@@ -276,6 +295,8 @@ class EstadoModelo:
         # cómo se dibuja un plano o eje de construcción: id → {"redimensionar", "limites"}, en (u0, v0, u1, v1) o (t0, t1);
         # sin `limites`, el tamaño que da la vista
         self.medidas = {}
+        # B-2612: id de plano → ids de los cuerpos de donde sale: se mueve con ellos (`ops_ensamblar._mover_componentes`)
+        self.planos_de_pieza = {}
         self.componentes = {}      # id → {"nombre", "padre", "matriz" 4x4, "fijo"} (ENSAMBLAR)
         self.uniones = {}          # id → datos de la unión (ENSAMBLAR › Unión)
         self.grupos_rigidos = []   # [[ids de componentes]] que se mueven juntos (ENSAMBLAR › Grupo rígido)
@@ -283,6 +304,9 @@ class EstadoModelo:
         # id de paso → ((herramienta, operación, objetivo, tipo), …) que aplicó con `aplicar_resultado`: el patrón de
         # operaciones (OpPatron con objeto="operaciones") repite esa herramienta transformada.
         self.herramientas = {}
+        # B-2550: id de paso → ((forma de antes, forma de después), …) de cada cuerpo que un empalme o chaflán retocó;
+        # esos no tienen herramienta, y quien repite el paso la saca de la diferencia
+        self.retoques = {}
         # H-114: clave → rosca cosmética (`nucleo.solidos_crear_roscas.registro_sombra`): el visor la pinta sobre la cara
         self.roscas = {}
         # id de cuerpo → forma que tenía antes del último Recortar (Destrimar recupera sus límites; SUP-5)
@@ -303,11 +327,13 @@ class EstadoModelo:
         e.ejes = dict(self.ejes)
         e.puntos = dict(self.puntos)
         e.medidas = dict(self.medidas)
+        e.planos_de_pieza = dict(self.planos_de_pieza)
         e.componentes = {k: dict(v) for k, v in self.componentes.items()}
         e.uniones = dict(self.uniones)
         e.grupos_rigidos = [list(g) for g in self.grupos_rigidos]
         e.lienzos = dict(self.lienzos)
         e.herramientas = dict(self.herramientas)
+        e.retoques = dict(self.retoques)
         e.roscas = dict(self.roscas)       # los registros no se modifican: se reemplazan
         e.recortes = dict(self.recortes)
         e.vinculos = dict(self.vinculos)
@@ -791,7 +817,7 @@ def _migrador(*claves):
 
 # Versiones que no se conservan al editar ni al crear por `run_operation`: el paso pasa a las reglas de hoy (B-1464, SOLIDO-23)
 VERSIONES_QUE_SE_RENUEVAN = ("version_tope", "version_solevacion", "version_vaciado", "version_escala", "version_perfil",
-                             "version_calcomania", "version_desfase", "version_engrosar")
+                             "version_calcomania", "version_desfase", "version_engrosar", "version_combinar", "version_dividir")
 
 
 def _version_de(p, clave, ultima=2):
@@ -828,6 +854,15 @@ class Operacion:
         self.ocultos = []       # ids ocultos al crear el paso (`Documento._fijar_ocultos`)
         self.activo = ""        # ASM-9: componente activo al crear el paso; sus cuerpos nuevos entran ahí
         self.pose_activo = None  # B-1135: matriz de ese componente al crear el paso (`Documento._fijar_ocultos`)
+        # B-2497: None en los pasos de antes y sin uniones; {} paso nuevo que no sigue a nadie; {"componente", "pose"}
+        # el componente movido por una unión al que sigue la herramienta (en un boceto, su hoja); {"aviso"} no se puede seguir
+        self.seguir = None
+        # B-2612: un plano de construcción creado desde hoy se mueve con los cuerpos de donde sale, también con una unión
+        # puesta después; uno de un archivo de antes, no (`Documento._fijar_ocultos`)
+        self.con_pieza = False
+        # B-2517: repara las curvas de cara dañadas. False en los pasos guardados antes de la 0.5.6 (se calculan igual y
+        # solo avisan) y en los bocetos, que no hacen booleanas (`Documento._fijar_ocultos`)
+        self.reparar_curvas = self.TIPO != "boceto"
         # Pasos cuyos cuerpos modificó la última ejecución con objetivo "Automático": también son
         # dependencias (si no, se podría mover o borrar el cuerpo que esta operación corta o une).
         self._usados = set()
@@ -929,15 +964,47 @@ class Operacion:
         self.validar_opciones()
         ctx.ocultos = self.ocultos
         estado.componente_activo = self.activo
-        ctx.delta_activo, ctx.herramienta_movida = self._delta_activo(estado), False
+        seguir = self.seguir or {}
+        comp, volver = seguir.get("componente"), None
+        ctx.herramienta_movida = False
+        originales = {}
+        if comp in estado.componentes:      # B-2497: el paso sigue a una pieza
+            from .ops_ensamblar import _dep_componente
+            self._usados = self._usados | (_dep_componente(comp) - {self.id})     # no se la borra por debajo
+        if comp in estado.componentes and not isinstance(self, (OpBoceto, OpPlano)):   # hoja y plano se mueven solos
+            ctx.delta_activo = None
+            if (delta := self._delta_activo(estado, comp, seguir["pose"])) is not None:
+                volver = _a_la_pose_de_antes(estado, comp, delta)
+                # B-2504: un patrón o simetría repite las herramientas de esos pasos: van a la misma pose que la pieza
+                if isinstance(pasos := self.p.get("pasos"), list):
+                    originales = {k: estado.herramientas[k] for k in pasos
+                                  if isinstance(k, str) and k in estado.herramientas}
+                    estado.herramientas.update({k: _instanciar_herramientas(v, np.linalg.inv(delta))
+                                                for k, v in originales.items()})
+                # sin objetos elegidos no alcanza a otra pieza que se mueve: no está donde estaba respecto de esta
+                otras = {c for u in estado.uniones.values() for c in u["componentes"]} - volver[0]
+                ctx.ocultos = [*self.ocultos, *otras]
+        else:
+            ctx.delta_activo = self._delta_activo(estado, self.activo, self.pose_activo)
+        if seguir.get("aviso"):
+            ctx.aviso(seguir["aviso"])
         if es_tipo_plugin(self.TIPO):
             from ..sdk import _aviso_de_archivos     # diferido: sdk importa este módulo
             if aviso := _aviso_de_archivos(self):     # P-424: antes de que el plugin lea la ruta
                 raise ErrorOperacion(aviso)
+        # B-2517: punto común de todas las booleanas. Un paso nuevo trabaja sobre la forma reparada
+        entradas = {}                       # id -> (forma que había, la que recibe el paso, ¿dañada?)
+        for cid, c in dict.items(estado.cuerpos):
+            sana, mal = _revisar_curvas(c.forma, self.reparar_curvas)
+            entradas[cid] = (c.forma, sana, mal)
+            c.forma = sana
         antes = dict(dict.items(estado.cuerpos)) if es_tipo_plugin(self.TIPO) else None   # `dict.items`: no cuenta como leer todos
         try:
             with refs.anotar_dudas(ctx.avisos, self.nombre, ctx.historia):
                 self.ejecutar(estado, ctx)
+            if volver is not None:
+                _volver_a_su_pose(estado, self.id, volver)
+                estado.herramientas.update(originales)
             if antes is not None:
                 self._exigir_cuerpos_del_plugin(estado, antes)
         except (ParametroMalFormado, ent.ReferenciaMalFormada) as e:
@@ -948,6 +1015,20 @@ class Operacion:
             raise ErrorOperacion(str(e)) from e
         if self.activo and self.activo in estado.componentes:
             self._seguir_al_activo(estado, ctx)
+        self._cerrar_curvas(estado, ctx, entradas)
+
+    def _cerrar_curvas(self, estado, ctx, entradas):
+        """B-2517: lo que el paso no tocó queda como estaba. Lo que deja: un paso nuevo lo repara (así nace sano); uno de
+        antes no cambia nada. Avisa solo el paso donde el daño aparece (nuevo: si no se pudo reparar)."""
+        for cid, c in dict.items(estado.cuerpos):
+            antes, dada, mal = entradas.get(cid, (None, None, False))
+            if c.forma is dada:
+                c.forma = antes
+                continue
+            c.forma, queda = _revisar_curvas(c.forma, self.reparar_curvas)
+            # el Vaciado guardado de antes ya avisa lo mismo, con qué hacer (B-2330)
+            if queda and not mal and not any("fallar al cortar o unir" in x for x in ctx.avisos):
+                ctx.aviso(f"⚠ {c.nombre} está dañado: revisá el resultado")
 
     def _exigir_cuerpos_del_plugin(self, estado, antes):
         """B-1310: lo que un plugin deja en el modelo (cuerpos nuevos o con otra forma) tiene que ser una forma de verdad, válida,
@@ -975,13 +1056,31 @@ class Operacion:
         except ErrorOperacion:
             raise ErrorOperacion(f"Plugin «{nombre}»: cuerpo vacío o inválido.") from None
 
-    def _delta_activo(self, estado):
-        """B-1150: el movimiento del componente activo desde que se creó el paso (None si no se movió o el paso no lo sigue)."""
-        if self.pose_activo is None or self.activo not in estado.componentes:
+    def _delta_activo(self, estado, comp, pose):
+        """B-1150: el movimiento de `comp` (el activo, o el que el paso sigue: B-2497) desde que se creó el paso, donde estaba
+        en `pose` (None si no se movió o el paso no lo sigue)."""
+        if pose is None or comp not in estado.componentes:
             return None
         from .ops_ensamblar import _matriz_de
-        delta = _matriz_de(estado, self.activo) @ np.linalg.inv(np.asarray(self.pose_activo, float))
+        delta = _matriz_de(estado, comp) @ np.linalg.inv(np.asarray(pose, float))
         return None if np.allclose(delta, np.identity(4), atol=1e-9) else delta
+
+    def _en_su_pieza(self, estado, calcular):
+        """B-2607 y B-2609: la hoja de un boceto o un plano de construcción. Una cara sola no dice cuánto giró ni se
+        corrió de costado: se calcula con la pieza donde estaba al crear el paso y se mueve con ella. `calcular` da el
+        plano. Devuelve (plano, True si hubo que moverlo)."""
+        seguir = self.seguir or {}
+        comp = seguir.get("componente")
+        delta = self._delta_activo(estado, comp, seguir["pose"]) if comp else None
+        if delta is None:
+            return calcular(), False
+        volver = _a_la_pose_de_antes(estado, comp, delta)
+        try:
+            p = calcular()
+        finally:
+            _volver_a_su_pose(estado, self.id, volver)
+        giro = delta[:3, :3]
+        return geo.Plano.desde_marco(giro @ p.origen + delta[:3, 3], giro @ p.normal, giro @ p.u, p.nombre), True
 
     def _seguir_al_activo(self, estado, ctx):
         """Lo que este paso creó dentro del componente activo depende de él (B-1140: no se borra por debajo) y, si
@@ -1005,7 +1104,56 @@ class Operacion:
         return {"tipo": self.TIPO, "id": self.id, "nombre": self.nombre, "suprimida": self.suprimida,
                 "params": copy.deepcopy(self.p), **({"ocultos": list(self.ocultos)} if self.ocultos else {}),
                 **({"activo": self.activo} if self.activo else {}),
-                **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {})}
+                **({"pose_activo": copy.deepcopy(self.pose_activo)} if self.pose_activo is not None else {}),
+                **({"seguir": copy.deepcopy(self.seguir)} if self.seguir is not None else {}),
+                **({"reparar_curvas": True} if self.reparar_curvas else {}),
+                **({"con_pieza": True} if self.con_pieza else {})}
+
+
+def _a_la_pose_de_antes(estado, comp, delta):
+    """B-2497: lleva la pieza `comp` (con lo que cuelga de ella) adonde estaba cuando se creó el paso: así la herramienta,
+    el «hasta» una cara, el «todo», Combinar o Dividir se calculan igual que aquella vez y después `_volver_a_su_pose` la
+    devuelve. Lo que da para `_volver_a_su_pose`."""
+    from .ops_ensamblar import _mover_componentes, familia
+    suyos = familia(estado, comp)
+    planos = dict(estado.planos) if estado.planos_de_pieza else {}
+    guardado = (dict(estado.componentes), dict(estado.uniones), set(estado.cuerpos), planos,
+                {k: (c, c.forma, getattr(c, "pose", None)) for k, c in estado.cuerpos.items() if c.componente in suyos})
+    for k in suyos & estado.componentes.keys():
+        estado.componentes[k] = dict(estado.componentes[k])     # `_mover_componentes` les escribe la matriz
+    _mover_componentes(estado, suyos, np.linalg.inv(delta))
+    return suyos, delta, guardado, {k: estado.cuerpos[k].forma for k in guardado[4]}
+
+
+def _volver_a_su_pose(estado, op_id, volver):
+    """Devuelve la pieza de `_a_la_pose_de_antes` a donde está, con lo que el paso le hizo. Lo que no tocó recupera su
+    forma de antes (la misma: ni se vuelve a mallar ni parece cambiado); las herramientas anotadas van con ella."""
+    from .ops_ensamblar import _mover_cuerpo
+    suyos, delta, (componentes, uniones, ids, planos, cuerpos), movidas = volver
+    for k, p in planos.items():
+        if k in estado.planos:
+            estado.planos[k] = p
+    for k, c in list(estado.cuerpos.items()):
+        if k in cuerpos and c.forma is movidas[k]:
+            _, c.forma, pose = cuerpos[k]
+            if getattr(c, "pose", None) != pose:
+                c.pose = pose
+        elif c.componente in suyos or k not in ids:     # lo que el paso cambió o creó
+            _mover_cuerpo(estado, c, delta)
+    for k in suyos & componentes.keys():
+        if k in estado.componentes:
+            estado.componentes[k] = dict(estado.componentes[k], matriz=componentes[k]["matriz"]) \
+                if "matriz" in componentes[k] else componentes[k]
+    for k in uniones.keys() & estado.uniones.keys():
+        estado.uniones[k] = uniones[k]
+    if op_id in estado.herramientas:
+        estado.herramientas[op_id] = _instanciar_herramientas(estado.herramientas[op_id], delta)
+
+
+def _instanciar_herramientas(herramientas, m):
+    """Las herramientas anotadas de un paso (`EstadoModelo.herramientas`), movidas con la matriz `m`."""
+    from ..nucleo import solidos_crear
+    return tuple((solidos_crear.instanciar(f, m) if t != "malla" else f, o, obj, t) for f, o, obj, t in herramientas)
 
 
 def _ubicar(p, valor):
@@ -1101,15 +1249,52 @@ class OpPlano(Operacion):
             deps |= ent.dependencias({"tipo": "plano", "id": self.p["base"]})      # B-263: «op2_xy» depende de «op2»
         return deps - {self.id}       # B-260: una referencia a sí mismo no lo traba; ejecutar la rechaza
 
+    def refs_de_forma(self):
+        """Las referencias que dicen dónde queda el plano (las demás solo cambian cómo se ve)."""
+        p = self.p
+        salida = list(p.get("refs") or [])
+        if p.get("tipo") == "tangente":
+            salida = salida[:1]     # el segundo solo marca de dónde se mide el ángulo
+        # el diálogo guarda campos de otros tipos: solo cuentan los que este tipo usa
+        if (p.get("tipo", "desfase"), p.get("extension")) == ("desfase", "objeto") or (
+                p.get("tipo"), p.get("tipo_distancia")) == ("ruta", "objeto"):
+            salida.append(p.get("objeto"))
+        if p.get("tipo") == "perpendicular" and p.get("lugar") and len(salida) < 2:
+            salida.append(p["lugar"])
+        return salida
+
+    def _cuerpos_de(self, estado):
+        """B-2612: los ids de los cuerpos de donde sale el plano; None si algo no viene de un cuerpo (no va con ninguno)."""
+        salida = set()
+        for ref in self.refs_de_forma():
+            while isinstance(ref, dict) and ref.get("tipo") == "forzado":
+                ref = ref.get("base")
+            if not isinstance(ref, dict):
+                return None
+            if isinstance(cid := ref.get("cuerpo"), str) and cid in estado.cuerpos:
+                salida.add(cid)
+            elif ref.get("tipo") == "plano" and ref.get("id") in estado.planos_de_pieza:   # plano de un plano
+                salida.update(estado.planos_de_pieza[ref["id"]])
+            else:
+                return None
+        return tuple(sorted(salida)) or None
+
     def ejecutar(self, estado, ctx):
         exigir_sin_ciclo(self, self.p["objeto"], self.p["lugar"], self.p["objeto_extension"], self.p.get("refs"))
         if self.p.get("refs"):
             from .ops_construir import calcular_plano, medida_plano
-            entidades = [_resolver(r, estado) for r in self.p["refs"]]
-            plano = calcular_plano(self.p, entidades, ctx, estado)
+
+            def calcular():
+                entidades = [_resolver(r, estado) for r in self.p["refs"]]
+                plano = calcular_plano(self.p, entidades, ctx, estado)
+                estado.medidas[self.id] = medida_plano(self.p, plano, entidades, ctx, estado)
+                return plano
+
+            plano, _ = self._en_su_pieza(estado, calcular)    # B-2609
             plano.nombre = self.nombre
             estado.planos[self.id] = plano
-            estado.medidas[self.id] = medida_plano(self.p, plano, entidades, ctx, estado)
+            if self.con_pieza and (cuerpos := self._cuerpos_de(estado)):
+                estado.planos_de_pieza[self.id] = cuerpos
             return
         base = resolver_plano(self.p["base"], self.p["marco"], estado)
         estado.planos[self.id] = base.desplazado(ctx.evaluar(self.p["distancia"]), self.nombre)
@@ -1234,8 +1419,12 @@ class OpBoceto(Operacion):
         return deps
 
     def plano(self, estado, ctx):
-        base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
-        base = base if self.p.get("ancla") else self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
+        def calcular():
+            return resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
+
+        base, movido = self._en_su_pieza(estado, calcular)
+        if not movido and not self.p.get("ancla"):
+            base = self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
         d = ctx.evaluar(self.p["desplazamiento"])
         plano = base.desplazado(d) if d else base
         angulo = ctx.evaluar(self.p.get("angulo_plano", "0 deg"), ANGULO)
@@ -2132,9 +2321,11 @@ class OpCombinar(Operacion):
     """Equivalente a CombineFeature: cuerpo objetivo + herramientas + operación + mantener herramientas."""
     TIPO, ETIQUETA, ICONO = "combinar", "Combinar", "⊕"
     PARAMS = {"objetivo": "", "herramientas": [], "operacion": "unir", "mantener": False, "holgura": "0 mm",
-              "otra_pieza": "metalica", "version_holgura": 2}
+              "otra_pieza": "metalica", "version_holgura": 2, "version_combinar": 2}
     # B-2439: una receta guardada antes conserva el desfase de siempre; la rosca por fórmula entra solo si aquel falla
-    migrar_receta = _migrador("version_holgura")
+    # version_combinar 2 (B-2591): no consume la herramienta que no cortó y rechaza
+    # la intersección sin volumen; lo guardado se calcula igual y solo avisa
+    migrar_receta = _migrador("version_holgura", "version_combinar")
     EXPRESIONES = ("holgura",)          # P-156: Cortar con «Dejar holgura» agranda la herramienta antes de cortar
     # «otra_pieza» solo le dice al panel de qué valor general salió `holgura` (P-156: «Impresa» se lleva la mitad)
     OPCIONES = {"operacion": OPERACIONES_COMBINAR}
@@ -2142,7 +2333,7 @@ class OpCombinar(Operacion):
     def dependencias(self):
         return _deps_objetivo(self.p.get("objetivo")) | _deps_objetivo(self.p.get("herramientas"))
 
-    def _cortar_junto(self, ctx, objetivo, herramientas, formas):
+    def _cortar_junto(self, ctx, objetivo, herramientas, formas, forma_objetivo):
         """Cortar con varias herramientas en una sola pasada (T-20). None si no corresponde o el kernel no puede: se
         corta de a una, con sus reintentos y su mensaje por herramienta. Con menos de 5 no conviene: la comprobación
         ya corta con cada una, y en un cuerpo grande esa pasada de más pesa más que lo que se ahorra."""
@@ -2150,7 +2341,7 @@ class OpCombinar(Operacion):
             return None
         avisos = []
         try:
-            resultado = geo.cortar_varias(objetivo.forma, [formas[h.id] for h in herramientas], avisos)
+            resultado = geo.cortar_varias(forma_objetivo, [formas[h.id] for h in herramientas], avisos)
         except geo.ErrorGeometria:
             return None
         for h in herramientas:
@@ -2173,11 +2364,13 @@ class OpCombinar(Operacion):
         sin_volumen = next((h for h in herramientas if not geo.solidos(h.forma) and not geo.esta_vacia(h.forma)), None)
         if sin_volumen is not None and geo.solidos(objetivo.forma):
             raise ErrorOperacion(f"⚠ {sin_volumen.nombre} es superficie: usá Dividir cuerpo.")
+        from ..nucleo import solidos_modificar as sm
+        nuevo = _version_de(self.p, "version_combinar") == 2
+
         forma_objetivo = objetivo.forma
         formas = {h.id: h.forma for h in herramientas}
         holgura = ctx.evaluar(self.p.get("holgura") or "0 mm") if self.p["operacion"] == "cortar" else 0.0
         if holgura > 0:     # P-156: la herramienta que se conserva no cambia; se corta con su copia agrandada
-            from ..nucleo import solidos_modificar as sm
             try:
                 primero = _version_de(self.p, "version_holgura") == 2
                 formas = {k: sm.agrandar_con_holgura(f, holgura, primero) for k, f in formas.items()}
@@ -2187,7 +2380,18 @@ class OpCombinar(Operacion):
                 # B-609: el número de la casilla (con «Impresa» el paso guarda la mitad), con coma y en 1 renglón
                 casilla = holgura * (2 if self.p.get("otra_pieza") == "impresa" else 1)
                 raise ErrorOperacion(f"⚠ No pude dejar {casilla:g} mm de holgura en esta pieza".replace(".", ",")) from e
-        junto = self._cortar_junto(ctx, objetivo, herramientas, formas)
+        junto = self._cortar_junto(ctx, objetivo, herramientas, formas, forma_objetivo)
+        # B-2591: herramientas que no cortaron nada (solo sólidos: una superficie no tiene volumen que comparar)
+        sin_corte = set()
+        cortando = nuevo and self.p["operacion"] == "cortar" and bool(geo.solidos(forma_objetivo))
+        if cortando and junto is not None and _mismo_volumen(forma_objetivo, junto, 1e-9):
+            # shortcut: con 5 o más y alguna que sí corta, la que solo toca se consume sin aviso
+            sin_corte, junto = {h.id for h in herramientas}, forma_objetivo
+            for h in herramientas:
+                if geo.se_tocan(forma_objetivo, formas[h.id]):
+                    ctx.aviso(f"{h.nombre} solo toca: no cortó nada.")
+        elif cortando and junto is not None:
+            sin_corte = {h.id for h in herramientas if not geo.se_tocan(forma_objetivo, formas[h.id])}
         resultado = forma_objetivo if junto is None else junto
         v_previa = None
         for h in herramientas if junto is None else ():
@@ -2198,6 +2402,12 @@ class OpCombinar(Operacion):
             if (self.p["operacion"] == "cortar" and _mismo_volumen(parcial, resultado)
                     and not geo.se_tocan(parcial, formas[h.id])):
                 ctx.aviso(f"{h.nombre} no toca a {objetivo.nombre}: no le cortó nada.")
+                if cortando:
+                    sin_corte.add(h.id)
+            elif cortando and _mismo_volumen(parcial, resultado, 1e-9):
+                ctx.aviso(f"{h.nombre} solo toca: no cortó nada.")
+                sin_corte.add(h.id)
+                resultado = parcial
             if self.p["operacion"] == "unir":
                 # Una unión no puede pesar menos que lo que ya había (B-52: la unión de la espiral
                 # del motor descartaba un sólido entero del compuesto en silencio).
@@ -2227,14 +2437,20 @@ class OpCombinar(Operacion):
             for texto in avisos:
                 ctx.aviso(f"{objetivo.nombre}: {texto}")
         if geo.esta_vacia(resultado):
-            raise ErrorOperacion("El resultado quedó vacío: no se intersecan.")
+            raise ErrorOperacion("La herramienta se lleva toda la pieza." if self.p["operacion"] == "cortar"
+                                 else "El resultado quedó vacío: no se intersecan.")
+        if self.p["operacion"] == "intersecar" and geo.solidos(forma_objetivo) and geo.sin_volumen(resultado):
+            if nuevo:
+                raise ErrorOperacion("La intersección no tiene volumen.")
+            ctx.aviso("La intersección no tiene volumen.")
         if self.p["operacion"] == "unir":
             objetivo.forma = resultado
-        else:
+        elif len(sin_corte) < len(herramientas):         # si ninguna cortó, el objetivo queda como estaba
             poner_resultado(estado, ctx, self.id, objetivo, resultado)
         if not self.p["mantener"]:
-            consumidos = {h.componente for h in herramientas} - {objetivo.componente, ""}
-            for h in herramientas:
+            gastadas = [h for h in herramientas if h.id not in sin_corte]
+            consumidos = {h.componente for h in gastadas} - {objetivo.componente, ""}
+            for h in gastadas:
                 del estado.cuerpos[h.id]
             avisar_componentes_vacios(estado, ctx, consumidos)
 
@@ -2579,13 +2795,25 @@ def operacion_desde_dict(d):
     ocultos = d.get("ocultos")
     op.ocultos = [i for i in ocultos if isinstance(i, str)] if isinstance(ocultos, list) else []
     op.activo = d["activo"] if isinstance(d.get("activo"), str) else ""
-    try:                    # de un archivo ajeno: solo una matriz 4x4 de números que se pueda invertir
-        pose = np.asarray(d.get("pose_activo"), float)
+    op.reparar_curvas = d.get("reparar_curvas") is True
+    op.con_pieza = d.get("con_pieza") is True
+    op.pose_activo = _pose_de_archivo(d.get("pose_activo"))
+    if isinstance(seguir := d.get("seguir"), dict):
+        comp, pose = seguir.get("componente"), _pose_de_archivo(seguir.get("pose"))
+        op.seguir = ({"componente": comp, "pose": pose} if isinstance(comp, str) and pose else
+                     {"aviso": seguir["aviso"]} if isinstance(seguir.get("aviso"), str) else {})
+    return op
+
+
+def _pose_de_archivo(valor):
+    """De un archivo ajeno: solo una matriz 4x4 de números que se pueda invertir; si no, None."""
+    try:
+        pose = np.asarray(valor, float)
         if pose.shape == (4, 4) and np.isfinite(pose).all() and abs(np.linalg.det(pose)) > 1e-9:
-            op.pose_activo = pose.tolist()
+            return pose.tolist()
     except (TypeError, ValueError):
         pass
-    return op
+    return None
 
 
 # Operaciones de los otros módulos (se registran al importarse; van al final por el import circular).

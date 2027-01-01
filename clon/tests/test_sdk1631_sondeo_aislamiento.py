@@ -139,6 +139,7 @@ def test_un_sondeo_fallido_sigue_soltando_porque_la_maquina_no_aisla(datos, monk
 
 def test_un_sondeo_que_falla_tarde_no_pisa_a_otro_que_ya_probo_que_anda(datos, monkeypatch):
     monkeypatch.setattr(aislamiento, "envolver_python", lambda *a: ["true"])
+    monkeypatch.setattr(sdk_proceso, "_quitar_restos", lambda raiz: None)      # usa os.fwalk, que Windows no tiene
     clave = (str(Path(getattr(sys, "_base_executable", None) or sys.executable).resolve()), str(Path(sdk_proceso.__file__).resolve().parent))
 
     def corre(*a, **kw):            # mientras este sondeo corre, otro arranque termina y anota que anda

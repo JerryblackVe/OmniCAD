@@ -4,9 +4,18 @@ import math
 
 import numpy as np
 import pytest
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeWire
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+from OCP.BRepPrimAPI import (
+    BRepPrimAPI_MakeBox,
+    BRepPrimAPI_MakeCone,
+    BRepPrimAPI_MakeCylinder,
+    BRepPrimAPI_MakePrism,
+    BRepPrimAPI_MakeSphere,
+)
+from OCP.gp import gp_Ax2, gp_Dir, gp_Elips, gp_Pnt, gp_Vec
+from OCP.TopAbs import TopAbs_FACE
+from OCP.TopExp import TopExp_Explorer
 
 W, D, G = 12.0, 8.0, 0.10                     # ancho, profundidad y holgura por lado de la mayoría de los casos
 ANALITICOS = ("llave_suelta", "riel")                      # volumen calculado a mano
@@ -359,10 +368,10 @@ def test_la_bayoneta_va_sola_y_avisa(m):
 
 
 def test_un_hueco_no_se_acerca_a_un_vacio_interno(m):
-    """Con un vacío a 7 mm del corte, un tarugo de 6 mm dejaría 0,5 mm de fondo: ese lugar se omite."""
+    """Con un vacío a 7 mm del corte, un tarugo de 6 mm no entra abajo de él: va a un lugar con la pared entera."""
     pieza = m._cortar(_caja(m, 0, 0, 0, 100, 100, 100), _caja(m, 20, 20, 92, 80, 80, 99))
     r = m.dividir(pieza, (50, 50, 85), (0, 0, 1), "clavija_suelta", 8.0, 6.0, 0.1)
-    assert any("se salía" in a for a in r.avisos) and len(r.centros) == 1
+    assert len(r.centros) == 2 and _pared_real(m, r, pieza, 85) >= m.PARED_MIN - 1e-3, r.avisos
 
 
 def _voladizo_pieza(m, forma):
@@ -478,3 +487,57 @@ def test_los_textos_de_las_previas_entran_en_60_letras(m):
 def test_la_lengueta_de_fabrica_entra_en_una_seccion_de_40_por_20(m):
     r = m.dividir(torre(80.0, 40.0, 20.0), (40, 20, 10), (1, 0, 0), "lengueta", 8.0, 8.0, G)
     assert len(r.centros) == 2 and r.unir_A is not None, r.avisos            # antes: «Sección muy chica» sin previa
+
+
+@pytest.mark.parametrize("forma", ["cilindro", "tubo", "elipse"])
+def test_seccion_redonda_admite_separacion_y_puntos_sobre_el_eje(m, forma):
+    """B-2557: el vértice donde cierra la curva no puede dar vuelta el «adentro / afuera»."""
+    eje = gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))
+    pieza = BRepPrimAPI_MakeCylinder(eje, 40, 60).Shape()
+    if forma == "tubo":
+        pieza = m._cortar(pieza, BRepPrimAPI_MakeCylinder(eje, 10, 60).Shape())
+    elif forma == "elipse":
+        cara = BRepBuilderAPI_MakeFace(BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(gp_Elips(eje, 40, 30)).Edge()).Wire()).Face()
+        pieza = BRepPrimAPI_MakePrism(cara, gp_Vec(0, 0, 60)).Shape()
+    corte = (pieza, (0, 0, 30), (0, 0, 1), "clavija_suelta", 8, 8, G)
+    assert sorted(round(float(c[0])) for c in m.dividir(*corte, 2, distancia=40).centros) == [-20, 20]
+    assert len(m.dividir(*corte, 2, puntos=[(-20, 0, 30), (20, 0, 30)]).centros) == 2
+
+
+def _inclinada(m, forma):
+    """(pieza, punto del corte) de B-2558: cilindro r40 con tapa cónica a 60° del eje, casquete de esfera o pared recta."""
+    eje = gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1))
+    if forma == "cono":
+        abajo = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, -30), gp_Dir(0, 0, 1)), 40, 30).Shape()
+        return m._unir(abajo, BRepPrimAPI_MakeCone(eje, 40, 0, 23.1).Shape()), (0, 0, 0)
+    if forma == "casquete":
+        return BRepPrimAPI_MakeSphere(gp_Pnt(0, 0, 0), 40).Shape(), (0, 0, 30)
+    return BRepPrimAPI_MakeCylinder(eje, 40, 60).Shape(), (0, 0, 30)
+
+
+def _pared_real(m, r, pieza, z):
+    """Distancia mínima de los huecos de las dos partes a las caras de afuera de la pieza original."""
+    caras, e = [], TopExp_Explorer(pieza, TopAbs_FACE)
+    while e.More():
+        caras.append(e.Current())
+        e.Next()
+    return min(distancia(h, c) for h in (r.cortar_A, r.cortar_B) if h is not None for c in caras)
+
+
+@pytest.mark.parametrize("forma", ["cono", "casquete", "recta"])
+@pytest.mark.parametrize("tipo, w, d", [("iman", 6, 5), ("clavija_suelta", 6, 5), ("clavija_integral", 6, 5), ("cruz", 6, 5)])
+def test_la_pared_minima_se_mide_en_el_solido(m, forma, tipo, w, d):
+    pieza, punto = _inclinada(m, forma)
+    r = m.dividir(pieza, punto, (0, 0, 1), tipo, w, d, G)
+    assert len(r.centros) == 2, r.avisos                    # hay lugar más adentro: entran los dos
+    assert _pared_real(m, r, pieza, punto[2]) >= m.PARED_MIN - 1e-3
+
+
+def test_un_punto_con_pared_fina_en_una_pared_inclinada_se_omite_y_lo_dice(m):
+    pieza, punto = _inclinada(m, "cono")
+    with pytest.raises(m.ErrorMotor, match="1,2 mm de pared"):
+        m.dividir(pieza, punto, (0, 0, 1), "iman", 6, 5, G, puntos=[(26, 0, 0)])
+    r = m.dividir(pieza, punto, (0, 0, 1), "iman", 6, 5, G, puntos=[(26, 0, 0), (0, 0, 0)])
+    assert len(r.centros) == 1 and any("menos de 1,2 mm de pared" in a for a in r.avisos), r.avisos
+    assert all(len(a) <= 60 for a in r.avisos)
+

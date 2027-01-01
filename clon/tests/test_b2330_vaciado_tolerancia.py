@@ -51,12 +51,21 @@ def test_b2330_lo_vaciado_se_puede_cortar_y_unir(abierto):
         volumen + geo.volumen_exacto(media) - comun, rel=1e-3)
 
 
-def test_b2330_si_no_queda_camino_sano_es_error_y_la_pieza_queda():
+def test_b2330_si_no_queda_camino_sano_es_error_y_la_pieza_queda(monkeypatch):
+    monkeypatch.setattr(geo, "_corte_sin_cortar", lambda *a: None)      # sin el control de B-2513 no queda camino sano
     s = _gota()
     antes = geo.volumen_exacto(s.cuerpo("Cuerpo1").forma)
     r = api.llamar(s, "shell", {"body": "Cuerpo1", "faces": ["Cuerpo1/F1"], "thickness": 1, "tangent_chain": False})
     assert not r["ok"] and "\n" not in r["mensaje"] and "vaciado" in r["mensaje"]
     assert geo.volumen_exacto(s.cuerpo("Cuerpo1").forma) == pytest.approx(antes, rel=1e-9)
+
+
+def test_b2513_el_vaciado_abierto_por_un_costado_ahora_sale():
+    s = _gota()
+    _ok(s, "shell", body="Cuerpo1", faces=["Cuerpo1/F1"], thickness=1, tangent_chain=False)
+    forma = s.cuerpo("Cuerpo1").forma
+    assert geo.es_valida(forma) and _tolerancia(forma) <= 1
+    assert geo.volumen_exacto(forma) == pytest.approx(3901.97, rel=1e-3)    # pared de 1 mm comprobada por puntos
 
 
 # Volumen que daba la 0.4.0 (con aristas de 99 mm de tolerancia)
