@@ -110,6 +110,29 @@ def punta_redonda(rasgo_, cilindros, m):
                 return c, n
 
 
+def por_la_pared(rasgo_, pieza, m):
+    """(cilindro, [(centro de cada punta, hacia dónde sale)]) si lo tocado es la pared de un redondo macizo que da toda
+    la vuelta: la cara curva o su costura. None si no. Un canto redondeado o media caña no son un perno."""
+    pared = rasgo_.get("pared")
+    if pared is None and not (rasgo_["clase"] == "linea" and not rasgo_["redondo"]):
+        return None
+    for c in pieza.cilindros:
+        p, u = m[:3, :3] @ c["p"] + m[:3, 3], m[:3, :3] @ c["u"]
+        if c["hueco"]:
+            continue
+        if pared is not None:
+            w, d, r = pared["p"] - p, pared["d"], 0.0
+        else:
+            w, d, r = rasgo_["dibujo"] - p, rasgo_["d"], c["r"]
+        if abs(d @ u) < 1 - 5e-7 or np.any(np.abs(np.linalg.norm(w - (w @ u)[..., None] * u, axis=-1) - r) > 2e-3):
+            continue
+        lado = pieza.v[c["v"]] - c["p"]
+        e1 = _perpendicular(c["u"])
+        angulos = np.sort(np.arctan2(lado @ np.cross(c["u"], e1), lado @ e1))
+        if np.diff(angulos, append=angulos[0] + 2 * np.pi).max() < np.pi / 2:
+            return c, [(p + u * t, u * s) for t, s in zip(c["t"], (-1, 1), strict=True)]
+
+
 def agujero_tocado(rasgo_, cilindros):
     """El hueco redondo al que pertenece lo tocado (su borde, su pared o su centro), o None."""
     de_borde = rasgo_.get("agujero") or rasgo_["texto"] == "El centro del agujero"

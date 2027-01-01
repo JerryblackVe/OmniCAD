@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from omnicad import api
 from omnicad.nucleo import mover_facil as mf
+from omnicad.nucleo import mover_facil_juntar as mj
 
 from test_mover_facil import (BASE, PIEZA, _arrastrar, _arrastrar_pieza, _escribir_en_tarjeta, _iso, _tocar, _toque,  # noqa: F401
                               abrir)
@@ -248,3 +249,52 @@ def test_si_frena_una_cabeza_no_dice_que_es_el_fondo(abrir):
     v.visor.objetivo = np.array([20.0, 0.0, 0.0])
     _llevar(v, c, CARA, BORDE)
     assert "No llega al ras" in c.cartel and "fondo" not in c.cartel, (c.pos, c.cartel)
+
+
+def _placa_y_cilindro(alto, d=2 * R):
+    def escena(s):
+        _ok(s, "create_cylinder", diameter=2 * R, height=20, name="broca")
+        _ok(s, "boolean_operation", target=BASE, tools=["broca"], operation="cut")
+        _ok(s, "create_cylinder", diameter=d, height=alto, x=40, y=40, name="perno")
+    return escena
+
+
+def _llevado(abrir, alto, donde, d=2 * R):
+    """Toca el punto `donde` del cilindro parado, «Llevar a…» y el borde del agujero de la placa."""
+    v, _p, c = abrir(extra=_placa_y_cilindro(alto, d))
+    c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "perno"))
+    _iso(v)
+    _tocar(v, donde)
+    c.juntar()
+    _tocar(v, (R * 0.707, -R * 0.707, 10))
+    return c
+
+
+def _pared(grados, z):
+    a = np.radians(grados)
+    return 40 + R * np.cos(a), 40 + R * np.sin(a), z
+
+
+@pytest.mark.parametrize("alto", [10, 20, 30])
+@pytest.mark.parametrize("donde", ["pared de adelante", "pared de costado", "pared baja", "costura"])
+def test_tocando_la_pared_entra_igual_que_tocando_la_tapa(abrir, alto, donde):
+    punto = {"pared de adelante": _pared(-45, alto / 2), "pared de costado": _pared(-10, alto * 0.6),
+             "pared baja": _pared(-60, max(4, alto * 0.3)),
+             "costura": _pared(0, alto / 2)}[donde]
+    c = _llevado(abrir, alto, punto)
+    assert c.juntando is None, c.cartel
+    assert np.allclose(_centro(c)[:2], 0, atol=0.01), (c.pos, c.cartel)
+    assert mf.caja(c.pieza, c.pos)[1][2] == pytest.approx(max(10, alto), abs=0.01), (c.pos, c.cartel)
+    assert np.allclose(c.pos[3:], 0), c.pos                       # entra parado, sin darse vuelta
+    assert "agujero" in c.cartel or "cama" in c.cartel, c.cartel
+
+
+def test_un_canto_redondeado_no_es_un_perno(abrir):
+    v, _p, c = abrir(extra=lambda s: _ok(s, "fillet", body=PIEZA, radius=5, edges="|Z"))
+    c.elegir(PIEZA)
+    _caras, lineas = c.rasgos_de(PIEZA)[2], c.rasgos_de(PIEZA)[1]
+    redondos = [r for r in _caras if r["texto"] == "Este redondo"]
+    assert len(redondos) == 4 and c.pieza.cilindros
+    m = mf.matriz(c.pieza, c.pos)
+    assert all(mj.por_la_pared({"pared": r}, c.pieza, m) is None for r in redondos)
+    assert all(mj.por_la_pared(r, c.pieza, m) is None for r in lineas if r["texto"] == "Este borde")

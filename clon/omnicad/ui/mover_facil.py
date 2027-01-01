@@ -87,6 +87,8 @@ def _puesta(r, m):
         r["toque"] = mover(r["toque"])
     if "eje" in r:
         r["eje"] = m[:3, :3] @ r["eje"]
+    if "pared" in r:
+        r["pared"] = _puesta(r["pared"], m)
     return r | {"cara": mover(r["cara"])} if "cara" in r else r
 
 
@@ -1078,7 +1080,8 @@ class ControlMoverFacil(QObject):
         local = inversa[:3, :3] @ toque + inversa[:3, 3]
         lados = mj.de_caja(pieza.mn, pieza.mx)[2]
         lado = min(lados, key=lambda f: abs(float((local - f["p"]) @ f["d"])))
-        return _puesta(lado, m) | {"toque": toque}
+        # tocando una cara redonda se recuerda cuál era: contra un agujero, la pieza entra por ahí
+        return _puesta(lado, m) | {"toque": toque} | ({"pared": r} if r["texto"] == "Este redondo" else {})
 
     def tocar_parte(self, r):
         """Le pone el asa a la parte `r` (ya puesta en el mundo), o la saca si es None."""
@@ -1188,19 +1191,25 @@ class ControlMoverFacil(QObject):
         """La punta de un redondo tuyo contra un agujero: va adentro, centrada, con esa punta al ras de la boca; si no
         llega, apoyada en lo primero que frene. None si lo tocado no es eso."""
         base = mf.matriz(self.pieza, self.pos)
-        punta = mj.punta_redonda(a, self.pieza.cilindros, base)
+        pared = mj.por_la_pared(a, self.pieza, base)
+        punta = None if pared else mj.punta_redonda(a, self.pieza.cilindros, base)
         otras = self.otras()
         dueno, hueco = next(((o, h) for o in otras for h in [mj.agujero_tocado(b, o.cilindros)] if h), (None, None))
-        if punta is None or hueco is None:
+        if (punta or pared) is None or hueco is None:
             return None
-        redondo, salida = punta
+        redondo = (punta or pared)[0]
         if redondo["r"] > hueco["r"] + mf.JUEGO:
             return None, None, "No entra: es más ancho que el agujero"
         bocas = [(hueco["p"] + hueco["u"] * t, hueco["u"] * s) for t, s in zip(hueco["t"], (-1, 1), strict=True)]
         # la que se tocó; tocando la pared, la que mira a la cámara. Nunca el fondo de un agujero ciego
         boca, n = min(bocas, key=lambda x: (mf._adentro(x[0] + x[1] * 0.05, dueno.tris),
                                             np.linalg.norm(x[0] - b["p"]) > 1e-3, -float(x[1] @ self.visor.R[2])))
-        pos = mf.posicion(self.pieza, mj.al_ras(a["p"], salida, boca, n) @ base)
+        if pared:      # por la punta que ya mira para ahí (sin darla vuelta); acostada, la más cercana a lo tocado
+            tocado = a.get("toque", a["p"])
+            centro, salida = min(pared[1], key=lambda x: (-round(float(x[1] @ n), 6), np.linalg.norm(x[0] - tocado)))
+        else:
+            centro, salida = a["p"], punta[1]
+        pos = mf.posicion(self.pieza, mj.al_ras(centro, salida, boca, n) @ base)
         falta, donde = self.piso() - self.altura(pos), None
         if falta > 1e-3:
             if n[2] < 0.999:
@@ -1223,7 +1232,7 @@ class ControlMoverFacil(QObject):
             ciego = frena is dueno and any(mf._adentro(x + a_ * 0.05, dueno.tris) for x, a_ in bocas if a_ @ n < 0)
             donde = "el fondo" if ciego else frena.nombre
         m = mf.matriz(self.pieza, pos) @ np.linalg.inv(base)
-        union = (m[:3, :3] @ a["p"] + m[:3, 3], n, "linea")
+        union = (m[:3, :3] @ centro + m[:3, 3], n, "linea")
         return pos, union, f"No llega al ras: quedó apoyada en {donde}" if donde else ""
 
     def _apartar(self, buenas, otras):
