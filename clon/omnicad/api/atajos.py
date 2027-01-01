@@ -18,19 +18,28 @@ TARJETA = {"mover_x_mas": ("Mover/copiar: mover +X", "Right"), "mover_x_menos": 
            "mover_y_mas": ("Mover/copiar: mover +Y", "Up"), "mover_y_menos": ("Mover/copiar: mover -Y", "Down"),
            "mover_z_mas": ("Mover/copiar: mover +Z", "PgUp"), "mover_z_menos": ("Mover/copiar: mover -Z", "PgDown")}
 
+# P-671: los comandos de la ventana de RENDERIZAR, sin tecla de fábrica («Aspecto» usa la de Diseño).
+RENDER = {f"render_{clave}": (f"Render: {titulo}", "") for clave, titulo in (
+    ("escena", "configuración de escena"), ("lienzo", "renderizar en el lienzo"),
+    ("config_lienzo", "configuración del lienzo"), ("capturar", "capturar imagen"), ("renderizar", "renderizar"),
+    ("foto", "foto de la pieza"), ("galeria", "galería de renders"), ("terminar", "terminar"),
+    ("vista_iso", "vista isométrica"), ("vista_frente", "vista de frente"), ("vista_arriba", "vista de arriba"),
+    ("vista_derecha", "vista de la derecha"))}
+PROPIAS = {**TARJETA, **RENDER}          # las que no salen de la ventana de Diseño
+
 
 class _Catalogo(Mapping):
-    """Los comandos de la ventana más las teclas de tarjeta, siempre al día (el SDK agrega comandos al primero)."""
+    """Los comandos de la ventana más las teclas de tarjeta y de Render, siempre al día (el SDK agrega al primero)."""
 
     def __getitem__(self, clave):
-        return TARJETA[clave] if clave in TARJETA else catalogo_atajos.CATALOGO[clave]
+        return PROPIAS[clave] if clave in PROPIAS else catalogo_atajos.CATALOGO[clave]
 
     def __iter__(self):
         yield from catalogo_atajos.CATALOGO
-        yield from TARJETA
+        yield from PROPIAS
 
     def __len__(self):
-        return len(catalogo_atajos.CATALOGO) + len(TARJETA)
+        return len(catalogo_atajos.CATALOGO) + len(PROPIAS)
 
 
 CATALOGO = _Catalogo()

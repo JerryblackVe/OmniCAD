@@ -37,8 +37,8 @@ import numpy as np
 from OpenGL import GL
 from PIL import Image
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
-                           QPixmap, QRadialGradient, QShortcut)
+from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QKeySequence, QLinearGradient, QPainter,
+                           QPainterPath, QPen, QPixmap, QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog,
@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QColor
                                QVBoxLayout, QWidget)
 
 from .. import NOMBRE_APP, api, deshabilitado
+from ..api import atajos
 from ..api.herramientas_inspeccion import _distancia, _esquinas
 from ..api.herramientas_render import TOPE_PIXELES     # un solo tope de imagen para la ventana y la API (B-2527)
 from ..nucleo import aspectos as asp
@@ -1371,8 +1372,9 @@ class CintaEspacio(QWidget):
     grandes y un título desplegable. Un ítem ("texto",) es un comando no implementado (grisado)."""
     ir_a_diseno = Signal()
 
-    def __init__(self, espacio, pestana, grupos, acciones, parent=None):
+    def __init__(self, espacio, pestana, grupos, acciones, parent=None, nombres=False):
         super().__init__(parent)
+        self.nombres = nombres
         self.setObjectName("cinta")
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.acciones = acciones
@@ -1421,7 +1423,7 @@ class CintaEspacio(QWidget):
         return accion_secundaria(self, self.acciones, self.no_disponibles, ref)
 
     def _grupo(self, titulo, rapidos, items):
-        return grupo_secundario(self, self.acciones, self.no_disponibles, titulo, rapidos, items)
+        return grupo_secundario(self, self.acciones, self.no_disponibles, titulo, rapidos, items, self.nombres)
 
 
 class PanelFlotante(QFrame):
@@ -2052,6 +2054,8 @@ class GaleriaRender(QFrame):
 
 
 # =============================================================== ventana
+NOMBRES_BOTON = {"aspecto": "Aspecto", "escena": "Escena", "lienzo": "En el lienzo", "capturar": "Capturar",
+                 "renderizar": "Renderizar", "foto": "Foto", "terminar": "Terminar"}
 GRUPOS_RENDER = [
     ("CONFIGURAR", ["aspecto", "escena"], ["aspecto", "escena", SEP, "vista_iso", "vista_frente", "vista_arriba",
                                            "vista_derecha", SEP, ("Calcomanía",), ("Mapeo de texturas",)]),
@@ -2107,6 +2111,7 @@ class VentanaRender(QMainWindow):
         self.lienzo.set_marco(self._marco_recordado())
         self.area = AreaVisor(self.lienzo)
         self.acciones = self._crear_acciones()
+        self._aplicar_atajos()
         self._atajos_historial = {}
         if getattr(parent, "doc", None) is doc:
             for clave in ("deshacer", "rehacer"):
@@ -2116,7 +2121,7 @@ class VentanaRender(QMainWindow):
                 accion.changed.connect(self._sincronizar_atajos_historial)
                 self._atajos_historial[accion] = atajo
             self._sincronizar_atajos_historial()
-        self.cinta = CintaEspacio("RENDERIZAR", "RENDERIZAR", GRUPOS_RENDER, self.acciones, self)
+        self.cinta = CintaEspacio("RENDERIZAR", "RENDERIZAR", GRUPOS_RENDER, self.acciones, self, nombres=True)
         self.cinta.ir_a_diseno.connect(self.close)
         for a in self.cinta.no_disponibles:             # P-660: existe, pero se agrega desde Diseño
             if a.text() == "Calcomanía":
@@ -2188,7 +2193,18 @@ class VentanaRender(QMainWindow):
             a.setCheckable(marcable)
             a.triggered.connect(funcion)
             acciones[clave] = a
+            if clave in NOMBRES_BOTON:
+                a.setIconText(NOMBRES_BOTON[clave])
+        self.addActions(list(acciones.values()))        # las que solo están en un menú también responden a su tecla
         return acciones
+
+    def _aplicar_atajos(self):
+        """Las teclas elegidas en Preferencias › Atajos (P-671). «Aspecto» usa la misma que en Diseño."""
+        prefs = self.prefs
+        teclas = atajos.efectivos(atajos.leer(prefs["atajos/teclas"] if prefs is not None else "{}"))
+        for clave, a in self.acciones.items():
+            tecla = teclas.get("aspecto" if clave == "aspecto" else f"render_{clave}", "")
+            a.setShortcut(QKeySequence(tecla))
 
     def indicar(self, texto):
         self.statusBar().showMessage(texto)
@@ -2280,6 +2296,7 @@ class VentanaRender(QMainWindow):
     def changeEvent(self, e):
         super().changeEvent(e)
         if e.type() == QEvent.ActivationChange and self.isActiveWindow():
+            self._aplicar_atajos()          # se cambian desde la ventana de Diseño
             self._releer_vista()
 
     @staticmethod

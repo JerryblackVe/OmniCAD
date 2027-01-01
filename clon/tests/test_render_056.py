@@ -8,9 +8,10 @@ from PIL import Image
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox, QToolButton
 
 from omnicad import api
+from omnicad.api import atajos
 from omnicad.nucleo import render_cpu as rc
 from omnicad.ui import render as ur
 
@@ -386,3 +387,22 @@ def test_hay_aspectos_de_filamento():
     for nombre in ("Filamento - PLA mate", "Filamento - PLA seda", "Filamento - PETG translúcido"):
         _llamar(s, "set_appearance", appearance=nombre, bodies=list(s.doc.estado_final.cuerpos))
     assert rc.aspecto("Filamento - PETG translúcido")[1]["transparencia"] > 0
+
+
+def test_los_botones_llevan_nombre_y_los_atajos_se_pueden_elegir(ventana, monkeypatch):
+    """P-671: botones sin nombre y ningún comando con atajo."""
+    textos = {b.text() for b in ventana.cinta.findChildren(QToolButton)
+              if b.toolButtonStyle() == Qt.ToolButtonTextUnderIcon}
+    assert {"Aspecto", "Escena", "Renderizar", "Foto", "Terminar"} <= textos
+    assert ventana.acciones["aspecto"].shortcut().toString() == "A"
+    assert "render_escena" in atajos.CATALOGO and not ventana.acciones["escena"].shortcut().toString()
+    ventana.prefs = {"atajos/teclas": '{"render_escena": "E", "render_vista_frente": "1"}'}
+    ventana._aplicar_atajos()
+    ventana.show()
+    ventana.activateWindow()
+    ventana.lienzo.setFocus()
+    QApplication.processEvents()
+    QTest.keyClick(ventana.lienzo, Qt.Key_E)
+    assert not ventana.panel_escena.isHidden()
+    QTest.keyClick(ventana.lienzo, Qt.Key_1)
+    assert np.allclose(ventana.lienzo.R[2], [0, -1, 0], atol=0.01)
