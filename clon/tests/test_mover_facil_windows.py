@@ -494,3 +494,15 @@ def test_la_linea_del_iman_se_va_al_tocar_otra_cosa(abrir):
     _toque(v, v.visor.proyectar(((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mx[2])))
     assert c.parte is not None, c.cartel          # se tocó un lado: el tiempo de olvidar quedó parado
     assert not c.guias and not v.visor._capas.get("mover_facil_guias")
+
+
+@pytest.mark.parametrize("giro", [90, -90])
+def test_el_numero_junto_al_arco_no_pasa_de_una_vuelta(abrir, giro):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    for _ in range(5):
+        c.gesto(c.girar, giro)
+    assert c.valor_medida()[1] == "90°", c.valor_medida()
+    assert np.isclose((c.pos[5] - giro + 180) % 360, 180)   # la pieza quedó donde la dejó el último cuarto
+    assert c.escribir_medida("100")                         # y escribir sigue para el mismo lado, sin saltar
+    assert np.isclose((c.pos[5] - np.sign(giro) * 100 + 180) % 360, 180), c.pos

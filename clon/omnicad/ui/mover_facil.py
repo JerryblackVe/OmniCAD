@@ -631,7 +631,7 @@ class ControlMoverFacil(QObject):
             self.cartel = f"No hay lugar para girar: chocaría con {otra.nombre}. Correla un poco."
             self.refrescar()
             return False
-        self.girado += grados
+        self.girado = math.fmod(self.girado + grados, 360)      # el número junto al arco no pasa de una vuelta
         self.cartel = (f"Quedó metida en {otra.nombre}" if otra is not None
                        else "La subí para que entre el giro" if levantada
                        else "" if abs(ajuste) < 1e-6
