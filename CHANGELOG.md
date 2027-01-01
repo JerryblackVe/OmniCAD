@@ -27,7 +27,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Aviso de versión nueva:** OmniCAD avisa abajo a la izquierda cuando hay una versión nueva; en Windows la baja, la comprueba y la instala cuando vos quieras. Se apaga en Preferencias.
 
 ### Cambiado
-- **Mover/copiar:** flechas más grandes, con un color por dirección y un solo número al arrastrar; avanza de a 1 mm y 15°, y las piezas frenan al tocarse. Con Ctrl se mueve fino y sin freno.
+- **Mover/copiar:** flechas más grandes, con un color por dirección y un solo número al arrastrar; avanza de a 1 mm y 15°, y las piezas frenan al tocarse. Con Ctrl se mueve fino y sin freno. En «Trasladar», el clic siguiente elige la dirección.
+- **Navegador:** un segundo clic sobre una pieza ya no cambia su nombre sin querer; se cambia con doble clic, F2 o clic derecho.
 - **Alinear:** arrima la pieza sin correrla al centro; «Centrar en la otra cara» está en «Más opciones».
 - **Cortar y unir, tarjeta:** escribe el nombre de la unión y cuántos conectores van por parte; si elegís los puntos, esconde Cantidad y Separación.
 - **Render:** los botones llevan su nombre, sus atajos se eligen en Preferencias y cada control explica qué hace; recuerda tamaño, calidad, motor y carpeta; Esc cierra la escena y un clic elige el entorno.
@@ -53,7 +54,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Plugins:** un aviso que impide aceptar se ve en rojo, y al elegir puntos con la vista previa a la vista ya no aparece «La pieza cambió».
 - **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío. Arrastrar una pieza con muchos agujeros o una malla grande ya no se traba; las flechas del teclado mueven todas las veces; toma la pieza de la cara o arista ya elegida; las caras y las curvas de boceto también se arrastran con flechas; lo enganchado a un punto queda justo ahí; aceptar sin mover nada no deja un paso vacío.
 - **Bocetos:** «Mover/copiar» del menú del clic derecho ya no sale en gris.
-- **Ventana chica:** al abrir «Más opciones» se ven sus campos sin tener que buscarlos.
+- **Ventana chica:** al abrir «Más opciones» se ven sus campos sin tener que buscarlos y la tarjeta no tapa el cubo de vistas.
 - **Avisos:** el aviso de la operación anterior se va al abrir otra herramienta.
 - **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
 - **Asistente:** una falla pasajera de OpenCode ya no queda pegada hasta cerrar la app, los otros programas conectados a tu OpenCode o a tu Codex no se meten en el pedido, y el mensaje dice qué pasó.
