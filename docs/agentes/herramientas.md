@@ -5,7 +5,7 @@
 > Archivo generado: no editar a mano. Regenerar con `omnicad tools --markdown --output docs/agentes/herramientas.md` (desde la raíz del repo).
 > Sale del catálogo de `omnicad.api`, la misma fuente del servidor MCP y de la CLI. Un test avisa si queda viejo.
 
-516 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
+517 herramientas en 16 grupos. Unidades: mm y grados. Nombres, parámetros y claves del resultado en inglés; textos en español.
 Cada llamada devuelve `{"ok": true, "result": ..., "avisos": [...]}` o `{"ok": false, "error_kind": ..., "mensaje": ..., "pistas": [...]}`.
 
 El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catálogo (ver `puente.md`).
@@ -23,7 +23,7 @@ El servidor MCP en modo en vivo o auto suma `get_mode`, que no está en el catá
 | [inspeccion](#grupo-inspeccion) | 38 | Ver y medir el resultado. |
 | [animacion](#grupo-animacion) | 15 | Espacio ANIMACIÓN: guiones gráficos, acciones, explosión automática, cámara, cuadros y video. |
 | [dibujo](#grupo-dibujo) | 18 | Espacio DIBUJO: hoja y cajetín, vistas (base, proyectada, sección, detalle), cotas, notas y exportación. |
-| [render](#grupo-render) | 5 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
+| [render](#grupo-render) | 6 | Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render. |
 | [avanzado](#grupo-avanzado) | 72 | Cualquier operación, receta, código y guía. |
 | [grafo](#grupo-grafo) | 3 | Programación visual sin ventana (tipo Grasshopper): correr grafos de nodos y hornearlos en el timeline. |
 | [asistente](#grupo-asistente) | 9 | Asistente IA: su configuración, pedidos sin ventana (gastan en la API) y el historial de chats (en el MCP, solo con --toolsets; en la CLI, `omnicad assistant_ask`). |
@@ -6513,7 +6513,8 @@ Espacio RENDERIZAR: entornos, escena, cámara guardada e imagen final del render
 | [`get_render_scene`](#get_render_scene) | no | Devuelve la escena, las opciones del lienzo y la cámara guardada. |
 | [`set_render_scene`](#set_render_scene) | sí | Cambia solo las propiedades indicadas de la escena del render. |
 | [`set_render_camera`](#set_render_camera) | sí | Guarda o borra la cámara del espacio RENDERIZAR. |
-| [`render_image`](#render_image) | no | Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. |
+| [`list_render_gallery`](#list_render_gallery) | no | Lista las imágenes renderizadas: las de la Galería de Renderizar (con la ventana en vivo) y las hechas con render_image en esta sesión. |
+| [`render_image`](#render_image) | no | Renderiza un PNG con la escena y la cámara guardadas del documento. |
 
 ### `list_render_environments`
 
@@ -6568,9 +6569,17 @@ Guarda o borra la cámara del espacio RENDERIZAR.
   - `clear` (true/false; opcional, por defecto `false`): true borra la cámara guardada y vuelve al encuadre automático.
 - CLI: `omnicad call set_render_camera --doc pieza.omnicad`
 
+### `list_render_gallery`
+
+Lista las imágenes renderizadas: las de la Galería de Renderizar (con la ventana en vivo) y las hechas con render_image en esta sesión. Solo lista: no borra nada.
+
+- Modifica el documento: no.
+- Parámetros: ninguno.
+- CLI: `omnicad call list_render_gallery --doc pieza.omnicad`
+
 ### `render_image`
 
-Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.
+Renderiza un PNG con la escena y la cámara guardadas del documento. Respeta el Análisis de sección visible: corta con el mismo plano que el visor y dibuja su tapa.
 
 - Modifica el documento: no.
 - Parámetros:
@@ -6585,6 +6594,7 @@ Renderiza un PNG por CPU con la escena y la cámara guardadas del documento. Res
   - `direction` (lista de número o null; opcional, por defecto `null`): vector [x, y, z] hacia la cámara; reemplaza a view y a la cámara guardada.
   - `bodies` (lista de texto o null; opcional, por defecto `null`): ids o nombres de los cuerpos a renderizar (también los ocultos); vacío = todos los visibles.
   - `photo` (true/false; opcional, por defecto `false`): «Foto de la pieza»: 1600 × 1200, fondo claro y la pieza encuadrada con margen desde el ángulo de la cámara guardada (o view/direction); reemplaza a width, height y preset.
+  - `engine` ("cpu" | "gpu"; opcional, por defecto `"cpu"`): cpu (procesador, anda siempre) o gpu (placa de video: más rápido; necesita la ventana en vivo con Renderizar abierto y deja el render en su Galería).
 - CLI: `omnicad call render_image --doc pieza.omnicad`
 
 ## Grupo avanzado

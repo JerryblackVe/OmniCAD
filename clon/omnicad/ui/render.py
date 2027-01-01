@@ -2235,7 +2235,7 @@ class VentanaRender(QMainWindow):
         self._resaltar()
         self._t_miniatura.start()           # P-667: el diseño cambió, la vista previa también
 
-    def _refrescar_previa_aspecto(self):
+    def _refrescar_previa_aspecto(self, ocultos=None):
         """Traduce la previa compartida de Aspecto a las propiedades que dibuja el lienzo de Renderizar."""
         previa = self._previa_aspecto
         props = previa.get("propiedades", self.doc.propiedades).copy()
@@ -2251,7 +2251,7 @@ class VentanaRender(QMainWindow):
             cuerpo = props.get(cid, {})
             propias = {_clave_cara(r): p for r, p in ad.caras_propias(cuerpo)} | cambios
             props[cid] = dict(cuerpo, caras=[p for p in propias.values() if p is not None])
-        ocultos = self._ocultos()
+        ocultos = self._ocultos() if ocultos is None else ocultos
         self.lienzo.secciones = self._secciones(ocultos)
         self.lienzo.opacidad = self._opacidades()
         self._firma_vista = self._firma(ocultos)
@@ -2593,9 +2593,14 @@ class VentanaRender(QMainWindow):
         self.lienzo.set_marco(marco)
 
     def renderizar(self, ancho=1920, alto=1080, motor="gl", supermuestreo=2, fondo_transparente=False, ruta=None,
-                   a_galeria=True, camara=None, escena=None):
+                   a_galeria=True, camara=None, escena=None, solo=None, callado=False):
         """Genera la imagen final; la guarda en PNG si hay `ruta` y la suma a la Galería. Devuelve el dict del
-        render ({"nombre", "imagen", "ancho", "alto", "motor", "segundos", "escena", "camara", "ruta"})."""
+        render ({"nombre", "imagen", "ancho", "alto", "motor", "segundos", "escena", "camara", "ruta"}). `solo`: ids de los únicos cuerpos que salen; `callado`: los errores
+        se lanzan en vez de mostrarse en un cartel (lo usa un agente, que no puede cerrarlo)."""
+        cuerpos = self.doc.estado_final.cuerpos
+        if solo is not None and not set(solo) & set(cuerpos):
+            self._avisar("Esos cuerpos ya no están en el diseño.", "Renderizar")
+            return None
         if int(ancho) * int(alto) > TOPE_PIXELES:
             self._avisar(_texto_enorme(int(ancho), int(alto)), "Renderizar")
             return None
@@ -2603,6 +2608,10 @@ class VentanaRender(QMainWindow):
         ss = next(s for s in range(max(1, int(supermuestreo)), 0, -1) if int(ancho) * int(alto) * s * s <= TOPE_PIXELES
                   or s == 1)
         cam_previa, esc_previa = self.lienzo.camara_dict(), self.lienzo.escena
+        if solo is not None:
+            self._refrescar_previa_aspecto(frozenset(cuerpos) - set(solo))
+            config = self.lienzo.config          # las calcomanías de los que no salen no quedan flotando
+            config.lienzos = [(i, d) for i, d in config.lienzos if d.get("cuerpo") in solo]
         if camara:
             self.lienzo.aplicar_camara(camara)
         if escena:
@@ -2626,6 +2635,8 @@ class VentanaRender(QMainWindow):
             self.indicar("Render cancelado.")
             return None
         except (ErrorGeometria, MemoryError) as e:
+            if callado:
+                raise
             self._avisar(str(e) or "no alcanzó la memoria", "Renderizar", "No se pudo renderizar: ")
             return None
         finally:
@@ -2635,6 +2646,8 @@ class VentanaRender(QMainWindow):
                 self.lienzo.aplicar_camara(cam_previa)
             if escena:
                 self.lienzo.set_escena(esc_previa)
+            if solo is not None:
+                self._vista()
         segundos = time.perf_counter() - t0
         usado = self.lienzo.ultimo_motor or "CPU"
         sin_nombre = ruta is not None and not str(ruta).strip()   # el diálogo aceptó con la ruta vacía
@@ -2642,7 +2655,7 @@ class VentanaRender(QMainWindow):
         render = {"nombre": f"Render {len(self.renders) + 1}" if a_galeria else "Captura", "imagen": img,
                   "ancho": int(ancho), "alto": int(alto), "motor": f"Local ({usado}, {self.lienzo.ultimo_ss}×)",
                   "motor_pedido": motor, "segundos": segundos, "escena": dict(escena or esc_previa), "camara": camara or cam_previa,
-                  "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta}
+                  "supermuestreo": supermuestreo, "fondo_transparente": fondo_transparente, "ruta": ruta, "solo": solo}
         motivo = "no escribiste dónde guardarla" if sin_nombre else None
         if ruta:
             try:
@@ -2702,7 +2715,7 @@ class VentanaRender(QMainWindow):
                 n += 1
         return self.renderizar(r["ancho"], r["alto"], r["motor_pedido"], r["supermuestreo"], r["fondo_transparente"],
                                None if ruta is None else str(ruta),
-                               camara=r["camara"], escena=r["escena"])
+                               camara=r["camara"], escena=r["escena"], solo=r.get("solo"))
 
     def _borrar_render(self, i):
         del self.renders[i]
