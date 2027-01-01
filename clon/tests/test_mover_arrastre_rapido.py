@@ -102,3 +102,16 @@ def test_la_sombra_no_cuenta_como_asa_para_las_cajas(ventana):
     sombra.tris = np.repeat(sombra.tris, 50, axis=0)
     g.redibujar()
     assert len(g._huella) == antes
+
+
+def test_aceptar_con_el_asa_agarrada_no_reusa_la_malla_vieja(ventana):
+    """Enter con el botón apretado: la previa exacta que guarda la ventana es la de antes del arrastre."""
+    p, g, cid, _cuerpo = _agarrar(ventana)
+    p.set_valor("dx", "3 mm")
+    p._t_previa.stop()
+    p._calcular_previa(en_ventana=True)      # sin arrastre: previa exacta, con el cuerpo a 3 mm
+    g._arrastre = {"m": g.manips[0], "sub": None, "estado": None, "claves": {"dx"}, "antes": dict(p.valores)}
+    _mover(p, g, dx=25.0)
+    p.aceptar()
+    final = ventana.doc.estado_en(ventana.doc.marcador).cuerpos[cid].forma
+    assert np.allclose(_malla_vista(ventana.visor, cid).min(0), geo.caja_envolvente(final)[0], atol=1e-3)
