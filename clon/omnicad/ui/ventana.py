@@ -4069,6 +4069,7 @@ class VentanaPrincipal(QMainWindow):
             if unico:                              # B-471: Fusion toma solo el perfil cuando es el único a la vista
                 valores = dict(valores or {}, perfiles=unico)
         self._seleccionar([])
+        self.area.toast.hide()          # B-2594: el aviso de lo anterior parecería de esta operación
         self._ultimo_comando = type(comando) if op is None else self._ultimo_comando
         self.area.set_vistas_multiples(False)
         if op is not None:                     # al editar se ve el modelo como estaba antes de ese paso
