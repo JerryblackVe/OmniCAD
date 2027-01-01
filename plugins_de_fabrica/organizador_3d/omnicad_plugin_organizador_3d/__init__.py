@@ -601,6 +601,7 @@ def piezas_elegidas(cuerpos, elegidas, registro=None):
 _HUELLAS = {}              # (id, caja) → pieza ya medida: la tarjeta recalcula el resumen con cada cambio
 _PLANES = {}               # lo elegido → plan: aceptar usa el mismo que ya mostró la tarjeta
 _PLACAS = [1]              # cuántas placas dibuja la vista (tiene 0,25 s: no puede acomodar)
+_PUESTOS = [[]]            # dónde va cada pieza, para dibujarlo en la vista
 _ANOTADO = [None]          # lo anotado en el archivo (copias_anotadas): lo mantienen los eventos, porque la tarjeta no puede leerlo
 
 
@@ -614,13 +615,15 @@ def _plan(piezas, valores, fijas=()):
             _PLANES.clear()
         _PLANES[clave] = organizar_libre(piezas, valores, fijas)
     _PLACAS[0] = max(p["placa"] for p in _PLANES[clave]) + 1
+    _PUESTOS[0] = _PLANES[clave]
     return _PLANES[clave]
 
 
 def vista(valores, estado):
-    """El contorno de cada placa, en línea cortada, donde van a quedar las piezas."""
+    """El contorno de cada placa, en línea cortada, y adentro el lugar de cada pieza (P-701)."""
     ancho, fondo = perfil(valores)[:2]
     _PLACAS[0] = 1                   # sin plan (aviso, sin piezas) se dibuja una sola placa, no las de la vez anterior
+    _PUESTOS[0] = []
     try:
         _contar(valores, estado)     # con plan deja `_PLACAS` al día (queda en caché: el Resultado ya no recalcula)
     except Exception:  # noqa: BLE001 - p. ej. un OmniCAD anterior que no manda las mallas
@@ -630,6 +633,10 @@ def vista(valores, estado):
         x, y = origen_placa(k, _PLACAS[0], ancho, fondo)
         esquinas = [(x, y, 0), (x + ancho, y, 0), (x + ancho, y + fondo, 0), (x, y + fondo, 0)]
         dibujos += [Polilinea(esquinas, cerrada=True, discontinua=True), Rotulo((x, y + fondo, 0), f"Placa {k + 1}")]
+    for puesto in _PUESTOS[0]:
+        ox, oy = origen_placa(puesto["placa"], _PLACAS[0], ancho, fondo)
+        x, y, w, d = ox + puesto["x"], oy + puesto["y"], puesto["w"], puesto["d"]
+        dibujos.append(Polilinea([(x, y, 0), (x + w, y, 0), (x + w, y + d, 0), (x, y + d, 0)], cerrada=True))
     return dibujos
 
 
@@ -866,4 +873,5 @@ def aplicar(sesion, valores):
             marcar_placas(resultado["file"], [puesto["placa"] for _, puesto in salidas], ajustes)
         except (OSError, ValueError, KeyError) as e:
             raise error("INVALID_ARGUMENTS", f"No se pudieron guardar las placas en el 3MF: {e}") from None
+        sesion.avisar(f"Guardado: {Path(resultado['file']).name}")
     return resultado

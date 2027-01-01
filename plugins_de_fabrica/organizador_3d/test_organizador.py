@@ -228,6 +228,9 @@ def de_punta_a_punta(carpeta):
     for cantidad in (2, 60, 2):
         valores_vista = {**org.VALORES, "cantidad": cantidad}
         dibujos = org.vista(valores_vista, sesion.doc.estado_final)
+        piezas = [d for d in dibujos if hasattr(d, "discontinua") and not d.discontinua]
+        assert len(piezas) == 2 * cantidad, (cantidad, len(piezas))      # P-701: un recuadro por pieza (son 2 piezas)
+        dibujos = [d for d in dibujos if d not in piezas]
         placas = int(org.resumen(valores_vista, sesion.doc.estado_final).split(" en ")[1].split()[0])
         assert len(dibujos) == 2 * placas, (cantidad, placas, len(dibujos))
     # Con un aviso en vez de plan (Llenar sin pieza, más del máximo) la vista no deja las placas de antes.

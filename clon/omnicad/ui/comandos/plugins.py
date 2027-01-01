@@ -970,6 +970,8 @@ class _AccionPlugin(_ComandoPlugin):
                 toast.hide()         # el flotante habla de un paso que ya se deshizo
             motivo = str(exc).rpartition("como estaba): ")[2]    # sin «El paso … falló y se deshizo»
             raise ErrorComando(motivo) from exc      # B-2102: la tarjeta acorta y deja el texto entero en el tooltip
+        if sesion.avisos:            # P-701: lo que el plugin avisa (`sesion.avisar`) se ve; antes se perdía
+            ctx.ventana.aviso_flotante("\n".join(sesion.avisos), "info")
 
 
 def _nombre_color(hexa):
