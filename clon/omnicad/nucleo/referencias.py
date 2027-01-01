@@ -380,12 +380,21 @@ def _movida(ref, medidas, firmas, i, reordenado):
     return bool(otras and (not iguales[i] or reordenado))
 
 
+_FAMILIAS = OrderedDict()   # (id(medidas), cuáles) → (medidas, familia)
+
+
 def _familia(medidas, i):
     """Dónde están las subformas del mismo tamaño y radio que la `i`, ella incluida (las instancias de un patrón son de
     la misma familia): una huella por lugar, o una sola de todas si son muchas, para no inflar el archivo."""
     iguales = np.isclose(medidas[:, :2], medidas[i, :2], rtol=1e-6, atol=1e-5).all(axis=1)
-    lugares = sorted(_huella(x) for x in (np.round(medidas[iguales, 3:], 3) + 0.0).tolist())
-    return lugares if len(lugares) <= 64 else [_huella(lugares)]
+    # un recuadro de 687 aristas referencia a la misma familia cientos de veces: 1 s sin recordar las huellas
+    clave = id(medidas), iguales.tobytes()
+    if (hecha := _FAMILIAS.get(clave)) is None or hecha[0] is not medidas:
+        lugares = sorted(_huella(x) for x in (np.round(medidas[iguales, 3:], 3) + 0.0).tolist())
+        hecha = _FAMILIAS[clave] = medidas, lugares if len(lugares) <= 64 else [_huella(lugares)]
+        while len(_FAMILIAS) > 64:
+            _FAMILIAS.popitem(last=False)
+    return list(hecha[1])
 
 
 def _fuera(forma, punto):

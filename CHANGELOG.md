@@ -22,6 +22,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Seleccionar con un recuadro:** si pedís solo bordes, caras o puntos, elige eso y no la pieza entera.
 - **Plugins (Linux):** un plugin que quedó sin cargar por haber tenido dos OmniCAD abiertos a la vez vuelve a cargar solo.
 - **Agentes de IA:** si un dibujo no cierra, el error dice qué extremos quedaron separados y a qué distancia. El control para modelos chicos cuenta él mismo lo pedido y ya no aprueba una pieza a la que le falta algo que se pueda contar.
 - **Revisión de impresión:** los filos y las crestas de rosca ya no aparecen como paredes de 0 mm.
