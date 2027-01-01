@@ -1705,10 +1705,10 @@ def test_p202_con_desplazamiento_incremental_las_asas_saltan_de_a_un_incremento(
     _arrastrar(visor, s[0], s[0] + (s[1] - s[0]) / np.linalg.norm(s[1] - s[0]) * 120)
     rz = panel.ctx.evaluar(panel.valores["rz"], "angulo")
     assert rz != 0 and rz % 30 == pytest.approx(0)
-    visor.config.incremental = False                                    # sin la opción: libre
+    visor.config.incremental = False                                    # sin la opción: Mover salta lo suyo (P-707)
     nuevos = {"dx": 3.7, "rz": 12.3}
     gestor._a_incrementos(triada, nuevos)
-    assert nuevos == {"dx": 3.7, "rz": 12.3}
+    assert nuevos == {"dx": 4.0, "rz": 15.0}
     panel.cancelar()
 
 
