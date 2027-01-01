@@ -25,8 +25,8 @@ _LOG = logging.getLogger(__name__)
 # `pyproject.toml`: un test lo comprueba), el sha256 de esa rueda (B-1330: es reproducible; un test lo recalcula y dice el
 # nuevo cuando cambia la fuente) y el TOPE de permisos que se aprueba solo; su carpeta va en `plugins_de_fabrica/`.
 # Si la rueda declara más que el tope queda instalada sin activar ni aprobar: la persona decide desde Archivo › Administrar plugins.
-DE_FABRICA = {"patrones_pro": {"version": "1.17.0", "permisos": ("lee", "cambia", "eventos"),
-                               "sha256": "12190062d6f77947afd063e5fab8179a46d35d8a0ffe815d585f8bdf18640b2e"},
+DE_FABRICA = {"patrones_pro": {"version": "1.18.0", "permisos": ("lee", "cambia", "eventos"),
+                               "sha256": "ecdcda085874d914ef51ac09c25e10a851f734dade2fedb9eb5b1c951fbbf125"},
               "anotaciones": {"version": "1.0.6", "permisos": ("lee", "cambia", "datos", "eventos"),
                               "sha256": "7d35b1524e1f8f0b546d8e9a5c7a6f6ef4367d9e7b26a41b3b173168c6af8a6f"},
               "cortar_unir": {"version": "2.1.7", "permisos": ("lee", "cambia"),
@@ -34,8 +34,8 @@ DE_FABRICA = {"patrones_pro": {"version": "1.17.0", "permisos": ("lee", "cambia"
               # «archivos» en Trazador y Organizador: lo aprobó Gerardo el 2026-12-24 (vienen prendidos)
               "trace_pro": {"version": "1.4.5", "permisos": ("lee", "cambia", "archivos"),
                             "sha256": "07651aa221f7598b602f5bfead7c1278ca537772cf58ff87c3fe36994ab2ebca"},
-              "organizador_3d": {"version": "0.5.9", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
-                                 "sha256": "5cae7c514eb6e57d9c5c50d1ba168710cbf021366aa8c5becc2b6b5a53e02d78"}}
+              "organizador_3d": {"version": "0.5.10", "permisos": ("lee", "cambia", "datos", "eventos", "archivos"),
+                                 "sha256": "0980625a86f41cd17170c933fa7f5ca10d6929f8c365d29ee34749b62c6dfeed"}}
 IDS_DE_FABRICA = tuple(DE_FABRICA)
 CARPETA_RUEDAS = RECURSOS / "plugins_de_fabrica"            # ruedas armadas (instalador); no van a git
 CARPETA_FUENTES = RECURSOS.parents[2] / "plugins_de_fabrica"    # fuentes en el repo (al correr desde el código)
