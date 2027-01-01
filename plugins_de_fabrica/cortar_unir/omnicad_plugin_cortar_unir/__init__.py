@@ -330,6 +330,7 @@ def _etiqueta(indice, normal):
 
 _UNION = {"grupo": "Unión", "grupo_hint": _que_es}                         # el renglón bajo el mosaico
 _PUNTUAL = lambda v: v.get("tipo") in conectores.PUNTUALES       # noqa: E731
+_SIN_PUNTOS = lambda v: _PUNTUAL(v) and not v.get("puntos")      # noqa: E731  (P-697: con Puntos mandan ellos)
 
 _CAMPOS_CORTAR = [
     ("pieza", "Pieza", "cuerpo", {"opcional": True, "ayuda": "La pieza a cortar. Si hay un solo sólido, no hace falta elegirla."}),
@@ -352,12 +353,12 @@ _CAMPOS_CORTAR = [
                                               "ayuda": "El cuerpo que se usa de conector: su eje vertical (Z) es el de "
                                                        "inserción. Se centra sobre el corte y se escala al ancho y la "
                                                        "profundidad. Sigue en la escena: ocultalo.", **_UNION}),
-    ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": motor.MAX_CONECTORES, "visible_si": _PUNTUAL,
+    ("cantidad", "Cantidad", "entero", {"minimo": 1, "maximo": motor.MAX_CONECTORES, "visible_si": _SIN_PUNTOS,
                                         "grupo": "Colocación",
                                         "ayuda": "Cuántos conectores se reparten en la sección (si elegís puntos, "
                                                  "se pone uno en cada punto)."}),
     ("distancia", "Separación entre centros", "longitud", {
-        "minimo": 0, "visible_si": lambda v: _PUNTUAL(v) and (v.get("cantidad") or 1) > 1, "grupo": "Colocación",
+        "minimo": 0, "visible_si": lambda v: _SIN_PUNTOS(v) and (v.get("cantidad") or 1) > 1, "grupo": "Colocación",
         "ayuda": "0 = se reparten solos. Con un valor, quedan en fila a esa distancia, centrados en el corte."}),
     ("puntos", "Puntos", "puntos", {"opcional": True, "visible_si": _PUNTUAL, "grupo": "Colocación",
                                     "ayuda": "Opcional: vértices o puntos de boceto sobre el corte donde va cada conector. "
