@@ -1857,7 +1857,7 @@ class DialogoLienzo(QDialog):
         self.calidad.setCurrentIndex(max(0, self.calidad.findData(supermuestreo)))
         self.oclusion = QCheckBox("Oclusión ambiental")
         self.oclusion.setChecked(oclusion)
-        f.addRow("Calidad (supermuestreo)", self.calidad)
+        f.addRow("Calidad (suavizado)", self.calidad)
         f.addRow("", self.oclusion)
         nota = QLabel("Más calidad = más lento al orbitar. El render final se configura en RENDERIZAR.")
         nota.setWordWrap(True)
@@ -2373,7 +2373,7 @@ class VentanaRender(QMainWindow):
         self.cambiado.emit()
 
     def alternar_lienzo(self, activo=None):
-        """RENDERIZAR EN EL LIENZO › Renderizar en el lienzo [GUID-C8057393]: supermuestreo y oclusión."""
+        """RENDERIZAR EN EL LIENZO › Renderizar en el lienzo [GUID-C8057393]: suavizado y oclusión."""
         activo = (not self.lienzo.alta_calidad) if activo is None else bool(activo)
         self.acciones["lienzo"].setChecked(activo)
         self.lienzo.alta_calidad = activo
@@ -2382,7 +2382,7 @@ class VentanaRender(QMainWindow):
             if not self.lienzo.gl_disponible():
                 self.indicar("Sin OpenGL: el render en el lienzo no está disponible (RENDERIZAR usa la CPU).")
             else:
-                self.indicar(f"Render en el lienzo: supermuestreo {self.lienzo.supermuestreo}×"
+                self.indicar(f"Render en el lienzo: suavizado {self.lienzo.supermuestreo}×"
                              f"{', oclusión ambiental' if self.lienzo.escena['oclusion'] else ''}.")
         else:
             self.indicar("Render en el lienzo desactivado.")

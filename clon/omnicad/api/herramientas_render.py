@@ -95,7 +95,7 @@ def set_render_scene(sesion, environment: str | None = None, brightness: float |
     focal_length: distancia focal en mm, acotada a 8..300.
     exposure: exposición en EV, acotada a -6..6.
     canvas_high_quality: activa la alta calidad en el lienzo.
-    canvas_supersampling: supermuestreo del lienzo, de 1 a 3.
+    canvas_supersampling: suavizado del lienzo (supermuestreo), de 1 a 3.
     preset: preajuste de KeyShot (performance, basic, product, interior, jewelry); se aplica primero y los demás
         valores indicados lo pisan. get_render_scene dice cuál coincide con la escena, o custom.
     """
@@ -257,8 +257,8 @@ def render_image(sesion, width: int = 1280, height: int = 720,
     width: ancho de la imagen, de 16 a 4096 píxeles.
     height: alto de la imagen, de 16 a 4096 píxeles.
     preset: tamaño predefinido web, hd, full_hd, square (cuadrado) o print (impresión); reemplaza a width y height.
-    quality: draft (1×), standard (2×) o final (3×) de supermuestreo; si el tamaño no entra en el tope de 25
-        megapíxeles, se baja el supermuestreo lo justo (nunca menos de 1×) y se avisa.
+    quality: draft (1×), standard (2×) o final (3×) de suavizado; si el tamaño no entra en el tope de 25
+        megapíxeles, se baja el suavizado lo justo (nunca menos de 1×) y se avisa.
     transparent_background: true genera un PNG RGBA con fondo transparente.
     path: ruta .png, .jpg o .jpeg opcional, en una carpeta existente. El JPG no admite fondo transparente.
     overwrite: true permite reemplazar un archivo existente.
