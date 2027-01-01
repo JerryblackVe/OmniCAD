@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+# ruff: noqa: F811  (el fixture `abrir` llega importado)
+"""«Mover fácil»: un perno entra en su agujero (las mallas de los dos facetan distinto y no deben trabarse), con mouse y
+teclado simulados sobre el visor."""
+import numpy as np
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from omnicad import api
+from omnicad.nucleo import mover_facil as mf
+
+from test_mover_facil import (BASE, PIEZA, _arrastrar_pieza, _asa, _escribir_en_tarjeta, _iso, _tocar, _toque,  # noqa: F401
+                              abrir)
+
+R = 6.849
+
+
+def _ok(s, nombre, **args):
+    r = api.llamar(s, nombre, args)
+    assert r["ok"], r
+
+
+def _escena(r_perno=R, fondo=None, giro=0.0, y=0.0, otro=False, fase=0.0, cuadrado=False):
+    """Un cubo de 20 con un agujero acostado (girado `giro` sobre la vertical, corrido `y`; ciego si `fondo` dice cuánto
+    entra) y un perno de 46 afuera, sobre el mismo eje. La Base y la Pieza de siempre, lejos."""
+    def hacer(s):
+        for cuerpo, dx in ((BASE, -150), (PIEZA, 100)):
+            _ok(s, "move_body", body=cuerpo, translate=[dx, 150, 0])
+
+        def redondo(nombre, r, largo, centro_x, dy):
+            if cuadrado and nombre != "cubo":
+                _ok(s, "create_box", length=largo, width=2 * r, height=2 * r, name=nombre)
+                _ok(s, "move_body", body=nombre, translate=[centro_x, dy, 10 - r])
+            else:
+                _ok(s, "create_cylinder", diameter=2 * r, height=largo, name=nombre)
+                if fase and nombre == "perno":
+                    _ok(s, "move_body", body=nombre, rotate=[0, 0, fase])
+                _ok(s, "move_body", body=nombre, rotate=[0, 90, 0])
+                _ok(s, "move_body", body=nombre, translate=[centro_x, dy, 10 - largo / 2])
+            if giro:                               # sobre la vertical que pasa por el medio del cubo
+                a = np.radians(giro)
+                _ok(s, "move_body", body=nombre, rotate=[0, 0, giro])
+                _ok(s, "move_body", body=nombre, translate=[float(centro_x * np.cos(a) - dy * np.sin(a) - centro_x),
+                                                            float(centro_x * np.sin(a) + dy * np.cos(a) - dy), 0])
+
+        _ok(s, "create_box", length=20, width=20, height=20, name="cubo")
+        largo = 40 if fondo is None else fondo
+        redondo("broca", R, largo, 0 if fondo is None else 10 - fondo / 2, y)
+        _ok(s, "boolean_operation", target="cubo", tools=["broca"], operation="cut")
+        if otro:                                  # un segundo agujero al lado, más chico, separado por una pared finita
+            _ok(s, "move_body", body="cubo", translate=[0, 0, 0])
+            redondo("broca2", 1.0, 40, 0, y + 8.3)
+            _ok(s, "boolean_operation", target="cubo", tools=["broca2"], operation="cut")
+        redondo("perno", r_perno, 46, 40, y)
+    return hacer
+
+
+def _perno(abrir, **escena):
+    v, p, c = abrir(extra=_escena(**escena))
+    c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "perno"))
+    v.visor.objetivo = np.array([20.0, 0.0, 0.0])
+    v.visor.update()
+    QApplication.processEvents()
+    return v, p, c
+
+
+def _centro(c):
+    mn, mx = mf.caja(c.pieza, c.pos)
+    return (mn + mx) / 2
+
+
+@pytest.mark.parametrize("escena", [{}, {"fase": 3.0}, {"y": 2.35}, {"giro": 30.0}, {"otro": True}, {"cuadrado": True},
+                                    {"r_perno": R - 0.02}],
+                         ids=["derecho", "girado en su eje", "corrido", "a 30 grados", "dos agujeros", "cuadrado",
+                              "apenas más chico"])
+def test_arrastrando_entra_atraviesa_y_sale(abrir, escena):
+    v, _p, c = _perno(abrir, **escena)
+    inicio = _centro(c)
+    a = np.radians(escena.get("giro", 0.0))
+    eje = np.array([np.cos(a), np.sin(a), 0.0])
+    for recorrido in (-25, -15, -30):             # entra, sigue y asoma del otro lado
+        _arrastrar_pieza(v, c, *(recorrido * eje[:2]))
+    corrido = _centro(c) - inicio
+    assert corrido @ eje < -68 and np.linalg.norm(corrido - (corrido @ eje) * eje) < 0.02, (c.cartel, corrido)
+    assert "Quedó metida" not in c.cartel
+    _arrastrar_pieza(v, c, *(70 * eje[:2]))        # y vuelve a salir
+    assert (_centro(c) - inicio) @ eje > -5, c.cartel      # (el imán puede correrlo unos mm)
+
+
+def test_el_iman_lo_centra_en_el_agujero(abrir):
+    v, _p, c = _perno(abrir, y=2.35)
+    c.escribir(np.array([0, 0.9, 0, 0, 0, 0.0]))   # corrido del eje: sin centrar no entraría
+    _arrastrar_pieza(v, c, -30, 0)
+    assert _centro(c)[1] == pytest.approx(2.35, abs=0.01) and _centro(c)[0] < 15, c.cartel
+    assert "centro de cubo" in c.cartel
+
+
+@pytest.mark.parametrize("r_perno", [R + 0.3, R + 0.05])
+def test_un_perno_mas_grande_no_entra(abrir, r_perno):
+    v, _p, c = _perno(abrir, r_perno=r_perno)
+    _arrastrar_pieza(v, c, -45, 0)
+    assert mf.caja(c.pieza, c.pos)[0][0] == pytest.approx(10, abs=0.02), c.cartel
+
+
+def test_un_agujero_ciego_frena_en_el_fondo(abrir):
+    v, _p, c = _perno(abrir, fondo=12)
+    _arrastrar_pieza(v, c, -45, 0)
+    assert mf.caja(c.pieza, c.pos)[0][0] == pytest.approx(-2, abs=0.02), c.cartel
+
+
+def test_con_la_flecha_y_escribiendo_el_numero_entra(abrir):
+    v, p, c = _perno(abrir)
+    _iso(v)
+    _toque(v, v.visor.proyectar((63, 2, 10 + np.sqrt(R * R - 4))))       # la punta de afuera
+    _toque(v, v.visor.proyectar((63, 2, 10 + np.sqrt(R * R - 4)))) if c.parte is None else None
+    if c.parte is None or c.parte["tipo"] != "lado":
+        _toque(v, v.visor.proyectar((63, 1, 11)))
+    assert c.parte and c.parte["tipo"] == "lado", c.parte
+    _asa(v, c, "flecha", mm=-30)
+    assert c.pos[0] == pytest.approx(-30), c.cartel
+    assert c.escribir_medida("52") and c.pos[0] == pytest.approx(-52) and c.cartel == ""
+    _escribir_en_tarjeta(p, "dx", "33 mm")
+    assert abs(c.pos[0]) == pytest.approx(33) and "Quedó metida" not in c.cartel
+
+
+def test_llevar_circulo_a_agujero_queda_centrado_y_se_sigue_empujando(abrir):
+    v, _p, c = _perno(abrir)
+    _iso(v)
+    c.juntar()
+    _tocar(v, (63, 0, 10 + R))                     # el círculo de la punta del perno
+    _tocar(v, (10, R * 0.707, 10 + R * 0.707))        # el borde del agujero
+    assert c.juntando is None and "corrí" not in c.cartel, c.cartel
+    assert np.allclose(_centro(c)[1:], (0, 10), atol=0.01), (c.pos, c.cartel)
+    assert not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras())
+    antes = _centro(c)[0]
+    v.visor.vista("arriba")
+    v.visor.update()
+    QApplication.processEvents()
+    _arrastrar_pieza(v, c, -6, 0)
+    assert _centro(c)[0] == pytest.approx(antes - 6, abs=1.01), c.cartel
+
+
+def test_vertical_un_perno_baja_por_su_agujero(abrir):
+    def escena(s):
+        _ok(s, "create_cylinder", diameter=2 * R, height=20, name="broca")
+        _ok(s, "boolean_operation", target=BASE, tools=["broca"], operation="cut")
+        _ok(s, "create_cylinder", diameter=2 * R, height=46, name="perno")
+        _ok(s, "move_body", body="perno", translate=[0, 0, 30])
+    v, _p, c = abrir(extra=escena)
+    c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "perno"))
+    c.subir(-30)
+    assert c.pos[2] == pytest.approx(-30) and not any(mf.chocan(c.pieza, c.pos, o) for o in c.otras()), c.cartel
+
+
+def test_una_copia_del_perno_tambien_entra(abrir):
+    v, _p, c = _perno(abrir)
+    c.poner_copia(True)
+    c.escribir(np.array([40.0, 0, 0, 0, 0, 0]))
+    _arrastrar_pieza(v, c, -40, 0)
+    _arrastrar_pieza(v, c, -45, 0)
+    assert _centro(c)[0] < -4, c.cartel
+
+
+def test_mover_el_cubo_sobre_el_perno_tambien_entra(abrir):
+    v, _p, c = abrir(extra=_escena())
+    c.elegir(next(i for i, cuerpo in c.estado.cuerpos.items() if cuerpo.nombre == "cubo"))
+    _arrastrar_pieza(v, c, 40, 0)
+    assert c.pos[0] == pytest.approx(40), c.cartel

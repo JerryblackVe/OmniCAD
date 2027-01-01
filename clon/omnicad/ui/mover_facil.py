@@ -317,6 +317,8 @@ class ControlMoverFacil(QObject):
             c = self.estado.cuerpos[ident]
             self.piezas[ident] = mf.Pieza(ident, c.nombre, self._mallas[ident], _caja_de(c.forma),
                                           getattr(c, "tipo", "solido") != "superficie")
+            if hasattr(c.forma, "TShape"):
+                self.piezas[ident].poner_cilindros(mj.cilindros(c.forma))
         return self.piezas[ident]
 
     # ------------------------------------------------------------ qué se mueve
@@ -344,6 +346,7 @@ class ControlMoverFacil(QObject):
         nombre = self.estado.componentes[comp]["nombre"] if comp else f"{len(self.grupo)} piezas"
         self.pieza = mf.Pieza(self.grupo[0], nombre, np.concatenate([self._mallas[i] for i in self.grupo]), (mn, mx),
                               all(p.cerrada for p in propias))
+        self.pieza.poner_cilindros([(c["p"], c["u"], c["r"], c["hueco"], *c["t"]) for p in propias for c in p.cilindros])
         # «Mover» gira alrededor del promedio de los centros de las cajas: con el mismo, lo visto es lo que se guarda
         self.pieza.centro = np.mean([(a + b) / 2 for a, b in cajas], axis=0)
 
@@ -593,11 +596,17 @@ class ControlMoverFacil(QObject):
             umbral = IMAN_PX / self.visor.px_por_mm()
             mn, mx = mf.caja(self.pieza, meta)
             corr, hallados = mf.imanes(mn, mx, [(o.nombre, o.mn, o.mx) for o in self.otras()], umbral, ejes)
+            agujero = mf.iman_de_agujero(self.pieza, meta, self.otras(), umbral, ejes)
+            if agujero:             # el eje de un agujero donde entra gana a los bordes y las caras de las cajas
+                ejes_de_el = [e for e in ejes if abs(agujero[0][e]) > 1e-9] or list(ejes)
+                hallados = [h for h in hallados if h[0] not in ejes_de_el]
+                corr[list(ejes)] = agujero[0][list(ejes)]
+                hallados += [(e, None, f"centro de {agujero[1]}", agujero[1]) for e in ejes_de_el]
             meta[:3] += corr
         meta[2] += max(0.0, self.suelo() - self.altura(meta))
         pos, freno = self._frenar(meta, ignorar)
         self.cartel = self._que_quedo(pos, [(t, n) for eje, _c, t, n in hallados if abs(pos[eje] - meta[eje]) < 1e-3], freno)
-        self.guias = [(eje, c, n) for eje, c, _t, n in hallados if abs(pos[eje] - meta[eje]) < 1e-3]
+        self.guias = [(eje, c, n) for eje, c, _t, n in hallados if c is not None and abs(pos[eje] - meta[eje]) < 1e-3]
         self.escribir(pos)
 
     def _que_quedo(self, pos, hallados, freno):

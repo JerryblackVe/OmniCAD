@@ -10,8 +10,10 @@ resaltarlo (Kx3: un punto, una polilínea o triángulos).
 from itertools import product
 
 import numpy as np
+from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepTools import BRepTools
-from OCP.TopAbs import TopAbs_EDGE, TopAbs_WIRE
+from OCP.GeomAbs import GeomAbs_Cylinder
+from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_WIRE
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopoDS import TopoDS
 
@@ -67,6 +69,23 @@ def centros_de_agujeros(caras):
                 if refs.firma_arista(arista)["geom"] == "circulo":
                     centros.append(np.asarray(consultas.eje_de_curva_circular(arista)[0], float))
     return centros
+
+
+def cilindros(forma):
+    """[(punto del eje, eje, radio, es un hueco, desde, hasta)] de las caras cilíndricas, para `Pieza.poner_cilindros`."""
+    r, caras = [], TopExp_Explorer(forma, TopAbs_FACE)
+    while caras.More():
+        cara = TopoDS.Face(caras.Current())
+        caras.Next()
+        superficie = BRepAdaptor_Surface(cara)
+        if superficie.GetType() != GeomAbs_Cylinder:
+            continue
+        c = superficie.Cylinder()
+        eje = c.Axis()
+        _u0, _u1, v0, v1 = BRepTools.UVBounds_s(cara)
+        r.append((eje.Location().Coord(), eje.Direction().Coord(), c.Radius(),
+                  (cara.Orientation() == TopAbs_REVERSED) == c.Direct(), v0, v1))
+    return r
 
 
 def de_cara(cara, triangulos):

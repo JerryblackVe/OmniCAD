@@ -15,6 +15,7 @@ import numpy as np
 # Cuánto puede «meterse» una pieza en otra sin que cuente: tocarse no es chocar.
 HOLGURA = 0.004
 CERCA = 0.02          # a esta distancia o menos dos piezas se tocan (se pueden unir)
+JUEGO = 0.01          # lo que puede sobrar el radio de un perno y todavía ser «del mismo diámetro»
 # shortcut: con más triángulos (mallas pesadas, típicas de un STL) la pieza choca como su caja: nunca queda metida, pero en
 # una forma redonda frena un poco antes. Para frenar en la superficie haría falta un árbol de triángulos nativo.
 TOPE_TRIANGULOS = 6000
@@ -38,6 +39,23 @@ class Pieza:
         self.centro = (self.mn + self.mx) / 2
         tris = v[self.t]
         self.tris, self.tmin, self.tmax = tris, tris.min(1), tris.max(1)
+        self.cilindros = []
+
+    def poner_cilindros(self, lista):
+        """Los redondos de la forma [(punto del eje, eje, radio, es un hueco, desde, hasta)], con sus vértices en la malla.
+        `adentro`: hasta dónde se meten las facetas hacia el eje."""
+        for p, u, r, hueco, t0, t1 in () if self.es_caja else lista:
+            p, u = np.asarray(p, float), np.asarray(u, float)
+            w = self.v - p
+            t = w @ u
+            en = (np.abs(np.linalg.norm(w - t[:, None] * u, axis=1) - r) < 2e-3) & (t > t0 - 2e-3) & (t < t1 + 2e-3)
+            pared = en[self.t].all(1) & (np.ptp(t[self.t], axis=1) > 1e-3)    # las tapas y el fondo cruzan el eje
+            tris = self.t[pared]
+            if len(tris):
+                medios = (w[tris] + w[tris[:, [1, 2, 0]]]) / 2
+                adentro = np.linalg.norm(medios - (medios @ u)[..., None] * u, axis=2).min()
+                self.cilindros.append({"p": p, "u": u, "r": r, "hueco": hueco, "t": (t0, t1), "v": np.nonzero(en)[0],
+                                       "adentro": float(adentro), "dentro": en[self.t].all(1), "pared": pared})
 
 
 class Contorno:
@@ -118,6 +136,31 @@ def caja(pieza, pos):
     return p.min(0), p.max(0)
 
 
+def _encajes(a, m, b):
+    """Los pares (perno, agujero, cuánto se aparta un eje del otro, de quién es el perno) de redondos de `a` (puesta con la
+    matriz `m`) y `b` con ejes paralelos y el perno entero dentro del agujero. El perno viene en el mundo."""
+    for ca in a.cilindros:
+        p, u = m[:3, :3] @ ca["p"] + m[:3, 3], m[:3, :3] @ ca["u"]
+        for cb in b.cilindros:
+            if ca["hueco"] == cb["hueco"] or abs(u @ cb["u"]) < 1 - 5e-7:
+                continue
+            perno, agujero = (cb, ca) if ca["hueco"] else (ca, cb)
+            eje, otro = (cb["p"], cb["u"]), (p, u)
+            puntas = [otro[0] + otro[1] * t - eje[0] for t in ca["t"]]
+            d = max(float(np.linalg.norm(w - (w @ eje[1]) * eje[1])) for w in puntas)
+            if d + perno["r"] <= agujero["r"] + JUEGO:
+                yield (dict(cb) if ca["hueco"] else ca | {"p": p, "u": u}), agujero, d, ca["hueco"]
+
+
+def _recoger(v, perno, radio):
+    """Los vértices del perno, a lo sumo a `radio` de su eje."""
+    w = v[perno["v"]] - perno["p"]
+    largo = (w @ perno["u"])[:, None] * perno["u"]
+    lado = w - largo
+    r = np.maximum(np.linalg.norm(lado, axis=1), 1e-12)[:, None]
+    v[perno["v"]] = perno["p"] + largo + lado * np.minimum(1.0, max(0.0, radio) / r)
+
+
 def _cruza(p, q, tris, fondo=0):
     """¿Algún segmento p→q atraviesa algún triángulo? Con muchos, parte el espacio en dos y prueba cada mitad."""
     if not len(p) or not len(tris):
@@ -181,6 +224,20 @@ def chocan(a, pos, b, holgura=HOLGURA):
     # `a` se achica (o agranda) esa holgura hacia su centro: así las caras que solo se apoyan no cuentan
     centro, lado = (mn + mx) / 2, np.maximum(mx - mn, 1e-9)
     va = centro + (va - centro) * np.maximum(0.0, 1 - 2 * holgura / lado)
+    # Un perno en su agujero: las facetas de uno y otro no coinciden y se cruzan aunque las formas no. Solo entre esos dos
+    # redondos, los vértices del perno van por dentro de las facetas del agujero; lo demás choca como siempre.
+    vb, tris_b, imposible = b.v, b.tris, None
+    for perno, agujero, d, en_b in _encajes(a, m, b):
+        # el primer par: los triángulos del perno y la pared de su agujero quedan uno adentro de la otra, no se cruzan
+        imposible = imposible or ((agujero["pared"], perno["dentro"]) if en_b else (perno["dentro"], agujero["pared"]))
+        # si el achicado es el agujero, sus paredes se corren esa holgura; con holgura negativa, que se toquen
+        radio = agujero["adentro"] - d - 0.001 - (max(0.0, holgura) if en_b else 0.0) + 2 * max(0.0, -holgura)
+        if en_b:
+            vb = b.v.copy() if vb is b.v else vb
+            _recoger(vb, perno, radio)
+            tris_b = vb[b.t]
+        else:
+            _recoger(va, perno, radio)
     lo, hi = np.maximum(va.min(0), b.mn) - 1e-6, np.minimum(va.max(0), b.mx) + 1e-6
     if np.any(hi < lo):
         return False
@@ -188,13 +245,20 @@ def chocan(a, pos, b, holgura=HOLGURA):
     en_a = np.all((tris_a.max(1) >= lo) & (tris_a.min(1) <= hi), axis=1)
     en_b = np.all((b.tmax >= lo) & (b.tmin <= hi), axis=1)
     if en_a.any() and en_b.any():
-        ea, eb = _aristas(a.t[en_a], len(va)), _aristas(b.t[en_b], len(b.v))
-        if _cruza(va[ea[:, 0]], va[ea[:, 1]], b.tris[en_b]) or _cruza(b.v[eb[:, 0]], b.v[eb[:, 1]], tris_a[en_a]):
-            return True
+        grupos = [(en_a, en_b)]
+        if imposible is not None:
+            en_pa, en_pb = imposible
+            grupos = [(en_a & en_pa, en_b & ~en_pb), (en_a & ~en_pa, en_b)]
+        for ga, gb in grupos:
+            if not (ga.any() and gb.any()):
+                continue
+            ea, eb = _aristas(a.t[ga], len(va)), _aristas(b.t[gb], len(vb))
+            if _cruza(va[ea[:, 0]], va[ea[:, 1]], tris_b[gb]) or _cruza(vb[eb[:, 0]], vb[eb[:, 1]], tris_a[ga]):
+                return True
     # sin cruces de superficies, una puede estar entera dentro de la otra
-    if b.cerrada and np.all(va.min(0) >= b.mn) and np.all(va.max(0) <= b.mx) and _adentro(va[0], b.tris):
+    if b.cerrada and np.all(va.min(0) >= b.mn) and np.all(va.max(0) <= b.mx) and _adentro(va[0], tris_b):
         return True
-    return bool(a.cerrada and np.all(b.mn >= va.min(0)) and np.all(b.mx <= va.max(0)) and _adentro(b.v[0], tris_a))
+    return bool(a.cerrada and np.all(b.mn >= va.min(0)) and np.all(b.mx <= va.max(0)) and _adentro(vb[0], tris_a))
 
 
 def se_tocan(a, pos, b):
@@ -279,6 +343,29 @@ def frenar(a, desde, hasta, otras, precision=0.004):
     if not any(chocan(a, redondo, b) for b in otras):
         r = redondo
     return r, (frena if np.linalg.norm(r[:3] - hasta[:3]) > 1e-3 else None)
+
+
+def iman_de_agujero(a, pos, otras, umbral, ejes):
+    """Lo que falta para que un perno de `a` quede en el eje (derecho o inclinado) de un agujero de `otras` que le quede a
+    menos de `umbral`, moviendo solo los `ejes` que se pueden. (corrección de 3, nombre del agujero) o None."""
+    m, mejor, corto = matriz(a, pos), None, umbral
+    for ca in a.cilindros:
+        if ca["hueco"]:
+            continue
+        p, u = m[:3, :3] @ ca["p"] + m[:3, 3], m[:3, :3] @ ca["u"]
+        for b in otras:
+            for cb in b.cilindros:
+                if not cb["hueco"] or abs(u @ cb["u"]) < 1 - 5e-7 or ca["r"] > cb["r"] + JUEGO:
+                    continue
+                falta = cb["p"] - p
+                falta -= (falta @ cb["u"]) * cb["u"]
+                lejos = float(np.linalg.norm(falta))
+                if lejos < corto:
+                    corr = np.zeros(3)
+                    corr[list(ejes)] = falta[list(ejes)]
+                    if np.linalg.norm(falta - corr) <= JUEGO:       # lo que no se puede mover ya tiene que estar en su lugar
+                        mejor, corto = (corr, b.nombre), lejos
+    return mejor
 
 
 def imanes(mn, mx, otras, umbral, ejes=(0, 1)):
