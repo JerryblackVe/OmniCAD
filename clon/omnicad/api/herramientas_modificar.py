@@ -897,6 +897,11 @@ def create_thread(sesion, faces: Elementos, thread: str | None = None, family: F
     if malas:
         raise error("UNSUPPORTED_ELEMENT", f"La rosca va sobre caras cilíndricas: {', '.join(malas[:6])} no lo son.",
                     "find_faces(selector='%CYLINDER') lista las caras cilíndricas.")
+    # B-2446: sobre el fondo de una rosca se armaba otra encima (y con %CYLINDER de un roscado, más de 120 s)
+    roscadas = [sl.emitir_id(sesion, c, e) for c, e in elegidos if _sc().esta_roscada(e.sub)] if modeled else []
+    if roscadas:
+        raise error("UNSUPPORTED_ELEMENT", f"Esas caras ya están roscadas: {', '.join(roscadas[:6])}.",
+                    "Para cambiar la rosca, editá o suprimí el paso Rosca que ya tiene.")
     familia = _FAMILIA[family]
     designacion = ""
     if thread:

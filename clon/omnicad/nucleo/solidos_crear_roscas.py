@@ -675,6 +675,26 @@ def _tramo_axial(cara, o, z):
     return min(alturas), max(alturas)
 
 
+def esta_roscada(cara):
+    """B-2446: True si la cara cilíndrica es el fondo o la cresta de una rosca ya modelada: la bordea una hélice (el
+    resto liso de una rosca parcial, un agujero cruzado o un corte inclinado no)."""
+    sup = BRepAdaptor_Surface(TopoDS.Face(cara))
+    eje = sup.Cylinder().Axis()
+    o, z = _xyz(eje.Location()), _xyz(eje.Direction())
+    x = _perpendicular(z)
+    y = np.cross(z, x)
+    for arista in _aristas_de(cara):
+        curva = BRepAdaptor_Curve(arista)
+        a, b = curva.FirstParameter(), curva.LastParameter()
+        d = np.array([_xyz(curva.Value(a + (b - a) * k / 16)) - o for k in range(17)])
+        h, giro = d @ z, np.unwrap(np.arctan2(d @ y, d @ x))
+        alto = abs(h[-1] - h[0])
+        if abs(giro[-1] - giro[0]) > math.pi / 2 and alto > 0.01 \
+                and np.abs(np.polyval(np.polyfit(giro, h, 1), giro) - h).max() < 1e-3 * alto:
+            return True
+    return False
+
+
 def caras_sobre_cilindro(cuerpo, cara, tol=1e-6):
     """Caras cilíndricas de `cuerpo` con el eje de `cara` y dentro de su tramo axial: en un cuerpo ya roscado, lo
     que quedó de la cara elegida (los tramos de afuera y las crestas, con cualquier Ø). Fusion las sigue resaltando

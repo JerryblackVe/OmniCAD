@@ -68,7 +68,7 @@ from .solidos_crear_roscas import (  # noqa: F401
     _cilindro_liso, _cortar_helicoidal, _desfases_clase, _en_tramos, _exigir_volumen, _f, _fase_rosca, _fila, _helice,
     _holgura_rosca, _ordenar_familias, _perfil_clase, _perfil_surco, _primera, _radio_cilindro, _radio_hueco,
     _rosca_directa, _surco_en_origen, _surco_rosca, _torno_surco, _tramo_axial, _trapecio_surco, _varilla_roscada,
-    _volumen_ok, _volumen_surco, analizar_rosca, caras_sobre_cilindro, datos_rosca, designaciones_rosca,
+    _volumen_ok, _volumen_surco, analizar_rosca, caras_sobre_cilindro, datos_rosca, designaciones_rosca, esta_roscada,
     diametro_taladro_rosca, familia_de, rosca, tamanos_rosca,
 )
 from .solidos_crear_bobina_tuberia import _espiral, _seccion_bobina, _seccion_tuberia, bobina, tuberia  # noqa: F401
