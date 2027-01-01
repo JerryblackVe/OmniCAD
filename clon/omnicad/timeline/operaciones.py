@@ -852,7 +852,7 @@ class Operacion:
         self.activo = ""        # ASM-9: componente activo al crear el paso; sus cuerpos nuevos entran ahí
         self.pose_activo = None  # B-1135: matriz de ese componente al crear el paso (`Documento._fijar_ocultos`)
         # B-2497: None en los pasos de antes y sin uniones; {} paso nuevo que no sigue a nadie; {"componente", "pose"}
-        # el componente movido por una unión al que sigue la herramienta; {"aviso"} no se puede seguir
+        # el componente movido por una unión al que sigue la herramienta (en un boceto, su hoja); {"aviso"} no se puede seguir
         self.seguir = None
         # B-2517: repara las curvas de cara dañadas. False en los pasos guardados antes de la 0.5.6 (se calculan igual y
         # solo avisan) y en los bocetos, que no hacen booleanas (`Documento._fijar_ocultos`)
@@ -965,6 +965,7 @@ class Operacion:
         if comp in estado.componentes:      # B-2497: el paso sigue a una pieza
             from .ops_ensamblar import _dep_componente
             self._usados = self._usados | (_dep_componente(comp) - {self.id})     # no se la borra por debajo
+        if comp in estado.componentes and not isinstance(self, OpBoceto):   # el boceto solo gira su hoja (B-2607)
             ctx.delta_activo = None
             if (delta := self._delta_activo(estado, comp, seguir["pose"])) is not None:
                 volver = _a_la_pose_de_antes(estado, comp, delta)
@@ -1352,8 +1353,22 @@ class OpBoceto(Operacion):
         return deps
 
     def plano(self, estado, ctx):
-        base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
-        base = base if self.p.get("ancla") else self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
+        seguir = self.seguir or {}
+        comp = seguir.get("componente")
+        delta = self._delta_activo(estado, comp, seguir["pose"]) if comp else None
+        # B-2607: la cara sola no dice cuánto giró ni se corrió de costado: la hoja se calcula con la pieza donde estaba
+        # al crear el boceto y se mueve con ella
+        volver = None if delta is None else _a_la_pose_de_antes(estado, comp, delta)
+        try:
+            base = resolver_plano(self.p["plano"], self.p.get("marco"), estado, self.p.get("cara"), self.p.get("ancla"))
+        finally:
+            if volver is not None:
+                _volver_a_su_pose(estado, self.id, volver)
+        if delta is not None:
+            giro = delta[:3, :3]
+            base = geo.Plano.desde_marco(giro @ base.origen + delta[:3, 3], giro @ base.normal, giro @ base.u, base.nombre)
+        else:
+            base = base if self.p.get("ancla") else self._anclar_a_la_cara(base, estado)    # la hoja sigue sola a su cara
         d = ctx.evaluar(self.p["desplazamiento"])
         plano = base.desplazado(d) if d else base
         angulo = ctx.evaluar(self.p.get("angulo_plano", "0 deg"), ANGULO)

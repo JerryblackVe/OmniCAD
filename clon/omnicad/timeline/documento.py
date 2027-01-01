@@ -804,8 +804,10 @@ class Documento:
         if vieja is not None:
             op.ocultos, op.activo, op.pose_activo = vieja.ocultos, vieja.activo, vieja.pose_activo
             op.seguir = copy.deepcopy(vieja.seguir)
-            if op.activo and isinstance(op, OpBoceto) and op.p.get("cara") != vieja.p.get("cara"):  # boceto redefinido: su marco es de ahora
-                self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
+            if isinstance(op, OpBoceto) and op.p.get("cara") != vieja.p.get("cara"):  # boceto redefinido: su marco es de ahora
+                op.seguir = None
+                if op.activo:
+                    self._fijar_activo(op, self.estado_en(self.operaciones.index(vieja)))
             return
         op.activo = self.componente_activo()
         self._fijar_activo(op)
@@ -886,6 +888,8 @@ class Documento:
 
     def _decidir_seguir(self, op, antes, estado):
         """El `seguir` que le toca a `op` (ver `Operacion.seguir`), con el estado de antes y de después del paso."""
+        if isinstance(op, OpBoceto) and op.seguir is not None:      # B-2607: se decide al crearlo o al cambiarle la cara
+            return op.seguir
         movidos = {c for u in antes.uniones.values() for c in u["componentes"]}
 
         def lleva(comp):        # el componente (él o el de arriba) que una unión mueve y lo arrastra; "" si no se mueve
@@ -896,6 +900,14 @@ class Documento:
                 vistos.add(comp)
                 comp = antes.componentes[comp].get("padre")
             return ""
+
+        if isinstance(op, OpBoceto):
+            # B-2607: la cara sola no dice cómo giró ni cuánto se corrió de costado: la hoja sigue a su pieza
+            cara = antes.cuerpos.get((op.p.get("cara") or {}).get("cuerpo")) if op.p.get("plano") == "cara" else None
+            comp = lleva(cara.componente) if cara is not None else ""
+            if not comp or (op.pose_activo is not None and lleva(op.activo) == comp):   # si está activo, ya la sigue
+                return {}
+            return {"componente": comp, "pose": pose_de_componente(antes, comp).tolist()}
 
         combina, divide = op.TIPO == "combinar", op.TIPO == "dividir_cuerpo"      # B-2501 y B-2503: sin herramienta anotada
         if op.p.get("pose") or not (combina or divide) and all(     # B-178
@@ -914,10 +926,17 @@ class Documento:
         mueven = {lleva(h.componente) for h in herramientas} - {""}
         moviles = {k for k in antes.componentes if lleva(k)}
         if not any(llevan):
-            # B-2506: una pieza quieta cortada «hasta» algo de una que se mueve también cambia al accionarla
-            limite = any(self._nace_de(None, antes, moviles, dependencias_de([op.p[k]]))
-                         for k in ("hasta", "hasta2") if op.p.get(k))
-            return aviso if tocados and (mueven or limite) else {}
+            # B-2506: una pieza quieta cortada «hasta» algo de una que se mueve también cambia al accionarla; solo si la
+            # extensión lo usa (el diálogo guarda la cara aunque después se elija una distancia)
+            p = op.p
+            usa = {"hasta": p.get("extension") in ("objeto", "hasta"),
+                   "hasta2": p.get("direccion") == "dos_lados" and p.get("extension2", p.get("extension")) == "objeto"}
+            limite = any(self._nace_de(None, antes, moviles, dependencias_de([p[k]]))
+                         for k in usa if usa[k] and p.get(k))
+            # B-2607: tampoco la herramienta de un boceto que gira con una pieza que se mueve
+            hoja = any(isinstance(o, OpBoceto) and (o.seguir or {}).get("componente") and o.id in op.dependencias()
+                       for o in self.operaciones)
+            return aviso if tocados and (mueven or limite or hoja) else {}
         if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
             return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
         comp = next(iter(llevan))
@@ -1128,7 +1147,9 @@ class Documento:
         self.parametros, self._contador_cotas = tabla, contador
         self.modificado = True
         self._terminar_recalculo(desde, calculo, revisar_autointersecciones)
-        if nueva.seguir is not None:        # B-2497: un paso de antes no empieza a seguir por editarlo
+        # B-2497: un paso de antes no empieza a seguir por editarlo; un boceto que cambia de cara se decide de nuevo
+        if nueva.seguir is not None or (isinstance(nueva, OpBoceto) and self.estado_en(i).uniones
+                                        and nueva.p.get("cara") != anterior.p.get("cara")):
             self._seguir_pieza(i)
         sdk.emitir("paso_editado", self, nueva)
         self._avisar_parametros(antes)

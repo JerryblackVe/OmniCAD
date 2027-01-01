@@ -490,3 +490,140 @@ def test_dividir_con_un_cuerpo_de_otra_pieza_movil_avisa():
     _ok(s, "create_component", bodies=["molde"], name="C3")
     _ok(s, "create_as_built_joint", origin=[15, 15, 75], component2="C1", joint_type="slider", slide_axis="X")
     assert _fijo(_ok(s, "split_body", body="porta", tool="molde"))
+
+
+# ------------------------------------------------------------ B-2607: el boceto en una cara gira y se corre con la pieza
+def _union_de(s, tipo, **mas):
+    nueva = _union(s).copia()
+    nueva.p.update(tipo=tipo, **mas)
+    s.doc.reemplazar(nueva.id, nueva)
+
+
+def _muesca_en_boceto(s, selector=">Z"):
+    cara = _ok(s, "find_faces", body="porta", selector=selector)["result"]["faces"][0]["id"]
+    _ok(s, "sketch_from_spec", plane=cara, body="porta",
+        entities=[{"type": "circle", "center": [3, 1] if selector == ">Z" else [1, 60], "radius": 1}])
+    hoja = _paso(s)
+    assert not _fijo(_ok(s, "extrude", sketch=hoja.nombre, distance=4, operation="cut", target=["porta"]))
+    assert _medida(s) < 4999
+    return _paso(s).id
+
+
+# (tipo, parámetros de la unión, movimientos)
+MOVIDAS = [("revolucion", {}, ["giro"]), ("deslizante", {"eje_desliz": "X"}, ["desliz"]),
+           ("deslizante", {"eje_desliz": "Z"}, ["desliz"]), ("cilindrica", {}, ["giro", "desliz"]),
+           ("revolucion", {"eje_giro": "X"}, ["giro"])]
+
+
+def _accionada(s, claves, valor):
+    union = _union(s)
+    nueva = union.copia()
+    for c in claves:
+        nueva.p[c] = f"{valor} {'deg' if c == 'giro' else 'mm'}"
+    s.doc.reemplazar(union.id, nueva)
+
+
+def _rigida_en(s, claves, valores=(0, 40, -70)):
+    medidas = []
+    for v in valores:
+        _accionada(s, claves, v)
+        medidas.append(_forma_en_la_pieza(s))
+    assert _matriz_de_porta(s) != pytest.approx(np.identity(4).ravel().tolist())
+    for m in medidas[1:]:
+        assert m == pytest.approx(medidas[0], abs=1e-6)
+    return medidas[0]
+
+
+@pytest.mark.parametrize("tipo, mas, claves", MOVIDAS)
+@pytest.mark.parametrize("patron, args", [(None, None), *PATRONES])
+def test_boceto_en_una_cara_de_la_pieza_movida(tipo, mas, claves, patron, args):
+    s = _mecanismo()
+    _union_de(s, tipo, **mas)
+    corte = _muesca_en_boceto(s)
+    if patron:
+        assert not _fijo(_ok(s, patron, features=[corte], **args))
+    v = _rigida_en(s, claves)
+    assert v[0] == pytest.approx(_medida(s))
+    doc = Documento.desde_dict(json.loads(json.dumps(s.doc.a_dict())))
+    assert geo.volumen(_porta(doc)) == pytest.approx(v[0])
+
+
+def test_boceto_creado_con_la_union_accionada_y_editado():
+    s = _mecanismo()
+    _union_de(s, "cilindrica")
+    _accionada(s, ["giro", "desliz"], 25)
+    _muesca_en_boceto(s)
+    v = _rigida_en(s, ["giro", "desliz"], (25, 0, -40))
+    hoja = next(o for o in s.doc.operaciones if o.TIPO == "boceto")
+    pose = hoja.seguir["pose"]
+    s.doc.reemplazar(hoja.id, hoja.copia())             # editarlo no le cambia de dónde sigue
+    assert next(o for o in s.doc.operaciones if o.id == hoja.id).seguir["pose"] == pose
+    assert _rigida_en(s, ["giro", "desliz"]) == pytest.approx(v, abs=1e-6)
+
+
+def test_un_boceto_de_antes_se_recalcula_igual():
+    s = _mecanismo()
+    _union_de(s, "revolucion")
+    _muesca_en_boceto(s)
+    receta = s.doc.a_dict()
+    for d in receta["operaciones"]:
+        d.pop("seguir", None)
+    s.doc = Documento.desde_dict(json.loads(json.dumps(receta)))
+    _accionada(s, ["giro"], -70)
+    assert _medida(s) == pytest.approx(5000)            # como antes: el corte se sale de la pieza
+    hoja = next(o for o in s.doc.operaciones if o.TIPO == "boceto")
+    s.doc.reemplazar(hoja.id, hoja.copia())
+    assert next(o for o in s.doc.operaciones if o.id == hoja.id).seguir is None
+
+
+@pytest.mark.parametrize("operacion", ["cut", "join"])
+def test_un_hasta_guardado_con_otra_extension_no_avisa(operacion):
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [6, 6], "corner2": [9, 9]}])
+    cara = _ok(s, "find_faces", body="porta", selector="<Z")["result"]["faces"][0]["id"]
+    _ok(s, "extrude", sketch=_paso(s).nombre, extent="to_object", to=cara, operation=operacion, target=["base"])
+    nueva = _paso(s).copia()                            # como el diálogo: pasa a distancia y la cara queda guardada
+    nueva.p.update(extension="distancia", distancia="2 mm")
+    assert s.doc.reemplazar(nueva.id, nueva).estado == "ok"
+
+
+def test_cortar_una_pieza_fija_con_un_boceto_de_la_que_se_mueve_avisa():
+    s = _mecanismo()
+    cara = _ok(s, "find_faces", body="porta", selector="<Z")["result"]["faces"][0]["id"]
+    _ok(s, "sketch_from_spec", plane=cara, body="porta",
+        entities=[{"type": "circle", "center": [7, -7], "radius": 1}])
+    assert _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, distance=30, direction="symmetric", operation="cut", target=["base"]))
+
+
+def test_boceto_en_una_cara_curva_de_la_pieza_que_gira():
+    s = Sesion()
+    _ok(s, "create_box", length=20, width=20, height=10, name="base")
+    _ok(s, "create_box", length=10, width=10, height=50, z=20, name="porta")
+    _ok(s, "fillet", radius=3, edges="|Z", body="porta")
+    _ok(s, "create_component", bodies=["base"], name="C1", grounded=True)
+    _ok(s, "create_component", bodies=["porta"], name="C2")
+    _ok(s, "create_as_built_joint", origin=[2, 5, 20], component2="C1", joint_type="cylindrical")
+    cara = next(f["id"] for f in _ok(s, "find_faces", body="porta")["result"]["faces"]
+                if f["type"] == "cylinder" and f["center"][0] > 0 and f["center"][1] > 0)
+    antes = _medida(s)
+    _ok(s, "create_sketch", plane=cara, body="porta", face_point=[3.91, 3.91, 45])
+    _ok(s, "draw_circle", radius=1, center_x=0, center_y=0)
+    _ok(s, "extrude", sketch=next(o for o in s.doc.operaciones if o.TIPO == "boceto").nombre, distance=2,
+        operation="cut", target=["porta"])
+    assert _medida(s) < antes - 1
+    _rigida_en(s, ["giro", "desliz"])
+
+
+def test_un_boceto_que_cambia_de_cara_sigue_desde_donde_esta_la_pieza():
+    s = _mecanismo()
+    _union_de(s, "revolucion")
+    for selector in (">Z", "<Z"):
+        cara = _ok(s, "find_faces", body="porta", selector=selector)["result"]["faces"][0]["id"]
+        _ok(s, "create_sketch", plane=cara, body="porta")
+    arriba, abajo = [o for o in s.doc.operaciones if o.TIPO == "boceto"]
+    _accionada(s, ["giro"], 30)
+    arriba = next(o for o in s.doc.operaciones if o.id == arriba.id)
+    nueva = arriba.copia()
+    nueva.p.update(cara=abajo.p["cara"], marco=abajo.p["marco"])
+    s.doc.reemplazar(arriba.id, nueva)
+    assert nueva.seguir["componente"] and nueva.seguir["pose"] != abajo.seguir["pose"]
