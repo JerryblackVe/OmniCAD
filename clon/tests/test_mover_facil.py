@@ -269,7 +269,7 @@ def test_la_medida_se_escribe_con_valores_raros(abrir):
     assert escribir("-5") == [0, -5, 0]
     assert escribir("12,5 mm") in ([0, 12.5, 0], [0, -5, 0])
     antes = np.round(c.pos[:3], 3).tolist()
-    for malo, motivo in (("", "Escribí un número"), ("hola", "Escribí un número"), ("1e9", "demasiado grande")):
+    for malo, motivo in (("", "Escribí un número"), ("hola", "Escribí un número"), ("1e9", "muy grande")):
         assert escribir(malo) == antes and motivo in c.cartel, malo
     c.subir(3)
     assert c.valor_medida() == ("Altura sobre la cama", "3 mm")

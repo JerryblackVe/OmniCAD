@@ -2576,7 +2576,9 @@ class PanelComando(QFrame):
             except ErrorComando as e:
                 if self.comando.TEXTO_ACEPTAR != "Cerrar":      # UX-7: falta algo por elegir: Aceptar gris y el motivo abajo; «Cerrar» no necesita datos
                     self.boton_ok.setEnabled(False)
-                self._mostrar(str(e), tipo="error" if isinstance(e, ErrorArchivo) else "instruccion")
+                self._mostrar(str(e), tipo="error" if isinstance(e, ErrorArchivo) else
+                              "invalido" if isinstance(e, ErrorSeleccion) else "instruccion")
+                self._marcar_campo_de(e)      # un valor que no sirve: su campo en rojo
             except ErrorExpresion as e:
                 self._mostrar(str(e), tipo="invalido")
                 self._mostrar_campo_invalido()

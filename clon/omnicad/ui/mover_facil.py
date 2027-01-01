@@ -24,6 +24,9 @@ from . import temas
 from .comando import hits
 
 TOPE_MM = 100000.0
+# UX-9: lo que está mal, en un renglón entero de la tarjeta (45 letras como mucho)
+MUY_GRANDE = "Número muy grande (hasta 100.000)"
+BAJO_LA_CAMA = "No puede quedar debajo de la cama"
 ALTO_FLECHA, RADIO_PUNTO, IMAN_PX = 80, 10, 10
 RASANTE = 0.2          # |componente Z del rayo| menor que esto: el plano se ve de canto y se arrastra por la pantalla
 CLAVES = ("dx", "dy", "altura", "giro", "rx", "ry")
@@ -111,6 +114,14 @@ def _contorno(puntos):
 def numero(x, decimales=3):
     t = f"{round(float(x), decimales):.{decimales}f}".rstrip("0").rstrip(".")
     return "0" if t in ("-0", "") else t
+
+
+class ErrorValor(ValueError):
+    """Lo escrito en un campo de la tarjeta no sirve; `campo` es el que hay que marcar."""
+
+    def __init__(self, campo, mensaje):
+        super().__init__(mensaje)
+        self.campo = campo
 
 
 class _Dibujo(QWidget):
@@ -481,7 +492,7 @@ class ControlMoverFacil(QObject):
         return LADOS[clave][self.lados[clave]]
 
     def leer(self, v):
-        """Posición que dicen los campos. Lanza ErrorExpresion o ValueError con el motivo."""
+        """Posición que dicen los campos. Lanza ErrorExpresion, o ErrorValor con el campo y el motivo."""
         dx, dy, altura = (self.ctx.evaluar(v.get(k) or "", LONGITUD) for k in CLAVES[:3])
         rz, rx, ry = (self.ctx.evaluar(v.get(k) or "", ANGULO) for k in CLAVES[3:])
         lado = {k: self.lados[k] or 1 for k in LADOS}      # «29» con «a la izquierda» es −29
@@ -489,10 +500,11 @@ class ControlMoverFacil(QObject):
         # la tarjeta muestra un decimal: si el texto es el que puso ella, vale el ángulo entero
         rz, rx, ry = (actual if v.get(k) == f"{numero(abs(signado(actual)), 1)} deg" else escrito
                       for k, escrito, actual in zip(CLAVES[3:], (rz, rx, ry), self.pos[[5, 3, 4]], strict=True))
-        if not all(math.isfinite(x) and abs(x) <= TOPE_MM for x in (dx, dy, altura, rx, ry, rz)):
-            raise ValueError("Ese número es demasiado grande (hasta 100.000).")
+        for k, x in zip(CLAVES, (dx, dy, altura, rz, rx, ry), strict=True):
+            if not (math.isfinite(x) and abs(x) <= TOPE_MM):
+                raise ErrorValor(k, MUY_GRANDE)
         if altura < self.piso() - 2e-3:
-            raise ValueError("La altura no puede ser negativa: quedaría debajo de la cama.")
+            raise ErrorValor("altura", BAJO_LA_CAMA)
         pos = np.array([dx, dy, 0.0, rx % 360, ry % 360, rz % 360])
         pos[2] = altura - self.altura(pos)
         return pos
@@ -1269,7 +1281,7 @@ class ControlMoverFacil(QObject):
         try:
             x = self.ctx.evaluar(texto.strip().replace("°", " deg"), ANGULO if self.modo == "giro" else LONGITUD)
             if not math.isfinite(x) or abs(x) > TOPE_MM:
-                raise ValueError("Ese número es demasiado grande (hasta 100.000).")
+                raise ValueError(MUY_GRANDE)
             meta = self.pos.copy()
             if self.modo == "altura":
                 meta[2] += x - self.altura(self.pos)
@@ -1279,7 +1291,7 @@ class ControlMoverFacil(QObject):
             elif self.modo != "giro":
                 meta[:2] = self.direccion * x
             if self.modo != "giro" and self.altura(meta) < self.piso() - 1e-6:
-                raise ValueError("La altura no puede ser negativa: quedaría debajo de la cama.")
+                raise ValueError(BAJO_LA_CAMA)
         except ErrorExpresion:
             self._medida_mal("Escribí un número, por ejemplo 20")
             return False

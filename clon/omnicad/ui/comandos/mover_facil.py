@@ -13,8 +13,8 @@ from ...nucleo import mover_facil as mf
 from ...timeline.operaciones import OpCombinar
 from ...timeline.ops_modificar import OpMover
 from ...timeline.parametros import ANGULO, ErrorExpresion
-from ..comando import Comando, ErrorComando, Expresion
-from ..mover_facil import LADOS, ControlMoverFacil, numero, signado
+from ..comando import Comando, ErrorComando, ErrorSeleccion, Expresion
+from ..mover_facil import LADOS, ControlMoverFacil, ErrorValor, numero, signado
 from . import registrar
 
 
@@ -94,8 +94,8 @@ class MoverFacil(Comando):
             return c.leer(v)
         except ErrorExpresion as e:           # «Expresión vacía», «Nombre desconocido»: en palabras de todos
             raise ErrorComando("Escribí un número, por ejemplo 20") from e
-        except ValueError as e:
-            raise ErrorComando(str(e)) from e
+        except ErrorValor as e:
+            raise ErrorSeleccion(e.campo, str(e)) from e
 
     def mostrar(self, v, ctx):
         c = self.control

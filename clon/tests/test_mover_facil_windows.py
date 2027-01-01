@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 from omnicad import api
 from omnicad.nucleo import mover_facil as mf
+from omnicad.ui import temas
 from test_mover_facil import (BASE, PIEZA, _arrastrar, _arrastrar_pieza, _asa, _boton, _ctrl_z, _encima_de, _escribir_en_tarjeta, _iso,  # noqa: F401
                               _pasar, _rect_pieza, _tocar, _toque, abrir)
 
@@ -299,6 +300,23 @@ def test_dar_vuelta_despues_de_subirla_sigue_esquina_con_esquina(abrir):
     assert np.allclose(esquina(), (20, -15, 10)), (c.cartel, esquina())       # ya no hace falta subirla: coinciden
     c.dar_vuelta()
     assert np.allclose(c.pos, subida), c.cartel                  # y vuelve a como estaba, subida
+
+
+@pytest.mark.parametrize("campo, malo", [("altura", "-5"), ("altura", "hola"), ("dx", "1e9"), ("giro", "")])
+def test_un_valor_malo_se_lee_entero_y_marca_su_campo(abrir, campo, malo):
+    v, p, c = abrir()
+    v.resize(1920, 1040)
+    c.elegir(PIEZA)
+    _escribir_en_tarjeta(p, campo, malo)
+    QTest.qWait(300)
+    assert not p.boton_ok.isEnabled()
+    texto = p.mensaje.text()
+    assert 0 < len(texto) <= 45 and "…" not in texto, texto
+    rojos = [k for k in ("dx", "dy", "altura", "giro") if temas.color("campo_error") in p.widgets[k].styleSheet()]
+    assert rojos == [campo]
+    _escribir_en_tarjeta(p, campo, "3")
+    QTest.qWait(300)
+    assert p.boton_ok.isEnabled() and not p.widgets[campo].styleSheet()
 
 
 def test_f10_esquina_con_esquina_no_gira(abrir):
