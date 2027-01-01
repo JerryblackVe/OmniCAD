@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from . import geometria as geo
 import math
-from .pared_abierta import MUY_CERRADA, cara_de_pared
+from .pared_abierta import MUY_CERRADA, banda_cerrada, cara_de_pared, da_prisma
 from .solidos_crear_occ import _registrar_tema
 from .solidos_crear_comun import (
     _MARGEN, _aristas_de, _cadenas, _caja_proyectada, _cara, _caras_de, _engrosar_lamina, _explorar, _extremos,
@@ -459,7 +459,7 @@ def _union_esquina(previas, siguientes, d, plano):
     return plano.a_3d(float(cruce[0]), float(cruce[1]))
 
 
-def _bandas_cerradas(caras, espesor, ubicacion):
+def _bandas_cerradas(caras, espesor, ubicacion, *, para_girar=False):
     """Caras planas de pared delgada a lo largo de cada lazo de los perfiles (Thin Extrude con perfil
     cerrado). lado1 = hacia afuera de cada lazo, lado2 = hacia adentro, centro = mitad y mitad."""
     if espesor <= 0:
@@ -472,12 +472,21 @@ def _bandas_cerradas(caras, espesor, ubicacion):
     for cara in caras:
         for w in _explorar(cara, TopAbs_WIRE):
             w = TopoDS.Wire(w)
+            banda = None
             try:
                 exterior = _cara(_desfase_alambre(w, b) if b else w)
                 interior = _cara(_desfase_alambre(w, a) if a else w)
-            except geo.ErrorGeometria as e:
-                raise geo.ErrorGeometria("⚠ La pared no entra: menos espesor o afuera.") from e
-            bandas += _caras_de(geo.booleano(exterior, interior, "cortar"))
+                banda = _caras_de(geo.booleano(exterior, interior, "cortar"))
+                sana = all(map(da_prisma, banda))
+            except geo.ErrorGeometria:
+                sana = False
+            if not sana:        # B-2566: MakeOffset falla o da una cara rota con curvas libres; se corta el plano
+                try:
+                    banda = banda_cerrada(w, geo.plano_de_cara(cara).normal, -a, b)
+                except Exception as e:  # noqa: BLE001 — camino de rescate: el usuario ve el aviso, no el error interno
+                    if banda is None or not para_girar:     # la que da un prisma roto, Revolución la gira igual
+                        raise geo.ErrorGeometria("⚠ La pared no entra: menos espesor o afuera.") from e
+            bandas += banda
     return bandas
 
 

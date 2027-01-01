@@ -1,5 +1,5 @@
-"""Pared delgada de una cadena ABIERTA armada como UNA cara plana (B-2267): sirve cuando el espesor pasa el radio de la
-curva y el desfase se cruza consigo mismo.
+"""Pared delgada armada como UNA cara plana cortando el plano con las curvas desfasadas: sirve cuando el espesor pasa el
+radio de la curva y el desfase se cruza consigo mismo, en cadenas abiertas (B-2267) y en contornos cerrados (B-2566).
 
 La regla es la de Extrusión delgada de Fusion 360 (medida en S, gancho y U, ±0,01 %): la pared es todo lo que barre el
 tramo normal a la curva. Se cortan el plano con las curvas desfasadas exactas y las dos tapas, y quedan los pedazos que
@@ -8,8 +8,11 @@ import numpy as np
 from OCP.BRep import BRep_Builder, BRep_Tool
 from OCP.BRepAdaptor import BRepAdaptor_Curve
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeEdge, BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
+                                BRepBuilderAPI_MakeWire)
+from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
+from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism
 from OCP.BRepTools import BRepTools_WireExplorer
 from OCP.collections import List_TopoDS_Shape
 from OCP.GCPnts import GCPnts_AbscissaPoint
@@ -17,6 +20,7 @@ from OCP.Geom import Geom_Circle, Geom_Line, Geom_OffsetCurve
 from OCP.GeomAbs import GeomAbs_Circle, GeomAbs_Line
 from OCP.GeomAdaptor import GeomAdaptor_Curve
 from OCP.gp import gp_Ax3, gp_Dir, gp_Pln, gp_Pnt, gp_Vec
+from OCP.ShapeFix import ShapeFix_Shape
 from OCP.TopAbs import TopAbs_FORWARD, TopAbs_REVERSED
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Iterator
@@ -26,6 +30,7 @@ from . import geometria as geo
 MUY_CERRADA = "⚠ La curva es muy cerrada: bajá el espesor."
 _MUESTRAS = 4000        # por arista
 _PASO = 1e-3            # mm a cada lado de un borde para comprobar de qué lado queda la pared
+_PARTES = (8, 13, 5, 11, 3, 21)     # tramos por arista de un contorno cerrado; si un corte falla, se prueba con otra cantidad
 _TAPA = 0.25            # parte de una tapa que la pared puede pisar (Fusion: hace hasta 0,1 y rechaza desde 0,42)
 
 
@@ -115,19 +120,19 @@ def _hijos(forma):
         it.Next()
 
 
-def cara_de_pared(alambre, normal, izquierda, derecha):
+def cara_de_pared(alambre, normal, izquierda, derecha, *, tapas=True):
     """Cara plana de la pared de `alambre` (cadena abierta en un plano perpendicular a `normal`), `izquierda` y `derecha`
     mm a cada lado del recorrido mirando desde `normal`. Lanza `MUY_CERRADA` si la pared se come una tapa o no queda en
-    una pieza, o si la cadena tiene quiebres o no es plana."""
+    una pieza, o si la cadena tiene quiebres o no es plana. tapas=False: la cadena es un tramo de un contorno cerrado."""
     try:
-        return _armar(alambre, normal, izquierda, derecha)
+        return _armar(alambre, normal, izquierda, derecha, tapas)
     except geo.ErrorGeometria:
         raise
     except Exception as e:  # noqa: BLE001 — camino de rescate: el usuario ve el aviso, no el error interno
         raise geo.ErrorGeometria(MUY_CERRADA) from e
 
 
-def _armar(alambre, normal, izquierda, derecha):
+def _armar(alambre, normal, izquierda, derecha, tapas):
     fallo = geo.ErrorGeometria(MUY_CERRADA)
     aristas = _muestrear(alambre)
     if not aristas:
@@ -148,7 +153,7 @@ def _armar(alambre, normal, izquierda, derecha):
     def barrido(q):
         return _barrido(p, t, nl, q, izquierda, derecha)
 
-    for i, afuera in ((0, -1), (-1, 1)):
+    for i, afuera in ((0, -1), (-1, 1)) if tapas else ():
         tapa = [p[i] + afuera * _PASO * t[i] + u * nl[i] for u in np.linspace(-derecha, izquierda, 101)[1:-1]]
         if np.mean([barrido(q) for q in tapa]) > _TAPA:
             raise fallo
@@ -187,9 +192,12 @@ def _armar(alambre, normal, izquierda, derecha):
     corte.Build()
     if not corte.IsDone():
         raise fallo
-    elegidas = [c for c in geo.caras(corte.Shape()) if barrido((np.array(_punto_adentro(c)) - origen) @ base.T)]
+    elegidas = [c for c in geo.caras(corte.Shape())
+                if (q := _punto_adentro(c)) is not None and barrido((q - origen) @ base.T)]
     if not elegidas:
         raise fallo
+    if not tapas:       # tramo de un contorno cerrado: los pedazos se funden con los de los otros tramos
+        return geo.compuesto(elegidas)
     cara = geo.caras(geo.unificar_caras(geo.compuesto(elegidas)) if len(elegidas) > 1 else elegidas[0])
     if len(cara) != 1:
         raise fallo
@@ -211,10 +219,114 @@ def _armar(alambre, normal, izquierda, derecha):
 
 
 def _punto_adentro(cara):
-    """Centro del triángulo más grande de la malla de la cara: un punto bien adentro."""
+    """Centro del triángulo más grande de la malla de la cara: un punto bien adentro (None: una astilla sin malla)."""
     BRepMesh_IncrementalMesh(cara, 0.01)
     malla = BRep_Tool.Triangulation_s(cara, TopLoc_Location())
+    if malla is None:
+        return None
     p = np.array([malla.Node(i).Coord() for i in range(1, malla.NbNodes() + 1)])
     t = np.array([malla.Triangle(i).Get() for i in range(1, malla.NbTriangles() + 1)]) - 1
     i = np.linalg.norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]), axis=1).argmax()
     return p[t[i]].mean(0)
+
+
+def _tramos_del_contorno(alambre, partes):
+    """Las aristas del contorno en orden, cada una partida en `partes` cadenas abiertas: [(alambre, (punto, tangente) al
+    empezar, (punto, tangente) al terminar)] en el sentido del recorrido."""
+    salida, explorador = [], BRepTools_WireExplorer(alambre)
+    while explorador.More():
+        arista = explorador.Current()
+        explorador.Next()
+        curva, a, b = BRep_Tool.Curve_s(arista, 0.0, 1.0), *BRep_Tool.Range_s(arista)
+        al_reves = arista.Orientation() == TopAbs_REVERSED
+        cortes = np.linspace(a, b, partes + 1).tolist()       # en tramos cortos el corte del plano falla menos
+        tramos = []
+        for u, v in zip(cortes, cortes[1:], strict=False):
+            parte = BRepBuilderAPI_MakeEdge(curva, u, v).Edge()
+            if al_reves:
+                parte = TopoDS.Edge(parte.Reversed())
+            extremos = []
+            for x in (v, u) if al_reves else (u, v):
+                p, d = gp_Pnt(), gp_Vec()
+                curva.D1(x, p, d)
+                d = np.array(d.Coord()) * (-1 if al_reves else 1)
+                extremos.append((np.array(p.Coord()), d / np.linalg.norm(d)))
+            tramos.append((BRepBuilderAPI_MakeWire(parte).Wire(), extremos[0], extremos[1]))
+        salida += tramos[::-1] if al_reves else tramos
+    return salida
+
+
+def _zona(tramos, n, d):
+    """Caras que barre el contorno hacia un lado: `d` mm (positivo = izquierda del recorrido), con esquinas vivas."""
+    zonas = [cara_de_pared(w, n, max(d, 0.0), max(-d, 0.0), tapas=False) for w, _, _ in tramos]
+    for (_, _, (p, t1)), (_, (_, t2), _) in zip(tramos, tramos[1:] + tramos[:1], strict=False):
+        giro = float(np.cross(t1, t2) @ n)
+        if t1 @ t2 > 1 - 1e-6 or giro * d > 0:                # suave o cóncava: las dos zonas ya se tocan o se pisan
+            continue
+        n1, n2 = np.cross(n, t1), np.cross(n, t2)
+        puntos = [p, p + d * n1, p + d * n2]
+        if 1 + n1 @ n2 > 0.02:                                # punta de hasta ~10 espesores; más aguda, en chaflán
+            puntos.insert(2, p + d * (n1 + n2) / (1 + n1 @ n2))
+        poligono = BRepBuilderAPI_MakePolygon()
+        for q in puntos if giro < 0 else puntos[::-1]:        # antihorario, como las zonas: si no, no se funden
+            poligono.Add(gp_Pnt(*q))
+        poligono.Close()
+        zonas.append(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(*p), gp_Dir(*n)), poligono.Wire()).Face())
+    return zonas
+
+
+def da_prisma(cara):
+    """¿La cara sirve para hacer un sólido? Algunas pasan por válidas y dan un prisma roto."""
+    n = geo.plano_de_cara(cara).normal
+    copia = geo.transformar(cara, np.identity(4))                   # la copia movida es la que extruye Extruir
+    return geo.es_valida(BRepPrimAPI_MakePrism(copia, gp_Vec(*map(float, n))).Shape())
+
+
+def _banda(tramos, n, lados, cara):
+    """La cara de la pared con el contorno cortado en `tramos`: lo barrido hacia cada lado, fuera o dentro de `cara`."""
+    medias = []
+    for d, operacion in lados:
+        if not d:
+            continue
+        zona = geo.unir_todos(_zona(tramos, n, d))
+        medias.append(geo.booleano(zona, cara, operacion))
+        if operacion == "intersecar" and not geo.caras(geo.booleano(cara, zona, "cortar")):
+            raise geo.ErrorGeometria(MUY_CERRADA)
+    banda = medias[0] if len(medias) == 1 else geo.booleano(medias[0], medias[1], "unir")
+    banda = geo.caras(geo.unificar_caras(banda))
+    if len(banda) != 1:
+        raise geo.ErrorGeometria(MUY_CERRADA)
+    return banda
+
+
+def banda_cerrada(alambre, normal, adentro, afuera):
+    """Caras de la pared de un contorno cerrado y plano: `adentro` y `afuera` mm a cada lado, esquinas vivas. Lanza
+    ErrorGeometria si hacia adentro no queda hueco o la pared no sale en una pieza."""
+    fallo = geo.ErrorGeometria(MUY_CERRADA)
+    n = np.asarray(normal, float) / np.linalg.norm(normal)
+    cara = BRepBuilderAPI_MakeFace(alambre, True).Face()
+    puntos = np.vstack([a[3][:-1] for a in _muestrear(alambre) or []])
+    giro = float(np.cross(puntos, np.roll(puntos, -1, axis=0)).sum(0) @ n)      # > 0: antihorario, afuera = derecha
+    hacia_afuera = -1.0 if giro > 0 else 1.0
+    ejes = np.linalg.svd(puntos - puntos.mean(0), full_matrices=False)[2][:2]
+    if 2 * adentro >= np.ptp(puntos @ ejes.T, axis=0).min():     # no entra seguro; cortar el plano así tarda minutos
+        raise fallo
+    if max(adentro, afuera) > max(5.0, np.ptp(puntos @ ejes.T, axis=0).min() / 4):   # gruesa: tarda minutos y falla
+        raise fallo
+    lados = [(hacia_afuera * afuera, "cortar"), (-hacia_afuera * adentro, "intersecar")]
+    largo = np.linalg.norm(np.diff(np.vstack([puntos, puntos[:1]]), axis=0), axis=1).sum()
+    minima = 0.4 * largo * (adentro + afuera)       # menos área: el corte perdió pedazos (un disco lleno da 0,5)
+    for partes in _PARTES:
+        try:
+            banda = _banda(_tramos_del_contorno(alambre, partes), n, lados, cara)
+            arreglo = ShapeFix_Shape(_sin_sueltas(banda[0]))       # junto a los cruces queda alguna tolerancia corta
+            arreglo.Perform()
+            banda = geo.caras(arreglo.Shape())
+            # por malla: la integral exacta de estas curvas erra hasta 20 %
+            malla = geo._por_malla(banda[0], BRepGProp.SurfaceProperties_s, 0.01, False)
+            if len(banda) == 1 and malla is not None and malla.Mass() >= minima and da_prisma(banda[0]):
+                return banda
+        except geo.ErrorGeometria:
+            if partes == _PARTES[-1]:
+                raise
+    raise fallo
