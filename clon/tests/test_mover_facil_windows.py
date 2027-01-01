@@ -279,6 +279,28 @@ def test_supr_sin_nada_movido_trae_la_pieza_y_con_un_valor_malo_no_toca_nada(abr
     assert [h["ref"]["cuerpo"] for h in v.panel.valores["objetos"]] == [PIEZA]
 
 
+def test_dar_vuelta_despues_de_subirla_sigue_esquina_con_esquina(abrir):
+    """«La subí para que no atraviese la cama» y «Dar vuelta»: quedaba flotando y sin coincidir las esquinas."""
+    v, _p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    c.juntar()
+    _tocar(v, (70, -10, 15))                                    # arriba (z = 15) contra arriba de la base (z = 10)
+    _tocar(v, (20, -15, 10))
+    assert c.juntando is None and "La subí" in c.cartel, c.cartel
+
+    def esquina():
+        m = mf.matriz(c.pieza, c.pos)
+        return m[:3, :3] @ (70, -10, 15) + m[:3, 3]
+
+    subida = c.pos.copy()
+    assert np.allclose(esquina(), (20, -15, 15))
+    c.dar_vuelta()
+    assert np.allclose(esquina(), (20, -15, 10)), (c.cartel, esquina())       # ya no hace falta subirla: coinciden
+    c.dar_vuelta()
+    assert np.allclose(c.pos, subida), c.cartel                  # y vuelve a como estaba, subida
+
+
 def test_f10_esquina_con_esquina_no_gira(abrir):
     v, _p, c = abrir()
     _iso(v)

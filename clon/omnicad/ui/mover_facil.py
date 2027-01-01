@@ -213,7 +213,7 @@ class ControlMoverFacil(QObject):
         self.eje_giro, self.girado = 2, 0.0    # el último eje del mundo con que se giró y cuánto va del giro en curso
         self._eje_en_curso = None
         self.juntando = self.previa = self.marca = None   # el paso de «Llevar a…», cómo quedaría y dónde va el «2»
-        self.union = None                      # (punto, eje, clase) de lo último que se juntó
+        self.union = None                      # (punto, eje, clase[, cuánto se subió]) de lo último que se juntó
         self._ancla = None                     # del último giro: (pose que quedó, pose sin ajustar, altura, apoyos)
         self.fija = None                       # al editar un paso, su pieza
         self.resalte, self.matriz_resalte = None, None    # la parte que se va a tocar y dónde está
@@ -988,8 +988,7 @@ class ControlMoverFacil(QObject):
                 pos = self._afuera(pos, eje, float(b.get("toque", b["p"]) @ eje), otras, holgura)
             if self.altura(pos) < self.piso() - 1e-3:
                 if eje[2] > -0.5 and b["p"][2] >= -mf.CERCA:       # debajo de la cama no hay lugar; al costado, subida
-                    pos = pos.copy()
-                    pos[2] += self.piso() - self.altura(pos)
+                    pos, union = self._subir(pos, union)
                     bajas.append((pos, union))
                 continue
             buenas.append((pos, union))
@@ -1034,7 +1033,7 @@ class ControlMoverFacil(QObject):
                     if self.altura(meta) >= self.piso() - 1e-3 and not any(mf.chocan(self.pieza, meta, o) for o in otras):
                         corre = np.zeros(3)
                         corre[eje] = signo * t
-                        mejor, corto = (meta, (union[0] + corre, union[1], union[2])), t
+                        mejor, corto = (meta, (union[0] + corre, *union[1:])), t
                         break
         return mejor
 
@@ -1070,7 +1069,7 @@ class ControlMoverFacil(QObject):
                 if (self.altura(meta) >= self.piso() - 1e-3
                         and not any(mf.chocan(self.pieza, meta, o, holgura) for o in otras)
                         and (cara is None or self.tocando(meta, otras))):
-                    return meta, (union[0] + corre, union[1], union[2])
+                    return meta, (union[0] + corre, *union[1:])
         return None
 
     def sobre(self, pos):
@@ -1112,19 +1111,35 @@ class ControlMoverFacil(QObject):
         self.anotar(antes)
         self.refrescar()
 
+    def _subir(self, pos, union):
+        """(posición, unión) sin atravesar la cama. La unión anota cuánto se subió: «Dar vuelta» gira sobre el lugar
+        adonde se llevó, no sobre donde quedó al subirla."""
+        falta = max(0.0, self.piso() - self.altura(pos))
+        pos = pos.copy()
+        pos[2] += falta
+        return pos, (union[0] + (0, 0, falta), *union[1:3], falta)
+
     def dar_vuelta(self):
         if self.union is None:
             return
-        punto, u, clase = self.union
-        m = mf.matriz(self.pieza, self.pos)
+        punto, u, clase, *subida = self.union
+        pos = self.pos.copy()
+        if subida:                              # se vuelve primero a donde se la llevó, antes de subirla
+            pos[2] -= subida[0]
+            punto = punto - (0, 0, subida[0])
+        m = mf.matriz(self.pieza, pos)
         meta = mf.posicion(self.pieza, mj.dar_vuelta((punto, u), clase, self.pieza.v @ m[:3, :3].T + m[:3, 3]) @ m)
+        union = (punto, u, clase)
+        if subida:
+            meta, union = self._subir(meta, union)
         ignorar = self._encimadas()
         otra = self.choca_con(meta, ignorar)
         if otra is not None or self.altura(meta) < self.piso() - 1e-3:
             self.cartel = f"No hay lugar para darla vuelta: chocaría con {otra.nombre if otra else 'la cama'}"
             self.refrescar()
             return
-        self.cartel, self.modo = "", "plano"
+        self.union, self.modo = union, "plano"
+        self.cartel = "La subí para que no atraviese la cama" if len(union) > 3 and union[3] > 1e-3 else ""
         self.escribir(meta)
 
     # ------------------------------------------------------------ medida y barra
