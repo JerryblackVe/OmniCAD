@@ -16,7 +16,7 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Empalme | 2 | B-2486, B-2482, B-2485 | Uno por vez, para la 0.5.6 |
 | Mover fácil | 2 | P-705, P-706, B-2582 a B-2584 | Rama `item/MOVER-FACIL`; no entra hasta el sí de Gerardo |
 | Auditor | 2 | Mover fácil | Video de Gerardo y auditoría con Fable |
-| Agentes | 2 | segundo reporte de la perforadora (uniones, empalme al cambiar medidas) | Ramas `item/*-056` |
+| Agentes | 0 | — | Ramas `item/*-056` |
 
 ## Sigue (en orden, por sesión)
 

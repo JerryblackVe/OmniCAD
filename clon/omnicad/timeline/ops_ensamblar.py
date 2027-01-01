@@ -972,7 +972,7 @@ class OpUnion(Operacion):
                 return
         mueven = comps
         if p["como_esta"] and not np.allclose(seguir, np.identity(4), atol=1e-9):
-            # En un grupo rígido pueden entrar piezas que ya se movieron con el componente 2: no van dos veces (F-05).
+            # En un grupo rígido pueden entrar piezas que ya se movieron con el componente 2: no van dos veces (B-2519).
             mueven = {k for k in comps
                       if k == comp1 or not np.allclose(_matriz_de(estado, k) @ np.linalg.inv(m1), seguir, atol=1e-9)}
         _mover_componentes(estado, mueven, m)
