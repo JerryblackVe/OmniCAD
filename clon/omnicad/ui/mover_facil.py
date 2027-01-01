@@ -846,7 +846,7 @@ class ControlMoverFacil(QObject):
         if self.modo == "giro":
             grados = numero(signado(self.girado[self.eje_giro]), 1)
             lado = "" if grados == "0" else " " + LADO_GIRO[self.eje_giro][grados.startswith("-")]
-            return NOMBRE_GIRO[self.eje_giro] + lado, f"{grados.lstrip('-')}°"
+            return NOMBRE_GIRO[self.eje_giro], f"{grados.lstrip('-')}°{lado}"
         if self.modo == "altura":
             return "Altura", f"{numero(self.altura(self.pos), 2)} mm"
         return "Corrido", f"{numero(math.hypot(*self.pos[:2]), 2)} mm"
@@ -855,8 +855,15 @@ class ControlMoverFacil(QObject):
         """Lo tecleado en la medida: distancia corrida, altura o giro según lo último que se hizo."""
         if self.pieza is None:
             return False
+        texto, signo = texto.strip(), 1
+        if self.modo == "giro":          # el lado: el que está escrito detrás del número o, si no, el que muestra la barra
+            positivo, negativo = LADO_GIRO[self.eje_giro]
+            signo = -1 if numero(signado(self.girado[self.eje_giro]), 1).startswith("-") else 1
+            for palabra, suyo in ((positivo, 1), (negativo, -1)):
+                if texto.endswith(palabra):
+                    texto, signo = texto.removesuffix(palabra).strip(), suyo
         try:
-            x = self.ctx.evaluar(texto.strip().replace("°", " deg"), ANGULO if self.modo == "giro" else LONGITUD)
+            x = self.ctx.evaluar(texto.replace("°", " deg"), ANGULO if self.modo == "giro" else LONGITUD)
             if not math.isfinite(x) or abs(x) > TOPE_MM:
                 raise ValueError("Ese número es demasiado grande (hasta 100.000).")
             meta = self.pos.copy()
@@ -874,8 +881,7 @@ class ControlMoverFacil(QObject):
             return False
         self.caja_medida.setStyleSheet("")
         if self.modo == "giro":          # el número dice cuánto girar para el lado que muestra la barra
-            antes = signado(self.girado[self.eje_giro])
-            self.girar((-x if numero(antes, 1).startswith("-") else x) - antes, self.eje_giro, frenar=False)
+            self.girar(signo * x - signado(self.girado[self.eje_giro]), self.eje_giro, frenar=False)
             return True
         self.avisar_metida(meta)
         self.escribir(meta)
@@ -1081,10 +1087,9 @@ class ControlMoverFacil(QObject):
     def _ubicar_widgets(self, dibujo):
         nombre, texto = self.valor_medida()
         self.nombre_medida.setText(nombre)
-        # el ancho sale de la letra puesta (crece al 150 %) y no cambia con el nombre: la barra no se estira y encoge
-        nombres = [f"{n} {lado}" for n, lados in zip(NOMBRE_GIRO, LADO_GIRO, strict=True) for lado in lados]
-        largo = max(nombres, key=self.nombre_medida.fontMetrics().horizontalAdvance)
-        for w, ejemplo, margen in ((self.nombre_medida, largo, 12), (self.caja_medida, "1000,00 mm", 16)):
+        # el ancho sale de la letra puesta (crece al 150 %) y no cambia con el nombre: la barra no se estira y encoge.
+        # Más ancha que esto no entra a 1280 entre el navegador y la tarjeta.
+        for w, ejemplo, margen in ((self.nombre_medida, "Inclinar", 12), (self.caja_medida, "180° izquierda", 12)):
             w.ensurePolished()
             w.setFixedWidth(w.fontMetrics().horizontalAdvance(ejemplo) + margen)
         if not (self.caja_medida.hasFocus() and self.caja_medida.isModified()):      # lo a medio escribir se respeta

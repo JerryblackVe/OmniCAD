@@ -418,7 +418,7 @@ def test_girar_sobre_la_cama_no_la_atraviesa(abrir):
     c.elegir(PIEZA)
     assert c.girar(45, 0) and c.altura(c.pos) == pytest.approx(0, abs=1e-6)
     assert c.cartel == "Sigue apoyada"
-    assert c.valor_medida() == ("Inclinar adelante", "45°")
+    assert c.valor_medida() == ("Inclinar", "45° adelante")
     assert c.escribir_medida("90") and c.pos[3] == pytest.approx(90)
 
 
@@ -662,12 +662,12 @@ def test_la_barra_dice_lo_mismo_que_la_tarjeta(abrir):
     c.elegir(PIEZA)
     c.girar(90, 2)
     c.girar(45, 2)
-    assert _barra(c) == ("Giro izquierda", "135°") and p.widgets["giro"].text() == "135 deg"
+    assert _barra(c) == ("Giro", "135° izquierda") and p.widgets["giro"].text() == "135 deg"
     _escribir_en_tarjeta(p, "giro", "45")
-    assert _barra(c) == ("Giro izquierda", "45°")
+    assert _barra(c) == ("Giro", "45° izquierda")
     QTest.mouseClick(c.caja_medida, Qt.LeftButton, pos=c.caja_medida.rect().center())     # con el foco en la medida
     c.girar(30, 0)                                                                        # cambia de eje
-    assert _barra(c) == ("Inclinar adelante", "30°")          # lo girado, aunque la tarjeta reparta distinto el giro
+    assert _barra(c) == ("Inclinar", "30° adelante")          # lo girado, aunque la tarjeta reparta distinto el giro
     _escribir_en_tarjeta(p, "rx", "0")
     assert _barra(c) == ("Inclinar", "0°")
     c.elegir(BASE)
@@ -996,20 +996,21 @@ def test_sin_negativos_la_palabra_dice_el_lado(abrir):
 
 
 @pytest.mark.parametrize("eje,grados,barra,clave,fila", [
-    (0, 30, "Inclinar adelante", "rx", "Inclinada hacia adelante"),
-    (0, -30, "Inclinar atrás", "rx", "Inclinada hacia atrás"),
-    (1, -15, "Ladear izquierda", "ry", "Inclinada a la izquierda"),
-    (2, 15, "Giro izquierda", "giro", "Giro a la izquierda"),
-    (2, -15, "Giro derecha", "giro", "Giro a la derecha")])
+    (0, 30, "Inclinar", "rx", "Inclinada hacia adelante"),
+    (0, -30, "Inclinar", "rx", "Inclinada hacia atrás"),
+    (1, -15, "Ladear", "ry", "Inclinada a la izquierda"),
+    (2, 15, "Giro", "giro", "Giro a la izquierda"),
+    (2, -15, "Giro", "giro", "Giro a la derecha")])
 def test_la_barra_y_la_tarjeta_dicen_el_lado(abrir, eje, grados, barra, clave, fila):
     v, p, c = abrir()
     c.elegir(PIEZA)
     c.girar(grados, eje)
     numero_ = abs(grados)
-    assert _barra(c) == (barra, f"{numero_}°") and _fila(p, clave) == (fila, f"{numero_} deg")
+    palabra = fila.split()[-1]
+    assert _barra(c) == (barra, f"{numero_}° {palabra}") and _fila(p, clave) == (fila, f"{numero_} deg")
     if clave != "giro":
         assert p.seccion.resumen.text() == f"{fila}: {numero_} deg"
-    assert c.escribir_medida("40") and _barra(c) == (barra, "40°") and _fila(p, clave) == (fila, "40 deg")
+    assert c.escribir_medida("40") and _barra(c) == (barra, f"40° {palabra}") and _fila(p, clave) == (fila, "40 deg")
     p.aceptar()
     assert v.panel is None
 
@@ -1020,7 +1021,7 @@ def test_la_barra_muestra_lo_girado_con_dos_giros(abrir):
     c.girar(45, 2)
     for _ in range(3):
         c.girar(15, 1)
-    assert _barra(c) == ("Ladear derecha", "45°")
+    assert _barra(c) == ("Ladear", "45° derecha")
 
 
 def test_volver_cambiando_de_eje_deja_la_cuenta_en_cero(abrir):
@@ -1031,7 +1032,7 @@ def test_volver_cambiando_de_eje_deja_la_cuenta_en_cero(abrir):
     assert _barra(c) == ("Inclinar", "0°") and np.allclose(c.pos, 0, atol=1e-5)
     c.subir(1)
     c.girar(15, 0)
-    assert _barra(c) == ("Inclinar adelante", "15°")
+    assert _barra(c) == ("Inclinar", "15° adelante")
 
 
 # ---------------------------------------------------------------- B-2601: la flecha sigue la vertical
@@ -1067,3 +1068,27 @@ def test_el_cartel_del_punto_de_giro_no_promete_lo_que_no_se_puede(abrir):
     piv = c.asas["pivote"]
     _arrastrar(v, piv, piv + QPointF(150, 90))
     assert c.cartel == "Volvió: va en esquina, medio de borde o centro de cara" and len(c.cartel) <= 60
+
+
+@pytest.mark.parametrize("ancho", [1280, 1400])
+def test_la_barra_con_el_nombre_largo_no_queda_detras_de_ningun_panel(abrir, ancho):
+    v, _p, c = abrir()
+    v.resize(ancho, 720)
+    QApplication.processEvents()
+    c.elegir(PIEZA)
+    c.girar(-30, 0)
+    for arriba in (False, True):
+        v.visor.objetivo = np.array([35.0, -60.0 if arriba else 60.0, 0.0])      # la pieza abajo: la barra va arriba
+        v.visor.camara_cambiada.emit()
+        QApplication.processEvents()
+        tapan = [r for r in c._cubierto() if r.intersects(c.barra.geometry())]
+        assert not tapan and v.visor.rect().contains(c.barra.geometry()), (c.barra.geometry(), tapan)
+
+
+def test_en_la_medida_el_lado_escrito_manda(abrir):
+    _v, _p, c = abrir()
+    c.elegir(PIEZA)
+    c.girar(30, 0)
+    assert c.escribir_medida("45° atrás") and _barra(c) == ("Inclinar", "45° atrás")
+    assert c.escribir_medida("10") and _barra(c) == ("Inclinar", "10° atrás")
+
