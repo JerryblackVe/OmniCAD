@@ -11,6 +11,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from omnicad import api
+from omnicad.nucleo import render_cpu as rc
 from omnicad.ui import render as ur
 
 
@@ -313,3 +314,20 @@ def test_la_rueda_no_cambia_la_escena_sin_foco_un_clic_usa_el_entorno_y_esc_cier
     QApplication.processEvents()
     QTest.keyClick(p.brillo.caja, Qt.Key_Escape)
     assert p.isHidden()
+
+
+@pytest.mark.parametrize("forma", [16 / 9, 1.0, 3.0])
+def test_el_marco_muestra_lo_que_entra_en_la_foto(ventana, forma):
+    """P-666: no se sabía qué quedaba adentro. Las esquinas de la foto caen en las esquinas del marco."""
+    lienzo = ventana.lienzo
+    lienzo.resize(800, 500)
+    lienzo.set_marco(forma)
+    lienzo.marco.resize(lienzo.size())
+    hueco = lienzo.marco.hueco()
+    assert hueco.width() / hueco.height() == pytest.approx(forma)
+    proy, vista = rc.matrices_camara(lienzo.camara_dict(), forma)          # las de la imagen final
+    inversa = np.linalg.inv(proy @ vista)
+    for x, y, esquina in ((-1, 1, hueco.topLeft()), (1, -1, hueco.bottomRight())):
+        punto = inversa @ (x, y, 0.5, 1.0)
+        en_pantalla = lienzo.proyectar(punto[:3] / punto[3])
+        assert (en_pantalla.x(), en_pantalla.y()) == pytest.approx((esquina.x(), esquina.y()), abs=0.5)

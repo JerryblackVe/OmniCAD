@@ -37,8 +37,8 @@ import numpy as np
 from OpenGL import GL
 from PIL import Image
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPen, QPixmap,
-                           QRadialGradient, QShortcut)
+from PySide6.QtGui import (QAction, QBrush, QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen,
+                           QPixmap, QRadialGradient, QShortcut)
 from PySide6.QtWidgets import (QAbstractSpinBox, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
                                QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QProgressDialog,
@@ -443,11 +443,40 @@ def _coordenadas_veta(v, acabado, cuerpo):
     return rc.coordenadas_veta(v, cuerpo).astype(_F) if acabado.get("patron") == "madera" else v
 
 
+class _Marco(QWidget):
+    """Sobre el lienzo: lo que queda afuera de la foto, oscurecido, y el borde de la imagen final (P-666)."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.aspecto = None                 # ancho / alto de la imagen final; None: sin marco
+
+    def hueco(self):
+        """El rectángulo de la foto: el más grande con esa forma que entra en el lienzo."""
+        ancho = min(self.width(), self.height() * self.aspecto)
+        alto = ancho / self.aspecto
+        return QRectF((self.width() - ancho) / 2, (self.height() - alto) / 2, ancho, alto)
+
+    def paintEvent(self, _e):
+        if self.aspecto is None:
+            return
+        p, h = QPainter(self), self.hueco()
+        fuera = QPainterPath()
+        fuera.addRect(QRectF(self.rect()))
+        fuera.addRect(h)                    # regla par-impar: la foto queda sin tapar
+        sombra = QColor(temas.color("fondo"))
+        sombra.setAlpha(140)
+        p.fillPath(fuera, sombra)
+        p.setPen(QPen(QColor(temas.color("acento")), 2))
+        p.drawRect(h.adjusted(1, 1, -1, -1))
+
+
 class LienzoRender(Visor3D):
     """Visor3D con aspectos, entorno, sombras, suelo y oclusión (ver el docstring del módulo). Admite una
     matriz 4x4 por cuerpo (`set_transformaciones`) y opacidad por cuerpo (`opacidad`), para la animación."""
     navegacion_terminada = Signal()
     estado_render = Signal(str)
+    marco = None                            # el _Marco; Visor3D ya pide las matrices antes de que exista
 
     def __init__(self, parent=None, escena=None):
         config = ConfigVista()
@@ -471,7 +500,17 @@ class LienzoRender(Visor3D):
         self.ultimo_motor = None
         self._t_rueda = QTimer(self, singleShot=True, interval=350)
         self._t_rueda.timeout.connect(self.navegacion_terminada.emit)
+        self.marco = _Marco(self)
         self.set_escena(self.escena)
+
+    def set_marco(self, aspecto):
+        self.marco.aspecto = aspecto
+        self.marco.update()
+        self.update()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.marco.resize(self.size())
 
     # ------------------------------------------------------------ escena y modelo
     def set_escena(self, escena):
@@ -602,7 +641,14 @@ class LienzoRender(Visor3D):
         return rc.matrices_camara(self.camara_dict(), max(ancho, 1) / max(alto, 1))
 
     def _matrices(self):
-        return self._matrices_tam(self.width(), self.height())
+        """Las del lienzo. La foto usa el mismo alto de vista: si es más ancha que el lienzo, se abre el encuadre
+        para que entre entera (solo en pantalla; la cámara guardada no cambia)."""
+        ancho, alto = max(self.width(), 1), max(self.height(), 1)
+        cam = self.camara_dict()
+        if self.marco and self.marco.aspecto and self.marco.aspecto > ancho / alto:
+            t = math.tan(math.radians(cam["fov"]) / 2) * self.marco.aspecto * alto / ancho
+            cam["fov"] = math.degrees(2 * math.atan(t))
+        return rc.matrices_camara(cam, ancho / alto)
 
     # ------------------------------------------------------------ selección de cuerpos y caras
     def triangulos_cuerpo(self, cid):
@@ -751,7 +797,7 @@ class LienzoRender(Visor3D):
         opacos, transp = self._clasificar()
         todos = opacos + transp
         W, H = ancho * ss, alto * ss
-        proy, vista = self._matrices_tam(ancho, alto)
+        proy, vista = self._matrices() if lienzo else self._matrices_tam(ancho, alto)
         vp = proy @ vista
         identidad = np.identity(4)
         GL.glEnableClientState(GL.GL_VERTEX_ARRAY)
@@ -2031,6 +2077,7 @@ class VentanaRender(QMainWindow):
         self._previa_aspecto = {}
         self._programado = self._pendiente = False
         self.lienzo = LienzoRender()
+        self.lienzo.set_marco(self._marco_recordado())
         self.area = AreaVisor(self.lienzo)
         self.acciones = self._crear_acciones()
         self._atajos_historial = {}
@@ -2425,20 +2472,37 @@ class VentanaRender(QMainWindow):
     def _tam_ventana(self):
         return max(16, self.lienzo.width()), max(16, self.lienzo.height())
 
+    def _marco_recordado(self):
+        """La forma de la próxima foto según lo último elegido en Renderizar (Full HD si nunca se usó); None si es
+        «Tamaño de la ventana», que sale igual a lo que se ve."""
+        ajustes = getattr(self.prefs, "q", None)
+        if ajustes is None:
+            return 16 / 9
+        ancho, alto = map(int, ajustes.value("render/tamano", "1920x1080", type=str).split("x"))
+        if ancho < 0:                       # personalizado
+            ancho, alto = ajustes.value("render/ancho", 1920, type=int), ajustes.value("render/alto", 1080, type=int)
+        return ancho / alto if ancho and alto else None
+
     def dialogo_renderizar(self):
         ajustes = getattr(self.prefs, "q", None)
         carpeta = ajustes.value("render/carpeta", "", type=str) if ajustes is not None else ""
         d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto(carpeta=carpeta),
                               sin_gl=not self.lienzo.gl_disponible(), ajustes=ajustes)
         if d.exec() == QDialog.Accepted:
-            self.renderizar(**d.valores())
+            v = d.valores()
+            ventana_entera = d.preset.currentData()[0] == 0
+            self.lienzo.set_marco(None if ventana_entera else v["ancho"] / v["alto"])
+            self.renderizar(**v)
 
     def dialogo_capturar(self):
+        marco = self.lienzo.marco.aspecto
+        self.lienzo.set_marco(None)         # la captura es de lo que se ve: sin marco mientras se elige
         d = DialogoRenderizar(self, self._tam_ventana(), self._ruta_defecto("captura"), captura=True,
                               sin_gl=not self.lienzo.gl_disponible())
         if d.exec() == QDialog.Accepted:
             v = d.valores()
             self.renderizar(**v, a_galeria=False)
+        self.lienzo.set_marco(marco)
 
     def renderizar(self, ancho=1920, alto=1080, motor="gl", supermuestreo=2, fondo_transparente=False, ruta=None,
                    a_galeria=True, camara=None, escena=None):
