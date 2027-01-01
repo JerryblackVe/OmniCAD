@@ -34,6 +34,7 @@ DERECHO, DERECHO_PX = 0.14, 24   # unos 8° (y a lo sumo 24 px) de un eje: el ar
 # el nombre de cada medida cuando son dos: por eje, (para el lado positivo, para el negativo)
 RUMBOS = (("→ Derecha", "← Izquierda"), ("↗ Atrás", "↙ Adelante"), ("↑ Arriba", "↓ Abajo"))
 RADIO_DISCO = 60         # el disco de girar, en píxeles
+SEP_DISCO = 12           # del disco al número que va a su lado
 DE_FRENTE = 0.94         # |componente de la mirada| desde la que se está «de frente» (unos 20°): la esquina gira en lo que se ve
 RASANTE = 0.2          # |componente Z del rayo| menor que esto: el plano se ve de canto y se arrastra por la pantalla
 CLAVES = ("dx", "dy", "altura", "giro", "rx", "ry")
@@ -1920,7 +1921,9 @@ class ControlMoverFacil(QObject):
             if otro:
                 self.boton_otro.adjustSize()
                 ancho_junto += 6 + self.boton_otro.width()
-            clavo = self._lugar_del_clavo(dibujo, zonas, ancho_junto)
+            disco = self._disco_en_pantalla()
+            clavo = self._lugar_junto_al_disco(disco, zonas, QSize(ancho_junto, self._medidas_de_caja(caja).height()))
+            zonas.append((disco, 100))                 # y el aviso de abajo tampoco lo tapa
         for k, c in enumerate(self.cajas[:len(valores) if a_la_vista else 0]):
             tam = self._medidas_de_caja(c)
             if sobre_la_linea:
@@ -2011,39 +2014,32 @@ class ControlMoverFacil(QObject):
         else:
             c.selectAll()
 
-    def _lugar_del_clavo(self, dibujo, zonas, ancho):
-        """La esquina de arriba del número junto al clavo: fuera de lo que la pieza barre al girar. Se elige al tocar y
-        queda; solo se vuelve a elegir si dejó de verse o tapa la pieza."""
+    def _disco_en_pantalla(self):
+        """El rectángulo que ocupa el disco de girar, con sus puntas de flecha (sobresalen 13 px)."""
+        clavo, radio = self.asas["punto"], self.asas["radio"]
+        q = list(self.asas["arco"] or (clavo - QPointF(radio, radio), clavo + QPointF(radio, radio)))
+        for fin, antes in self.asas["puntas"]:
+            d = fin - antes
+            q.append(fin + d * (13 / (math.hypot(d.x(), d.y()) or 1.0)))
+        return QRectF(QPolygonF(q).boundingRect()).toAlignedRect()
+
+    def _lugar_junto_al_disco(self, disco, zonas, tam):
+        """La esquina del número pegado al disco: a la derecha; si no entra o taparía algo (la flecha de subir, una
+        tarjeta), a la izquierda, abajo o arriba. Mientras se gira se queda del lado en que estaba."""
         v, clavo = self.visor, self.asas["punto"].toPoint()
-        tam = QSize(ancho, 2 * (self.dibujo.fontMetrics().height() + 16))     # y debajo, el aviso
-
-        def sirve(r):
-            return (v.rect().contains(r) and not any(r.intersects(q) for q, p in zonas if p >= 100)  # lo que flota
-                    and not self._tapa_la_pieza(r))
-
-        if self.parte["lugar"] is not None and sirve(r := QRect(clavo + self.parte["lugar"], tam)):
-            return r.topLeft()
-        punto, u = self.eje_de_la_parte()
-        m = mf.matriz(self.pieza, self.pos)
-        lejos = float(np.linalg.norm(self.pieza.v @ m[:3, :3].T + m[:3, 3] - punto, axis=1).max())
-        radio = int(max(self.asas["radio"] + 14, min(lejos * v.px_por_mm() + 8, 0.3 * min(v.width(), v.height()))))
         w, h = tam.width(), tam.height()
-
-        def alrededor(d):      # en diagonal, fuera del anillo, y a los costados
-            a = int(0.75 * d)
-            return (QRect(QPoint(x, y), tam) for x, y in (
-                (clavo.x() + a, clavo.y() - a - h), (clavo.x() - a - w, clavo.y() - a - h), (clavo.x() + a, clavo.y() + a),
-                (clavo.x() - a - w, clavo.y() + a), (clavo.x() + d + 10, clavo.y() - h // 2),
-                (clavo.x() - d - 10 - w, clavo.y() - h // 2)))
-
-        junto = QRect(clavo.x() - radio, clavo.y() - radio, 2 * radio, 2 * radio)
-        vuelta = [mf.girar_sobre(self.pieza, self.pos, punto, u, g) for g in range(30, 360, 30)]
-        cerca = [r for r in alrededor(radio) if sirve(r)]
-        # el primero que la pieza no vaya a tapar en toda la vuelta: así no hay que correrlo mientras gira
-        r = (next((r for r in cerca if not any(self._tapa_la_pieza(r, p) for p in vuelta)), None)
-             or (cerca[0] if cerca else self._colocar(w, h, junto, [*zonas, (dibujo, 20)])))
-        self.parte["lugar"] = r.topLeft() - clavo
-        return r.topLeft()
+        x, y = clavo.x() - w // 2, int(np.clip(clavo.y() - h // 2, 4, max(v.height() - h - 4, 4)))
+        lados = [QRect(QPoint(a, b), tam) for a, b in (
+            (disco.right() + SEP_DISCO, y), (disco.left() - SEP_DISCO - w, y),
+            (x, disco.bottom() + SEP_DISCO), (x, disco.top() - SEP_DISCO - h))]
+        orden = range(len(lados))
+        if self._drag is not None and self.parte["lugar"] is not None:
+            orden = (self.parte["lugar"], *orden)
+        for k in orden:
+            if v.rect().contains(lados[k]) and not any(lados[k].intersects(q) for q, p in zonas if p >= 100):
+                self.parte["lugar"] = k
+                return lados[k].topLeft()
+        return self._colocar(w, h, disco, zonas).topLeft()
 
     def _en_pantalla(self, puntos, mvp):
         """El rectángulo de pantalla que ocupan esos puntos del mundo, o None si alguno queda detrás de la cámara."""

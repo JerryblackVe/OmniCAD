@@ -180,3 +180,27 @@ def test_6_solo_en_diagonal_hay_flecha_para_subir_y_bajar(abrir):
     assert _abiertas(c) == [("↕", "6 mm")] and c.linea
     _teclear("15")
     assert np.allclose(c.pos[:3], (0, 0, -15))
+
+
+def _rect(puntos):
+    return QPolygonF(list(puntos)).boundingRect()
+
+
+@pytest.mark.parametrize("letra", [100, 150])
+def test_5_el_numero_del_giro_va_pegado_al_disco(abrir, letra):
+    v, _p, c = _elegida(abrir, z=20)
+    v.prefs["interfaz/tamano_pct"] = letra
+    v.aplicar_preferencias()
+    for vista, donde in (("iso", (83, 3, 35)), ("frente", (83, -10, 27)), ("arriba", (83, 3, 35))):
+        _mirar(v, c, vista)
+        _toque(v, v.visor.proyectar(donde))
+        assert _abiertas(c) == [("↻", "0°")], vista
+        disco, caja = _rect(c.asas["arco"]), QRectF(c.caja_medida.geometry())
+        dx = max(disco.left() - caja.right(), caja.left() - disco.right(), 0)
+        dy = max(disco.top() - caja.bottom(), caja.top() - disco.bottom(), 0)
+        assert not disco.intersects(caja) and 8 <= np.hypot(dx, dy) <= 30, (vista, dx, dy)
+        assert v.visor.rect().contains(c.caja_medida.geometry()), vista
+        assert not any(c.caja_medida.geometry().intersects(r) for r in c._cubierto()), vista
+        if c.flecha:
+            assert not QRectF(c.flecha[1], c.flecha[0]).normalized().adjusted(-13, -13, 13, 13).intersects(caja), vista
+        _toque(v, QPointF(30, v.visor.height() - 30))                  # afuera: se va el asa
