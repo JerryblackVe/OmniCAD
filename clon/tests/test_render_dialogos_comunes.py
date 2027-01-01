@@ -150,7 +150,8 @@ def test_los_paneles_escena_y_aspecto_entran_en_el_lienzo_y_se_desplazan_si_no_c
             if alto < 900:
                 assert barra.maximum() > 0
         else:
-            assert (barra.maximum() <= 16) if alto == 900 else barra.maximum() > 0, (panel, barra.maximum())
+            # a 500 depende de la letra del sistema (en Windows ya entra entero): lo que vale es que el pie se alcance
+            assert alto == 500 or ((barra.maximum() <= 16) if alto == 900 else barra.maximum() > 0), (panel, barra.maximum())
             barra.setValue(barra.maximum())
             assert _pie_a_la_vista(p.oclusion, p.desplazador)
     v.close()
