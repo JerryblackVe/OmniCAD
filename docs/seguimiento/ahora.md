@@ -22,7 +22,8 @@ Acá va solo lo que falta: lo integrado se borra y queda en el Registro de `PROJ
 | Sesión | Ítems |
 |---|---|
 | 0.5.6, en este orden | P-731 (falta Windows); P-736 (falta probarlo en un teléfono y en la PC); **Auditoría de Modificar:** B-2593; B-2499 (falta OpenCode real), P-658 (espera el OK) |
-| 0.5.7 | **Nivel 3** de las auditorías del 31/12: B-2493 a B-2495, B-2551 a B-2581 (plugins), B-2522 a B-2530 (Render), B-2466, B-2467, B-2488, B-2489 |
+| 0.5.6, auditorías (Gerardo, 2027-01-01: «para la 0.5.6 que lo arregle todos»; primero nivel 2, después 3) | **Rosca:** B-530, B-2440, B-2441, B-2443 a B-2448. **Mover y Modificar:** B-2582 a B-2584, P-705 a P-710, B-2594, B-2595, P-732 a P-734, H-127, H-128. **Render:** B-2522 a B-2530, P-660 a P-671. **Plugins:** B-2551 a B-2581, P-681 a P-704. **Asistente:** B-2542, B-2546, P-678. Las mejoras que se ven esperan el OK de Gerardo con imagen |
+| 0.5.7 | **Nivel 3:** B-2493 a B-2495, B-2466, B-2467, B-2488, B-2489, B-2613 |
 | Sólido | **Nivel 2:** B-549, B-548, B-2151, B-2152 |
 | Velocidad | **Nivel 2:** B-1976, P-625, B-2304, B-2305 (resto), B-2306, B-2313, B-2314 |
 | Ventana | **Nivel 2:** B-2150, B-2102, B-2108, B-2134, B-2158 |
