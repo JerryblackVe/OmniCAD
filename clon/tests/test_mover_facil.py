@@ -795,7 +795,7 @@ def test_un_mover_comun_o_cambiado_lo_edita_mover_copiar(abrir):
     base = {"cuerpos": [PIEZA], "dx": "5 mm"}
     assert comando_para(OpMover("a", "Mover1", **base)).CLAVE != "mover_facil"
     assert comando_para(OpMover("b", "Mover fácil1", **base)).CLAVE == "mover_facil"
-    for cambio in ({"dx": "ancho * 2"}, {"pivote_xyz": [0, 0, 0]}, {"cuerpos": [PIEZA, BASE]}):
+    for cambio in ({"dx": "ancho * 2"}, {"pivote_xyz": [0, 0, 0]}, {"componentes": ["c1"]}):
         assert comando_para(OpMover("c", "Mover fácil1", **(base | cambio))).CLAVE != "mover_facil", cambio
 
 
@@ -1336,3 +1336,139 @@ def test_con_cientos_de_bordes_se_puede_tocar_sin_demoras(abrir):
     assert len(c.rasgos_de(ident)[1]) > 300
     _tocar(v, (75, 35, 3))
     assert c.parte["tipo"] == "punto" and c.asas["arco"]
+
+
+# ---------------------------------------------------------------- pieza, conjunto, varias y las dos puertas
+def _conjunto(s):
+    """La Pieza y una tapa al lado quedan en un componente «Tapa»; la base queda suelta."""
+    assert api.llamar(s, "create_box", {"length": 10, "width": 10, "height": 5, "x": 110, "name": "tapita"})["ok"]
+    r = api.llamar(s, "create_component", {"name": "Tapa", "bodies": [PIEZA, "tapita"]})
+    assert r["ok"], r
+
+
+def _tapa(c):
+    return next(i for i in c.piezas if i not in (BASE, PIEZA))
+
+
+def test_en_un_conjunto_el_primer_toque_es_todo_y_el_segundo_solo_esa(abrir):
+    v, p, c = abrir(extra=_conjunto)
+    _iso(v)
+    _tocar(v, (76, -4, 15))
+    assert sorted(c.grupo) == sorted([PIEZA, _tapa(c)]) and c.comp and c.parte["tipo"] == "lado"
+    assert "Se mueven las 2 piezas. Tocá otra vez para mover solo esta." in [t for t, _d in c.carteles]
+    assert c.boton_que.text() == "Mover: Tapa ▾"                  # el nombre real, que entra
+    _tocar(v, (74, 4, 15))
+    assert c.grupo == [PIEZA] and c.comp is None and c.parte["tipo"] == "lado"
+    assert c.boton_que.text() == "Mover: La pieza ▾"
+
+
+@pytest.mark.parametrize("copiar", [False, True])
+def test_mover_el_conjunto_guarda_lo_que_se_vio_y_se_vuelve_a_editar(abrir, tmp_path, copiar):
+    v, p, c = abrir(extra=_conjunto)
+    _iso(v)
+    tapa = _tapa(c)
+    antes = _caja(v, tapa)
+    _tocar(v, (76, -4, 15))
+    if copiar:
+        _boton(c, c.boton_copiar)
+        c.escribir(np.zeros(6))
+    c.girar(90, c.centro(), (0, 0, 1))                              # alrededor del medio del conjunto
+    c.escribir(c.pos + (0, 40, 0, 0, 0, 0))
+    assert set(v.visor.transformaciones) == {PIEZA, tapa}
+    vistas = {i: v.visor.transformaciones[i] for i in c.grupo}
+    p.aceptar()
+    QApplication.processEvents()
+    op = v.doc.operaciones[-1]
+    assert op.TIPO == "mover" and op.p["componentes"] and not op.p["cuerpos"] and op.p["copiar"] == copiar
+    cuerpos = v.doc.estado_en(v.doc.marcador).cuerpos
+    nuevos = [i for i in cuerpos if i not in (BASE, PIEZA, tapa)] if copiar else [PIEZA, tapa]
+    assert len(nuevos) == 2
+    m = vistas[tapa]
+    esperado = np.sort(antes @ m[:3, :3].T + m[:3, 3], axis=0)
+    cajas = [_caja(v, i) for i in nuevos]
+    assert any(np.allclose(q, esperado, atol=1e-2) for q in cajas), (esperado, cajas)
+    assert comando_para(op) is CATALOGO["mover_facil"]
+    ruta = tmp_path / "c.omnicad"
+    proyecto.guardar(v.doc, ruta)
+    assert proyecto.abrir(ruta).operaciones[-1].p == op.p
+    v.editar_operacion(op.id)
+    QApplication.processEvents()
+    c2 = v.panel.comando.control
+    assert c2.comp and len(c2.grupo) == 2 and c2.copiar == copiar and np.isclose(c2.pos[5], 90)
+    v.panel.aceptar()
+    assert v.doc.operaciones[-1].p == op.p                          # aceptar sin tocar no cambia nada
+
+
+def test_varias_piezas_elegidas_van_juntas(abrir):
+    v, p, c = abrir()
+    p.cancelar()
+    v.seleccionar_cuerpos([BASE, PIEZA])
+    p = v.ejecutar_comando(CATALOGO["mover_facil"]())
+    QApplication.processEvents()
+    c = p.comando.control
+    assert sorted(c.grupo) == [BASE, PIEZA] and c.boton_que.text() == "Mover: 2 piezas ▾"
+    antes = {i: _caja(v, i) for i in (BASE, PIEZA)}
+    c.escribir(np.array([0.0, 30, 0, 0, 0, 0]))
+    p.aceptar()
+    assert sorted(v.doc.operaciones[-1].p["cuerpos"]) == [BASE, PIEZA]
+    for i in (BASE, PIEZA):
+        assert np.allclose(_caja(v, i), antes[i] + (0, 30, 0), atol=1e-3)
+
+
+def test_ctrl_clic_suma_y_saca_piezas(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    pos = v.visor.proyectar((0, 0, 10))
+    for tipo in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease):
+        _mouse(v, tipo, pos, mods=Qt.ControlModifier)
+    assert sorted(c.grupo) == [BASE, PIEZA]
+    for tipo in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease):
+        _mouse(v, tipo, pos, mods=Qt.ControlModifier)
+    assert c.grupo == [PIEZA]
+
+
+def _menu(c):
+    c.armar_menu_que()
+    return {a.text(): a for a in c.menu_que.actions()}
+
+
+def test_el_menu_mover_dice_por_que_no_en_gris(abrir):
+    v, _p, c = abrir()
+    c.elegir(PIEZA)
+    m = _menu(c)
+    assert list(m) == ["La pieza", "El conjunto", "Solo este lado", "El dibujo"]
+    assert m["La pieza"].isEnabled() and not m["El conjunto"].isEnabled()
+    assert m["El conjunto"].toolTip() == "No disponible: esta pieza no está en un conjunto"
+    assert m["Solo este lado"].toolTip() == "No disponible: primero tocá un lado plano"
+    assert m["El dibujo"].toolTip() == "No disponible: esta pieza no salió de un dibujo"
+    _arrastrar_pieza(v, c, 5, 30)
+    assert all(a.toolTip().startswith("No disponible") for a in _menu(c).values())
+    c.abrir_que()
+    assert c.menu_que.isVisible()
+    c.menu_que.hide()
+
+
+def test_solo_este_lado_abre_pulsar_tirar_con_ese_lado(abrir):
+    v, _p, c = abrir()
+    _iso(v)
+    c.elegir(PIEZA)
+    _tocar(v, (76, -4, 15))
+    _menu(c)["Solo este lado"].trigger()
+    QTest.qWait(50)
+    assert v.panel.comando.CLAVE == "pulsar_tirar"
+    elegidos = v.panel.valores["objetos"]
+    assert len(elegidos) == 1 and elegidos[0]["ref"]["tipo"] == "cara" and elegidos[0]["ref"]["cuerpo"] == PIEZA
+
+
+def test_el_dibujo_abre_el_boceto_con_mover(abrir):
+    def dibujada(s):
+        assert api.llamar(s, "create_sketch", {"plane": "XY", "name": "dibujo"})["ok"]
+        assert api.llamar(s, "draw_rectangle", {"sketch": "dibujo", "x1": 20, "y1": 30, "x2": 40, "y2": 40})["ok"]
+        r = api.llamar(s, "extrude", {"sketch": "dibujo", "distance": 5})
+        assert r["ok"], r
+
+    v, _p, c = abrir(extra=dibujada)
+    c.elegir(_ultimo(v))
+    _menu(c)["El dibujo"].trigger()
+    QTest.qWait(50)
+    assert v.panel is None and v.modo_boceto.activo and v.modo_boceto.lienzo.herramienta == "mover"

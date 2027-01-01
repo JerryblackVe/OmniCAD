@@ -178,6 +178,8 @@ QTabBar#pestanas_docs::tab:disabled { color: $texto_inactivo; }
 #barra_facil QToolButton:hover { background: $hover; border-color: $hover_borde; }
 #barra_facil QToolButton:checked { background: $seleccion; border-color: $acento; }
 #barra_facil QToolButton:disabled { color: $texto_inactivo; }
+#barra_facil QToolButton#boton_que { background: $boton_primario; color: $boton_primario_texto; font-weight: 600; }
+#barra_facil QToolButton#boton_que:hover { background: $boton_primario_hover; }
 #numero_facil { background: $flotante; color: $texto; border: 2px solid $aviso; border-radius: ${radio_mediano}px;
                 font-weight: 600; padding: 2px 6px; }
 

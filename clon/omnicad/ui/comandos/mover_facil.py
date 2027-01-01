@@ -25,13 +25,14 @@ class MoverFacil(Comando):
     ERROR_EN_UN_RENGLON = True
     TARJETA_SIN_TAPAR = True
     control = None
-    _elegida = None
+    _elegidas, _componente = (), None
 
     def verificar(self, ctx):
         if not ctx.estado.cuerpos:
             return "Primero hace falta una pieza."
-        elegidas = [h["ref"].get("cuerpo") for h in getattr(ctx.ventana, "seleccion", None) or []]
-        self._elegida = next((i for i in elegidas if i in ctx.estado.cuerpos), None)
+        refs = [h["ref"] for h in getattr(ctx.ventana, "seleccion", None) or []]
+        self._elegidas = list(dict.fromkeys(r.get("cuerpo") for r in refs if r.get("cuerpo") in ctx.estado.cuerpos))
+        self._componente = next((r.get("componente") for r in refs if r.get("componente") in ctx.estado.componentes), None)
         return None
 
     def campos(self, ctx):
@@ -47,17 +48,21 @@ class MoverFacil(Comando):
 
     def preparar_panel(self, panel):
         op = panel.ctx.op
-        self.control = ControlMoverFacil(panel, op.p["cuerpos"][0] if op else self._elegida)
         if op:
+            comp = op.p["componentes"][0] if op.p["componentes"] else None
+            self.control = ControlMoverFacil(panel, ids=op.p["cuerpos"], comp=comp)
             self.control.editar(op)
+        else:
+            self.control = ControlMoverFacil(panel, ids=self._elegidas, comp=self._componente)
 
     @staticmethod
     def puede_editar(op):
         """¿El paso es de Mover fácil y sigue como lo dejó? Se reconoce por el nombre (el archivo no cambia). Si después
         se le puso en Mover/copiar otra pieza, otro tipo, un pivote o una fórmula, lo edita Mover/copiar."""
         p = op.p
-        return (op.nombre.startswith(MoverFacil.TITULO) and p["tipo"] == "libre" and len(p["cuerpos"]) == 1
-                and not any(p[k] for k in ("componentes", "caras", "bocetos", "curvas_boceto", "pivote", "pivote_xyz",
+        return (op.nombre.startswith(MoverFacil.TITULO) and p["tipo"] == "libre"
+                and (bool(p["cuerpos"]) != bool(p["componentes"])) and len(p["componentes"]) <= 1
+                and not any(p[k] for k in ("caras", "bocetos", "curvas_boceto", "pivote", "pivote_xyz",
                                            "marco", "marco_pieza", "ejes_pieza"))
                 and all(re.fullmatch(rf"-?[\d.]+ {'mm' if k[0] == 'd' else 'deg'}", p[k])
                         for k in ("dx", "dy", "dz", "rx", "ry", "rz")))
@@ -68,7 +73,7 @@ class MoverFacil(Comando):
 
     def puntos_a_no_tapar(self, ctx, v):
         c = self.control
-        ids = [c.pieza.id] if c is not None and c.pieza is not None else [self._elegida] if self._elegida else []
+        ids = c.grupo if c is not None and c.pieza is not None else self._elegidas
         puntos = []
         for i in ids:
             forma = ctx.estado.cuerpos[i].forma
@@ -135,7 +140,8 @@ class MoverFacil(Comando):
             # con 6 decimales: una cara apoyada sigue apoyada al reabrir
             medidas = {k: f"{numero(x, 6)} mm" for k, x in zip(("dx", "dy", "dz"), pos[:3], strict=True)}
             giros = {k: f"{numero(x, 6)} deg" for k, x in zip(("rx", "ry", "rz"), pos[3:], strict=True)}
-            op = self.crear_op(OpMover, v, ctx, tipo="libre", cuerpos=[ident], copiar=c.copiar, **medidas, **giros)
+            que = {"componentes": [c.comp]} if c.comp else {"cuerpos": list(c.grupo)}
+            op = self.crear_op(OpMover, v, ctx, tipo="libre", copiar=c.copiar, **que, **medidas, **giros)
             if ctx.op is None:
                 agregar(op)
             elif v != getattr(ctx, "al_abrir", None):      # Aceptar sin tocar nada deja el paso como estaba
