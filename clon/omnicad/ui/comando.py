@@ -536,6 +536,23 @@ def hit_desde_ref(ref, estado, mallas=None):
     return hit
 
 
+def hit_de_subforma(ref, sub, puntos):
+    """Lo mismo que `hit_desde_ref` para una arista o un vértice cuya subforma (y sus puntos) ya se tienen: el recuadro
+    no los vuelve a buscar por la firma, uno por uno, entre todos los del cuerpo."""
+    import numpy as np
+
+    from ..nucleo import referencias as refs
+    from .visor3d import _segmentos
+
+    if ref["tipo"] == "arista":
+        extra, dibujo = {}, ("lineas", _segmentos([puntos]), None, 3.5)
+    else:
+        punto = refs.punto_de_vertice(sub)
+        extra, dibujo = {"punto": punto}, ("puntos", np.array([punto], float), None, 9)
+    return {"ref": ref, "tipo": ref["tipo"], "dibujo": [dibujo], "forma": sub, "cuerpo": ref["cuerpo"], "plano": None,
+            "es_linea": True, **extra}
+
+
 def _con_forma(hit, estado):
     """La selección con su forma OCC (los perfiles que elige el visor no la traen): para las medidas."""
     if hit.get("forma") is not None or hit.get("tipo") not in ("perfil", "cara", "arista", "curva_boceto"):

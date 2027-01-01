@@ -125,6 +125,15 @@ def texto_atajo(secuencia):
     return texto
 
 
+def cada_4_px(q):
+    """Una polilínea en pantalla (K×2) con un punto cada 4 px o menos; sin un `linspace` por tramo (B-2614: 150 ms)."""
+    d = np.diff(q, axis=0)
+    n = (np.minimum(np.hypot(*d.T), 16000) // 4).astype(int) + 2
+    i = np.repeat(np.arange(len(n)), n)
+    t = (np.arange(len(i)) - (np.cumsum(n) - n)[i]) / (n - 1)[i]
+    return q[i] + d[i] * t[:, None]
+
+
 def dentro_del_poligono(puntos, poligono):
     """Qué puntos (N×2) caen dentro del polígono (M×2), con la regla par-impar (rayo hacia +x). Reemplaza a
     `matplotlib.path.Path.contains_points`: matplotlib no es una dependencia de OmniCAD (llegaba por vtk) y la app
@@ -2751,7 +2760,7 @@ class VentanaPrincipal(QMainWindow):
         """Las aristas, vértices y caras (de `tipos`) dentro del polígono: la ventana y el lazo de un campo de plugin."""
         from ..nucleo import geometria as geo
         from ..nucleo import referencias as refs
-        from .comando import hit_desde_ref
+        from .comando import hit_de_subforma, hit_desde_ref
 
         def candidatos(cuerpo, forma):     # (subforma, sus puntos, si es una línea)
             for s in refs.subformas(forma, "arista") if "arista" in tipos else ():
@@ -2769,20 +2778,32 @@ class VentanaPrincipal(QMainWindow):
             if m["id"] in self.visor.cuerpos_de_previa or m["id"] not in estado.cuerpos:
                 continue
             forma = estado.cuerpos[m["id"]].forma
-            mapas = {}      # una vez por cuerpo: rehacerlos por arista elegida trababa el recuadro
-            for s, pts, linea in candidatos(m["id"], forma) if not es_malla(forma) else ():
-                if not len(pts):
+            todas = [(s, pts, linea) for s, pts, linea in (candidatos(m["id"], forma) if not es_malla(forma) else ())
+                     if len(pts)]
+            if not todas:
+                continue
+            # B-2614: todas las candidatas se proyectan y se prueban juntas, no una por una
+            p, ok = self.visor.puntos_pantalla(np.concatenate([np.asarray(pts, float) for _, pts, _ in todas]))
+            tramos, i = [], 0
+            for _, pts, linea in todas:
+                q = p[i:i + len(pts)][ok[i:i + len(pts)]]
+                i += len(pts)
+                if cruce and linea and len(q) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
+                    q = cada_4_px(q)
+                tramos.append(q)
+            junto, paso = np.concatenate(tramos), max(1, 500_000 // len(poligono))     # por partes: el lazo tiene cientos de lados
+            dentro = np.concatenate([dentro_del_poligono(junto[k:k + paso], poligono) for k in range(0, len(junto), paso)]
+                                    or [np.zeros(0, bool)])
+            caja, mapas, i = geo.caja_envolvente(forma), {}, 0     # una vez por cuerpo, no por subforma elegida
+            for (s, pts, _), q in zip(todas, tramos, strict=True):
+                suyo = dentro[i:i + len(q)]
+                i += len(q)
+                if not (len(suyo) and (suyo.any() if cruce else suyo.all())):
                     continue
-                p, ok = self.visor.puntos_pantalla(np.asarray(pts, float))
-                p = p[ok]
-                if cruce and linea and len(p) > 1:     # un punto cada 4 px: se puede cortar un tramo sin tocar sus puntas
-                    p = np.concatenate([np.linspace(a, b, int(min(np.hypot(*(b - a)), 16000) // 4) + 2)
-                                        for a, b in zip(p[:-1], p[1:], strict=True)])
-                dentro = dentro_del_poligono(p, poligono) if len(p) else np.zeros(0, bool)
-                if len(dentro) and (dentro.any() if cruce else dentro.all()):
-                    caja, mapa = mapas.get(s.ShapeType()) or mapas.setdefault(s.ShapeType(), (
-                        geo.caja_envolvente(forma), refs.mapa_de_subformas(forma, refs.tipo_topologico(s))))
-                    hits.append(hit_desde_ref(refs.referencia(m["id"], s, forma, caja, mapa), estado))
+                tipo = refs.tipo_topologico(s)
+                mapa = mapas[tipo] if tipo in mapas else mapas.setdefault(tipo, refs.mapa_de_subformas(forma, tipo))
+                ref = refs.referencia(m["id"], s, forma, caja, mapa)
+                hits.append(hit_desde_ref(ref, estado) if tipo == "cara" else hit_de_subforma(ref, s, pts))
         return hits
 
     def _seleccion_region(self, poligono, cruce):

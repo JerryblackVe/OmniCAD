@@ -22,6 +22,7 @@ del primer cambio de un diseño abierto se les guarda en "completada" los datos 
 import hashlib
 import math
 import re
+from bisect import bisect_left
 from collections import OrderedDict
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -204,9 +205,9 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
                 nivel = niveles[ref["tipo"]]
                 propio = nivel[posicion - 1]
                 ordenes = []        # [n.º de orden entre las iguales, cuántas son] para vecindades de 1, 2 y 3 pasos
-                for hasta in (1, 2, 3):
-                    iguales = [k for k, n in enumerate(nivel) if n[:hasta] == propio[:hasta]]
-                    ordenes.append([iguales.index(posicion - 1), len(iguales)])
+                for hasta, grupos in zip((1, 2, 3), _grupos(nivel), strict=True):
+                    iguales = grupos[tuple(propio[:hasta])]
+                    ordenes.append([bisect_left(iguales, posicion - 1), len(iguales)])
                 rigidas = [round(float(x), 6) for x in medidas[ref["tipo"]][posicion - 1][:3]]
                 m = ordenes[-1][0]      # dónde está la igual anterior (o la siguiente): delata que las demás se movieron
                 vecina = None
@@ -220,6 +221,23 @@ def referencia(cuerpo_id, sub, forma=None, caja=None, mapa=None):
 
 # ---------------------------------------------------------------- entorno (vecindad sin medidas)
 _ENTORNOS = OrderedDict()   # id(forma) → (forma, {tipo: [(nivel 0, 1, 2) por subforma]}, huella del cuerpo)
+
+
+_GRUPOS = OrderedDict()   # id(nivel) → (nivel, [{vecindad: índices} a 1, 2 y 3 pasos])
+
+
+def _grupos(nivel):
+    """Los índices con la misma vecindad, una vez por cuerpo: recorrerlos por referencia era cuadrático."""
+    e = _GRUPOS.get(id(nivel))
+    if e is None or e[0] is not nivel:
+        tablas = [{}, {}, {}]
+        for k, n in enumerate(nivel):
+            for hasta, tabla in enumerate(tablas, 1):
+                tabla.setdefault(tuple(n[:hasta]), []).append(k)
+        e = _GRUPOS[id(nivel)] = nivel, tablas
+        while len(_GRUPOS) > 48:      # 16 cuerpos × cara, arista y vértice
+            _GRUPOS.popitem(last=False)
+    return e[1]
 
 
 def _huella(x):
@@ -386,7 +404,8 @@ _FAMILIAS = OrderedDict()   # (id(medidas), cuáles) → (medidas, familia)
 def _familia(medidas, i):
     """Dónde están las subformas del mismo tamaño y radio que la `i`, ella incluida (las instancias de un patrón son de
     la misma familia): una huella por lugar, o una sola de todas si son muchas, para no inflar el archivo."""
-    iguales = np.isclose(medidas[:, :2], medidas[i, :2], rtol=1e-6, atol=1e-5).all(axis=1)
+    propia = medidas[i, :2]     # lo mismo que `np.isclose(rtol=1e-6, atol=1e-5)`, sin su costo por llamada
+    iguales = (np.abs(medidas[:, :2] - propia) <= 1e-5 + 1e-6 * np.abs(propia)).all(axis=1)
     # un recuadro de 687 aristas referencia a la misma familia cientos de veces: 1 s sin recordar las huellas
     clave = id(medidas), iguales.tobytes()
     if (hecha := _FAMILIAS.get(clave)) is None or hecha[0] is not medidas:
