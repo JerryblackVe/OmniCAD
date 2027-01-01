@@ -191,3 +191,17 @@ def test_la_camara_de_la_api_no_acepta_una_distancia_absurda_y_encuadra_para_el_
     img = np.asarray(Image.open(io.BytesIO(_bytes(_llamar(s, "render_image", width=100, height=400)))).convert("RGB"))
     columnas = np.nonzero((img.astype(int).sum(axis=2) > 30).any(axis=0))[0]
     assert 0 < columnas[0] and columnas[-1] < 99, columnas[[0, -1]]
+
+
+@pytest.mark.parametrize("hay_gl", [False, True])
+def test_sin_opengl_el_dialogo_ofrece_solo_el_procesador(ventana, monkeypatch, hay_gl):
+    """B-2530: sin placa de video quedaba elegido «OpenGL (rápido)» y se usaba el procesador sin decirlo."""
+    monkeypatch.setattr(ventana.lienzo, "gl_disponible", lambda: hay_gl)
+    vistos = []
+    monkeypatch.setattr(ur.DialogoRenderizar, "exec", lambda d: vistos.append(d) or 0)
+    ventana.dialogo_renderizar()
+    ventana.dialogo_capturar()
+    for d in vistos:
+        assert d.valores()["motor"] == ("gl" if hay_gl else "cpu")
+        assert d.motor.model().item(0).isEnabled() == hay_gl
+        assert ("No disponible: sin placa de video" in d.motor.itemText(0)) != hay_gl
