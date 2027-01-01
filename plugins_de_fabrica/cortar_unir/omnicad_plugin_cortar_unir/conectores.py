@@ -223,6 +223,8 @@ def _propio(w, d, g, forma, version):
     cortar_A, cortar_B = m._comun(grande, mitad(-1e4, 0)), m._comun(grande, mitad(0, 1e4))
     peor = max(m.voladizo_herramienta(cortar_A, True, 0.0), m.voladizo_herramienta(m.mover(cortar_B, m._girar_180_x()), True, 0.0))
     if peor > m.TOPE_VOLADIZO:
+        if version >= 2:        # B-2563: queda trabado o sin imprimir; un paso de antes se calcula como estaba
+            raise m.ErrorMotor(f"No disponible: el conector pide soporte ({peor:.0f}°).")
         avisos.append(f"El conector propio pide soporte en los bolsillos ({peor:.0f}°).")
     return Piezas(cortar_A=cortar_A, cortar_B=cortar_B, suelta=suelta, nombre="Conector", avisos=tuple(avisos),
                   radio=math.hypot(e[0], e[1]) / 2 * (w + 2 * g) / base)

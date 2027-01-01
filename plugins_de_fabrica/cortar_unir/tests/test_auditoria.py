@@ -68,3 +68,19 @@ def test_b2562_si_no_hay_lugar_dice_por_que():
     hueco = caja(10, 18, 18, x=7, z=1)
     with pytest.raises(m.ErrorMotor, match="hueco o una pared"):
         m.dividir(BRepAlgoAPI_Cut(pieza, hueco).Shape(), (0, 0, 0), (1, 0, 0), "clavija_suelta", 8, 6, 0.1, 2)
+
+
+def _pesa():
+    """Ancho en las puntas y fino en el medio: no puede entrar en su bolsillo y deja techo plano."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut
+    pesa = caja(10, 10, 20, x=300)
+    for dx in (-3.5, 3.5):
+        pesa = BRepAlgoAPI_Cut(pesa, caja(3, 10, 10, x=300 + dx, z=5)).Shape()
+    return pesa
+
+
+def test_b2563_un_conector_propio_que_pide_soporte_se_rechaza():
+    with pytest.raises(m.ErrorMotor, match="soporte"):
+        m.dividir(caja(120, 60, 40), (0, 0, 20), (0, 0, 1), "propio", 10, 6, 0.1, 1, conector=_pesa())
+    r = m.dividir(caja(120, 60, 40), (0, 0, 20), (0, 0, 1), "propio", 10, 6, 0.1, 1, conector=_pesa(), version=1)
+    assert any("soporte" in a for a in r.avisos)        # un paso de antes se calcula igual
