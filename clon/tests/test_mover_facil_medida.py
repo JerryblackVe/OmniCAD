@@ -324,3 +324,10 @@ def test_9_con_un_numero_malo_avisa_y_no_cambia_de_herramienta(abrir):
     v.acciones["mover_copiar"].trigger()
     QApplication.processEvents()
     assert v.panel is p and "Escribí un número" in p.mensaje.text() and len(v.doc.operaciones) == 2
+
+
+def test_11_una_division_escrita_sobre_el_numero_se_entiende(abrir):
+    v, _p, c = _elegida(abrir)
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    _teclear("10/4")
+    assert np.allclose(c.pos[:3], (2.5, 0, 0)), c.cartel

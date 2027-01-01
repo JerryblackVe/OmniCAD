@@ -1317,11 +1317,14 @@ class ControlMoverFacil(QObject):
             self.refrescar()
             return
         hecho = _con_que(self.juntando["a"], r)
+        adentro = self._en_agujero(self.juntando["a"], r) is not None
         self.salir_de_juntar()
         antes = self._foto()
         toca = self.tocando(meta) or (r["texto"] == "La cama" and abs(self.altura(meta)) < mf.CERCA)
         self._quedar_en_la_union(union)
         self.olvidar.start()
+        if adentro:
+            hecho, toca = "Quedó adentro del agujero", True       # entra aunque sobre juego y no toque
         self.cartel = motivo or (hecho if toca else f"{hecho}: quedaron alineadas, sin tocarse")
         self.escribir(meta)
         self.anotar(antes)
@@ -1519,7 +1522,13 @@ class ControlMoverFacil(QObject):
 
     def _leer_numero(self, texto):
         texto = sin_mm_de_mas(texto.replace("°", " deg"))
-        x = self.ctx.evaluar(texto, ANGULO if self.modo == "giro" and not self.medida_vale() else LONGITUD)
+        tipo = ANGULO if self.modo == "giro" and not self.medida_vale() else LONGITUD
+        try:
+            x = self.ctx.evaluar(texto, tipo)
+        except ErrorExpresion:
+            if not texto.endswith("mm"):
+                raise
+            x = self.ctx.evaluar(texto[:-2], tipo)          # «10/3» sobre el número marcado: «10/3 mm» no es una medida
         if not math.isfinite(x) or abs(x) > TOPE_MM:
             raise ValueError(MUY_GRANDE)
         return x

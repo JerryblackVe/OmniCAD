@@ -298,3 +298,9 @@ def test_un_canto_redondeado_no_es_un_perno(abrir):
     m = mf.matriz(c.pieza, c.pos)
     assert all(mj.por_la_pared({"pared": r}, c.pieza, m) is None for r in redondos)
     assert all(mj.por_la_pared(r, c.pieza, m) is None for r in lineas if r["texto"] == "Este borde")
+
+
+def test_en_un_agujero_con_juego_dice_que_quedo_adentro(abrir):
+    v, _p, c = _perno(abrir, r_perno=R - 0.4)
+    _llevar(v, c, CARA, BORDE)
+    assert c.cartel == "Quedó adentro del agujero", c.cartel
