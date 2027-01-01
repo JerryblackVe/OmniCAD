@@ -41,7 +41,7 @@ from ..nucleo.superficies import DIRECCION_VIEJA
 from ..restricciones import ErrorBoceto
 from ..restricciones.boceto import exigir_no_diminuta
 from . import congelado
-from .entidades import (ErrorReferencia, cambiar_refs, completar, entorno_en_componente, es_de_texto,
+from .entidades import (ErrorReferencia, cambiar_refs, completar, dependencias_de, entorno_en_componente, es_de_texto,
                         problema_perfil, resolver as resolver_ref)
 from .operaciones import (HEREDABLES, TIPOS_OPERACION, TODAS, Contexto, Cuerpo, ErrorOperacion, EstadoModelo, OpBoceto,
                           OpCongelada, OpQuitada, clase_de_paso, clase_operacion, es_tipo_plugin, exigir_nombre, operacion_desde_dict,
@@ -837,14 +837,15 @@ class Documento:
         if not self._nace_de(op, estado, suyos):
             op.pose_activo = pose
 
-    def _nace_de(self, op, estado, suyos):
+    def _nace_de(self, op, estado, suyos, deps=None):
         """True si `op` nace de geometría de los componentes `suyos` (un boceto en una cara suya, una copia…): ya se mueve
-        con ellos."""
+        con ellos. `deps`: solo esas dependencias, en vez de todas las de `op`."""
         creadores = {c.op_id for c in estado.cuerpos.values() if c.componente in suyos}
         pasos = {o.id: o for o in self.operaciones}
         vistos = set()
         # B-1150: sobre qué cuerpos corta o une (objetivo y afectados) no es de dónde nace: el paso sigue igual al componente
-        faltan = list(op.dependencias() - op._usados - _deps_objetivo(op.p.get("objetivo")) - _deps_objetivo(op.p.get("objetivos")))
+        faltan = list(deps if deps is not None else op.dependencias() - op._usados
+                      - _deps_objetivo(op.p.get("objetivo")) - _deps_objetivo(op.p.get("objetivos")))
         while faltan:
             k = faltan.pop()
             if k in vistos:
@@ -911,8 +912,12 @@ class Documento:
         aviso = {"aviso": f"«{nombres}»: queda fijo en el espacio; al accionar las uniones la pieza cambia."}
         llevan = {lleva(c.componente) for c in tocados}
         mueven = {lleva(h.componente) for h in herramientas} - {""}
+        moviles = {k for k in antes.componentes if lleva(k)}
         if not any(llevan):
-            return aviso if tocados and mueven else {}
+            # B-2506: una pieza quieta cortada «hasta» algo de una que se mueve también cambia al accionarla
+            limite = any(self._nace_de(None, antes, moviles, dependencias_de([op.p[k]]))
+                         for k in ("hasta", "hasta2") if op.p.get(k))
+            return aviso if tocados and (mueven or limite) else {}
         if not combina and not divide and len(llevan) > 1 and op.pose_activo is not None and lleva(op.activo) in llevan - {""}:
             return {}                   # B-1150: activó una de las dos a propósito y el paso sigue a esa, como antes
         comp = next(iter(llevan))
@@ -944,7 +949,7 @@ class Documento:
             if mueven - {comp} or (combina and op.p["mantener"] and op.p["operacion"] == "unir"):
                 return aviso
             # un boceto suyo que se corre solo (marco propio en el componente activo) o algo nacido de otra pieza móvil
-            otros = {k for k in antes.componentes if lleva(k)} - suyos
+            otros = moviles - suyos
             sueltos = any(isinstance(o, OpBoceto) and o.pose_activo is not None and o.p.get("marco")
                           and lleva(o.activo) and o.id in sin_correr.dependencias() for o in self.operaciones)
             if not sueltos and not self._nace_de(sin_correr, antes, otros):

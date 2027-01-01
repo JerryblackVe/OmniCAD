@@ -266,6 +266,25 @@ def test_patron_sobre_una_pieza_que_gira_avisa():
     assert _fijo(_ok(s, "rectangular_pattern", features=[_paso(s).id], x_count=2, x_spacing="6 mm"))
 
 
+# ------------------------------------------------------------ B-2506: cortar una pieza quieta «hasta» una que se mueve
+@pytest.mark.parametrize("clave", ["hasta", "hasta2"])
+def test_cortar_una_pieza_fija_hasta_una_cara_que_se_mueve_avisa(clave):
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [6, 6], "corner2": [9, 9]}])
+    cara = _ok(s, "find_faces", body="porta", selector="<Z")["result"]["faces"][0]["id"]
+    args = dict(extent="to_object", to=cara) if clave == "hasta" else dict(
+        distance=2, direction="two_sides", side2_extent="to_object", side2_to=cara)
+    assert _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, operation="cut", target=["base"], **args))
+
+
+def test_cortar_una_pieza_fija_hasta_su_propia_cara_no_avisa():
+    s = _mecanismo()
+    _ok(s, "sketch_from_spec", plane="XY", entities=[{"type": "rectangle", "corner1": [6, 6], "corner2": [9, 9]}])
+    cara = _ok(s, "find_faces", body="base", selector=">Z")["result"]["faces"][0]["id"]
+    assert not _fijo(_ok(s, "extrude", sketch=_paso(s).nombre, extent="to_object", to=cara, operation="cut",
+                         target=["base"]))
+
+
 # ------------------------------------------------------------ B-2501 a B-2503: lo que no pasa por `aplicar_resultado`
 def _volumenes(s):
     """Volumen de cada cuerpo, en tres posiciones de la unión."""
