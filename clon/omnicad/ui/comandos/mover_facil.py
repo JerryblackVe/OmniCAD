@@ -135,7 +135,9 @@ class MoverFacil(Comando):
         c = self.control
         if c is None or c.pieza is None:
             return
-        pos = self._leer(v)
+        if not c.aplicar_lo_escrito():      # «Aceptar» con el número a medio escribir
+            raise ErrorComando(c.cartel)
+        pos = self._leer(v)                  # `v` es la de la tarjeta: ya tiene lo aplicado
         unir = v.get("unir")
         antes = set(ctx.doc.estado_en(ctx.doc.marcador).cuerpos)
         ident = c.pieza.id

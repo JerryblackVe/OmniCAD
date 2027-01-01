@@ -13,7 +13,7 @@ from collections.abc import Sequence
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, QTimer, Qt
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPolygonF
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMenu, QToolButton, QWidget
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 
 from ..nucleo import consultas
@@ -771,6 +771,8 @@ class ControlMoverFacil(QObject):
 
     def otro_eje(self):
         """La esquina tocada gira sobre el eje que sigue."""
+        if not self.aplicar_lo_escrito():
+            return
         if self.parte is None or not self.parte.get("otro"):
             return
         self.parte["eje"] = EJES[(int(np.argmax(np.abs(self.parte["eje"]))) + 1) % 3]
@@ -854,6 +856,8 @@ class ControlMoverFacil(QObject):
         return None, "no toca ninguna otra pieza"
 
     def unir(self):
+        if not self.aplicar_lo_escrito():
+            return
         otra, _motivo = self.para_unir()
         if otra is None:
             return
@@ -874,6 +878,8 @@ class ControlMoverFacil(QObject):
         esa es tu parte y falta solo el destino."""
         if not si or self.pieza is None:
             return self.salir_de_juntar()
+        if not self.aplicar_lo_escrito():
+            return self.boton_juntar.setChecked(False)
         a = None if self.parte is None else _puesta(self.parte["r"], mf.matriz(self.pieza, self.pos))
         self.tocar_parte(None)
         self.juntando, self.previa, self.marca = {"a": a}, None, None
@@ -1427,7 +1433,17 @@ class ControlMoverFacil(QObject):
         if clave is None or not self.historia or self.historia[-1].get("clave") != clave:
             self.historia.append(antes | {"clave": clave})
 
+    def aplicar_lo_escrito(self):
+        """Un número a medio escribir vale aunque no se apriete Enter: antes de otro gesto o de aceptar se aplica. False
+        si no sirve (ya lo dice el cartel): ahí no se sigue."""
+        if not any(c.isModified() for c in self.cajas):
+            return True
+        return self._enter_en_la_medida()
+
     def gesto(self, hacer, *a):
+        if hacer != self.escribir_medida and not self.aplicar_lo_escrito():
+            self.boton_copiar.setChecked(self.copiar)
+            return False
         antes = self._foto()
         self.olvidar.start()
         r = hacer(*a)
@@ -1459,6 +1475,8 @@ class ControlMoverFacil(QObject):
         self.escribir(self.inicio["pos"])
 
     def desde_el_centro(self):
+        if not self.aplicar_lo_escrito():
+            return
         self.tocar_parte(None)
         self.union, self.eje_giro, self.cartel = None, 2, "Gira desde el centro"
         self.refrescar()
@@ -2158,6 +2176,8 @@ class ControlMoverFacil(QObject):
         return "pieza", (golpe[0], self.parte_bajo(pos, self.preparar(golpe[0]), [golpe[0]], None), golpe[1])
 
     def apretar(self, pos, mods=Qt.NoModifier):
+        if not self.aplicar_lo_escrito():
+            return True
         self.medida = None                  # otro gesto: la medida de antes se va
         for caja in self.cajas:
             caja.setModified(False)
@@ -2417,6 +2437,10 @@ class ControlMoverFacil(QObject):
                 if tecla == Qt.Key_Delete and t == QEvent.ShortcutOverride:
                     e.ignore()              # «Suprimir» es de la app, no del número
                     return True
+        # se va a escribir en la tarjeta: lo de acá vale (la tarjeta se lee entera y lo pisaba)
+        if (t == QEvent.FocusOut and isinstance(destino := QApplication.focusWidget(), QLineEdit)
+                and self.panel.isAncestorOf(destino)):
+            self.aplicar_lo_escrito()
         if t in (QEvent.FocusIn, QEvent.MouseButtonRelease):
             # después del clic, que si no deja el cursor en el medio y lo escrito se pega al número que había
             QTimer.singleShot(0, lambda: self._marcar(caja) if self.visor is not None and not caja.isModified() else None)

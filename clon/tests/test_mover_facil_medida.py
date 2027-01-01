@@ -5,9 +5,11 @@ abierto el número y en diagonal hay una flecha para subir y bajar. Con mouse y 
 import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
-from PySide6.QtGui import QPolygonF
+from PySide6.QtGui import QColor, QPolygonF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
+
+from omnicad.ui import temas
 
 from test_mover_facil import PIEZA, _arrastrar, _iso, _mouse, _toque, abrir  # noqa: F401
 
@@ -204,3 +206,69 @@ def test_5_el_numero_del_giro_va_pegado_al_disco(abrir, letra):
         if c.flecha:
             assert not QRectF(c.flecha[1], c.flecha[0]).normalized().adjusted(-13, -13, 13, 13).intersects(caja), vista
         _toque(v, QPointF(30, v.visor.height() - 30))                  # afuera: se va el asa
+
+
+def _soltada_y_escrita(abrir, texto="30"):
+    """Arrastrada 21 mm y con `texto` escrito en el número, sin Enter."""
+    v, p, c = _elegida(abrir)
+    v.activateWindow()
+    _tirar(v, (83, 3, 15), (0, 21, 0))
+    _teclear(texto, None)
+    assert c.caja_medida.isModified() and np.allclose(c.pos[:3], (0, 21, 0))
+    return v, p, c
+
+
+def _apretar_boton(boton):
+    QTest.mouseClick(boton, Qt.LeftButton)
+    QApplication.processEvents()
+
+
+def test_7_aceptar_con_el_mouse_guarda_lo_escrito_sin_enter(abrir):
+    v, p, _c = _soltada_y_escrita(abrir)
+    _apretar_boton(p.boton_ok)
+    assert v.panel is None and v.doc.operaciones[-1].p["dy"] == "30 mm"
+
+
+def test_7_aceptar_con_un_numero_malo_avisa_y_no_cierra(abrir):
+    v, p, c = _soltada_y_escrita(abrir, "hola")
+    _apretar_boton(p.boton_ok)
+    assert v.panel is p and "Escribí un número" in p.mensaje.text() and len(v.doc.operaciones) == 2
+    assert np.allclose(c.pos[:3], (0, 21, 0))
+
+
+@pytest.mark.parametrize("como", ["tocar afuera", "otro arrastre", "Girar 90"])
+def test_7_lo_escrito_vale_antes_de_otro_gesto(abrir, como):
+    v, _p, c = _soltada_y_escrita(abrir)
+    if como == "Girar 90":
+        _apretar_boton(c.boton_girar)
+        assert np.allclose(c.pos[1], 30) and c.pos[5] == pytest.approx(90)
+    elif como == "tocar afuera":
+        _toque(v, QPointF(30, v.visor.height() - 30))
+        assert np.allclose(c.pos[:3], (0, 30, 0))
+    else:
+        _tirar(v, (83, 33, 15), (10, 0, 0))
+        assert np.allclose(c.pos[:3], (10, 30, 0), atol=0.6), c.pos
+
+
+def test_7_con_un_numero_malo_otro_gesto_no_lo_pisa(abrir):
+    v, _p, c = _soltada_y_escrita(abrir, "hola")
+    _apretar_boton(c.boton_girar)
+    _toque(v, QPointF(30, v.visor.height() - 30))
+    assert "Escribí un número" in c.cartel and c.caja_medida.text().startswith("hola") and c.pos[5] == 0
+
+
+def test_7_pasar_a_la_tarjeta_aplica_lo_escrito(abrir):
+    v, p, c = _soltada_y_escrita(abrir)
+    p.widgets["dx"].setFocus(Qt.MouseFocusReason)
+    QApplication.processEvents()
+    assert np.allclose(c.pos[:3], (0, 30, 0)) and p.widgets["dy"].text() == "30 mm"
+
+
+def test_7_el_numero_marcado_se_ve_marcado(abrir):
+    v, _p, c = _elegida(abrir)
+    v.activateWindow()
+    _tirar(v, (83, 3, 15), (25, 0, 0))
+    assert c.caja_medida.selectedText() == "25"
+    foto = c.caja_medida.grab().toImage()
+    marca = QColor(temas.color("boton_primario")).rgb()
+    assert sum(foto.pixel(x, y) == marca for x in range(foto.width()) for y in range(foto.height())) > 40
