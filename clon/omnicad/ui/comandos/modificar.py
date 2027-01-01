@@ -1152,6 +1152,10 @@ class MoverCopiar(Comando):
         resto = [h for h in seleccion if h.get("tipo") not in ("cara", "arista", "vertice")]
         return resto + _hits_cuerpos([c for c in dict.fromkeys(piezas) if c in ctx.estado.cuerpos and c not in ya], ctx.estado)
 
+    def al_cambiar(self, panel, clave):
+        if clave == "objeto":
+            panel._pintar_filas()          # el botón vacío dice qué se elige en ese modo («Elegir componente»)
+
     def al_elegir(self, panel, clave):
         """P-709: en «Punto a posición» la posición nace donde está el punto elegido, no en 0, 0, 0 (se iba al origen)."""
         v = panel.valores
