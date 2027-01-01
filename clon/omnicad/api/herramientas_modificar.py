@@ -276,41 +276,53 @@ _DIRECCION_VACIADO = {"inside": "interior", "outside": "exterior", "both": "ambo
 
 @herramienta("shell", "solido", "Vacía un cuerpo dejando paredes de un espesor dado; las caras elegidas se quitan "
              "(quedan abiertas). " + _ELEGIR.format(ej=">Z", que="faces", id="Cuerpo1/F6") + _PERSISTENTE +
-             "direction: inside (las paredes quedan hacia adentro: el cuerpo no crece), outside (hacia afuera) o both. "
-             "Con faces=[] (lista vacía) el cuerpo queda hueco y cerrado. Si el espesor es igual o mayor que el radio de un "
-             "empalme de las caras vaciadas, el kernel no puede (radio interior cero o negativo): OPERATION_FAILED. "
-             "En algunas caras B-spline el vaciado hacia afuera no se puede calcular: el error indica cómo armar "
-             "dos solevaciones y restarlas. thickness acepta número (mm) o expresión.",
+             "direction: inside (el cuerpo no crece), outside o both. "
+             "Con faces=[] queda hueco y cerrado. Con body en lista, "
+             "faces vale en cada cuerpo. Si el espesor es igual o mayor que el radio de un "
+             "empalme de las caras vaciadas, no sale: OPERATION_FAILED. "
+             "En algunas caras B-spline outside no sale: el error dice cómo armarlo "
+             "con dos solevaciones.",
              modifica=True)
-def shell(sesion, body: str, faces: Elementos, thickness: Expr = "", direction: Literal["inside", "outside", "both"] = "inside",
+def shell(sesion, body: str | list[str], faces: Elementos, thickness: Expr = "", direction: Literal["inside", "outside", "both"] = "inside",
           tangent_chain: bool = True, outside_thickness: Expr | None = None,
           corners: Literal["sharp", "rounded"] = "sharp"):
     """
-    body: id o nombre del cuerpo a vaciar.
+    body: cuerpo a vaciar (id o nombre) o lista de cuerpos.
     faces: caras a quitar: selector (">Z" = la tapa), id de find_faces ("Cuerpo1/F6") o lista; [] = hueco cerrado.
-    thickness: espesor de pared en mm (número o expresión con parámetros); es el interior, y también el exterior si no se da outside_thickness; vacío = el de la regla de plástico del componente (Fusion: la regla da Thickness y lo usa Shell).
+    thickness: espesor de pared en mm (número o expresión con parámetros); es el interior, y también el exterior si no se da outside_thickness; vacío = el de la regla de plástico del componente.
     direction: "inside", "outside" o "both".
-    tangent_chain: true (por defecto) quita también las caras tangentes encadenadas a las elegidas; si la cadena se lleva casi todo el cuerpo y así no sale, quita solo las elegidas y avisa.
+    tangent_chain: true quita también las caras tangentes encadenadas a las elegidas; si la cadena se lleva casi todo el cuerpo y así no sale, quita solo las elegidas y avisa.
     outside_thickness: espesor exterior en mm distinto del interior (con direction=both u outside); vacío = el mismo que thickness.
     corners: "sharp" (desfase afilado, por defecto) o "rounded" (desfase redondeado en las esquinas).
     """
     _numero_positivo(thickness, "thickness")
     if outside_thickness is not None:
         _numero_positivo(outside_thickness, "outside_thickness")
-    cuerpo = sl.cuerpo_objetivo(sesion, body)
-    refs, elegidos = _refs(sesion, faces, "cara", cuerpo.id, permitir_vacio=True)
-    ajenas = {c.id for c, _ in elegidos} - {cuerpo.id}
+    pedidos = [body] if isinstance(body, str) else list(body)
+    if not pedidos:
+        raise error("INVALID_ARGUMENTS", "Elegí al menos un cuerpo en body.")
+    cuerpos = {c.id: c for c in (sl.cuerpo_objetivo(sesion, b) for b in pedidos)}
+    elegidos = {}                  # (cuerpo, cara) sin repetir: un id sale igual al evaluarlo sobre cada cuerpo
+    for cid in cuerpos:
+        for c, e in sl.elegir(sesion, faces, "cara", cid, permitir_vacio=True):
+            elegidos[c.id, e.i] = (c, e)
+    elegidos = list(elegidos.values())
+    refs = [sl.referencia(c, e) for c, e in elegidos]
+    ajenas = {c.id for c, _ in elegidos} - set(cuerpos)
     if ajenas:
         raise error("INVALID_ARGUMENTS", f"Las caras elegidas son de otro cuerpo ({', '.join(sorted(ajenas))}), no de "
-                    f"«{sesion.nombre_cuerpo(cuerpo)}».")
+                    f"{', '.join(f'«{sesion.nombre_cuerpo(c)}»' for c in cuerpos.values())}.")
+    sin_caras = [cid for cid in cuerpos if cid not in {c.id for c, _ in elegidos}]      # huecos cerrados
     espesor = texto_expr(thickness)
     doc = sesion.doc
-    op = OpVaciado(doc.nuevo_id(), nombre_nuevo(doc, "Vaciado", OpVaciado), caras=refs, cuerpos=[] if refs else [cuerpo.id],
+    op = OpVaciado(doc.nuevo_id(), nombre_nuevo(doc, "Vaciado", OpVaciado), caras=refs, cuerpos=sin_caras,
                    espesor_interior=espesor,
                    espesor_exterior=espesor if outside_thickness is None else texto_expr(outside_thickness),
                    direccion=_DIRECCION_VACIADO[direction], tangente=bool(tangent_chain),
                    tipo="afilado" if corners == "sharp" else "redondeado")
-    return _informe(_agregar(sesion, op), elegidos, "faces_removed")
+    res = _informe(_agregar(sesion, op), elegidos, "faces_removed")
+    res["bodies_affected"] = sorted(cuerpos)
+    return res
 
 
 @herramienta("remove_fillets", "solido",

@@ -23,7 +23,6 @@ from .visor_mover import con_mover
 
 CAMAS = (180, 220, 256, 300)
 _TOPE_ORDEN_S = 20.0     # s como máximo para calcular el orden de armado
-_AREA_FINA = 40.0       # mm² de pared fina a partir de los que se avisa
 _LOGO = Path(__file__).resolve().parents[1] / "recursos" / "omnicad.svg"
 
 _PLANTILLA = r"""<!DOCTYPE html>
@@ -331,8 +330,7 @@ def _revisar_piezas(piezas, cuerpos, dibujos, espesor_minimo, tope_s):
             except Exception:  # noqa: BLE001 — una forma rara no puede impedir que se arme la página
                 pass
         puntos = informe["puntos_finos"] if informe else np.zeros((0, 3))
-        # unas pocas muestras sueltas son filos o crestas de rosca, no una pared: hace falta un área que se note
-        fina = bool(informe) and len(puntos) > 3 and len(puntos) / informe["muestras"] * informe["area"] >= _AREA_FINA
+        fina = bool(informe) and rv.pared_con_area(len(puntos), informe["muestras"], informe["area"])
         finos.append((fina, float(np.median(informe["espesores_finos"])) if fina else None))
         cerrados.append(informe["cerrado"] if informe else True)
         if fina:

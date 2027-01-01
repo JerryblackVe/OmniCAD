@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · B-2483, B-2480, B-2498, B-2500, MCP-91.** Filos y crestas de rosca no son pared fina (`revision.pared_con_area`); un campo de plugin puede llamarse «nombre» (`sdk.admitir_campos`); centro de la bobina con expresiones; `pivot` en animaciones; `shell` con varios cuerpos. Textos de herramientas recortados: tope del Asistente sin subir. Sin ventana ni Windows.
 - **2027-01-01 · B-2513 y B-2510.** Un corte que vuelve sin cortar se detecta y se reintenta (`geometria._corte_sin_cortar`; en Linux se simula); la prueba previa del empalme cubre las aristas a mano. test_b2513, test_b2510; 448 archivos, 9946 verdes. Sin Windows.
 - **2027-01-01 · B-2607.** El boceto en una cara de una pieza móvil gira con ella (`OpBoceto.plano`, test_corte_tras_union.py). Sin ventana ni Multitransformar. Alta B-2609.
 - **2027-01-01 · B-2564.** Trace PRO 1.4.5: «Solo trazo» separa los cruces de 2x2 (`lineas._uniones`); 923 entidades → 7. Sin ventana ni Windows. Altas B-2608, B-2610, P-740 a P-742.

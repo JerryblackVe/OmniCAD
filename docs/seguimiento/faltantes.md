@@ -45,7 +45,7 @@ Abierto 24 · Parcial 6 · Sin verificar 2.
 
 ## Hallazgos de pruebas de uso
 
-Abierto 8 · Parcial 5 · Sin verificar 1 (recontado con las altas H-127, H-128 y MCP-91).
+Abierto 7 · Parcial 5 · Sin verificar 1 (2027-01-01: sale MCP-91).
 
 | ID | Nivel | Qué | Estado | Dificultad | Queda | Evidencia | Verificado |
 |---|---|---|---|---|---|---|---|
@@ -58,7 +58,6 @@ Abierto 8 · Parcial 5 · Sin verificar 1 (recontado con las altas H-127, H-128 
 | H-76 | 3 | Exportar STEP y OBJ con colores de cuerpos y caras | Abierto | Media | Confirmar STEP en Fusion y exportar colores en ambos formatos. | clon/omnicad/nucleo/intercambio.py; clon/omnicad/io_archivos/exportar.py | 2026-11-05 |
 | H-127 | 2 | Dividir cuerpo: varias herramientas en un paso (la etiqueta dice «Herramientas de división» y toma una sola) | Abierto | Media | Aceptar varios planos, caras o cuerpos en la tarjeta y en `split_body` | `clon/omnicad/ui/comandos/modificar.py:874`; `docs/auditorias/modificar_2026-12-31.md` | 2026-12-31 |
 | H-128 | 2 | Dividir cuerpo: una línea o curva de boceto como herramienta | Abierto | Media | Aceptar curvas de boceto (se extienden en la normal del boceto) | `clon/omnicad/ui/comandos/modificar.py:874`; `docs/auditorias/modificar_2026-12-31.md` | 2026-12-31 |
-| MCP-91 | 2 | `shell` toma un solo cuerpo por llamada; la tarjeta Vaciado deja elegir varios en un paso | Abierto | Baja | Aceptar una lista de cuerpos | `clon/omnicad/api/herramientas_modificar.py:285`; `docs/auditorias/modificar_2026-12-31.md` | 2026-12-31 |
 
 ## Boceto (auditoría contra la ayuda de Fusion, 2026-10-23)
 

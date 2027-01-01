@@ -2918,7 +2918,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `taper_angle` (número o expresión; opcional, por defecto `0`): conicidad en grados (número o expresión): positivo ensancha hacia el final, negativo estrecha; 0 = recto.
   - `target` (texto o lista de texto o null; opcional, por defecto `null`): cuerpo(s) afectados por join, cut, intersect o auto (id o nombre); vacío = los sólidos visibles que toca (join: sin los que solo se apoyan).
   - `distance2` (número o expresión; opcional, por defecto `null`): distancia del segundo lado con direction="two_sides"; vacío = igual a distance.
-  - `reverse` (true/false; opcional, por defecto `null`): true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante va hacia el lado que tiene material, como Fusion).
+  - `reverse` (true/false; opcional, por defecto `null`): true para extruir hacia el lado contrario de la normal del plano. Vacío = automático: un cut entra al material (sobre una cara, o con faces como único perfil, va contra la normal exterior; en un boceto flotante va hacia el lado que tiene material).
   - `faces` (texto o lista de texto o null; opcional, por defecto `null`): caras planas (selector o id de find_faces, o lista) usadas como perfil, solas o junto con los perfiles de boceto; tienen que ser coplanares. Con solo una cara: join la empuja hacia afuera; cut, hacia adentro (ver reverse).
   - `thin` (true/false; opcional, por defecto `false`): true = extrusión delgada (pared de wall_thickness), no sólida.
   - `wall_thickness` (número o expresión; opcional, por defecto `null`): espesor de la pared en mm (número o expresión); solo con thin. Vacío = el de la regla de plástico del componente (1 mm sin regla).
@@ -2939,7 +2939,7 @@ Extruye perfiles coplanares de uno (sketch y profile) o varios bocetos (profiles
   - `side2_to` (texto; opcional, por defecto `null`): cara (selector o id), plano o cuerpo límite del lado 2; obligatorio con side2_extent=to_object. Usa to_mode y to_offset.
   - `profiles` (lista de objeto o null; opcional, por defecto `null`): lista de perfiles coplanares, p. ej. [{"sketch": "A", "profile": 0}, {"sketch": "B", "profile": "all"}]. sketch es id o nombre y profile usa las opciones de profile (0 por defecto). Sin sketch, profile ni open_curves externos.
   - `face_shape` ("curved" | "flat"; opcional, por defecto `"curved"`): sobre cara curva: "curved" (envuelve el perfil) o "flat" (frente plano y lados paralelos; join o cut, una distancia).
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
 - CLI: `omnicad call extrude --doc pieza.omnicad`
 
 ### `revolve`
@@ -2962,7 +2962,7 @@ Revoluciona perfiles de un boceto alrededor de un eje. axis: 'sketch_x' o 'sketc
   - `to_object` (texto o objeto o lista de número o null; opcional, por defecto `null`): vértice ([x, y, z] o selector), plano (XY/XZ/YZ o de construcción), cara plana (selector o id) o cuerpo (id o nombre) hasta donde gira el perfil; reemplaza a angle.
   - `project_axis` (true/false; opcional, por defecto `true`): true proyecta el eje al plano del perfil (como el panel de Fusion, que lo trae encendido); false lo deja donde está.
   - `to_object2` (texto o objeto o lista de número o null; opcional, por defecto `null`): con to_object y direction=two_sides, el objeto hasta donde gira el otro lado (mismos tipos que to_object).
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
 - CLI: `omnicad call revolve --doc pieza.omnicad`
 
 ### `sweep`
@@ -2993,7 +2993,7 @@ Barre un perfil a lo largo de una ruta de otro boceto (o del mismo). La ruta es 
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de path_edges y a cada curva de path_sketch las que le siguen tangentemente (Chain Selection).
   - `extent` ("perpendicular" | "full"; opcional, por defecto `"perpendicular"`): con rail_sketch: perpendicular (termina en un plano perpendicular a la ruta) o full (path_distance sobre la ruta y rail_distance sobre el carril); sin carril se ignora.
   - `rail_distance` (número o expresión; opcional, por defecto `1`): con extent=full, fracción del carril que se usa, de 0 (sin incluir) a 1; sin carril se ignora.
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
 - CLI: `omnicad call sweep --doc pieza.omnicad`
 
 ### `loft`
@@ -3017,7 +3017,7 @@ Solevación: un sólido que pasa por los perfiles de varios bocetos, en el orden
   - `merge_tangent_edges` (true/false; opcional, por defecto `false`): true une las caras tangentes (Tangent Edges › Merge), también las de aristas tangentes de los perfiles (misma cantidad en cada uno; con center_line, proporcionales).
   - `section_conditions` (objeto; opcional, por defecto `null`): condiciones direction en secciones intermedias: {"2": {"type": "direction", "angle": 60}} (el número es la posición de la sección, 1 = la primera; no vale tangent).
   - `chain` (true/false; opcional, por defecto `false`): true suma a cada arista de sections las que le siguen tangentes (Chain Selection).
-  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo creado (vacío = el automático «CuerpoN»); solo si el paso crea un cuerpo nuevo.
+  - `name` (texto; opcional, por defecto `null`): nombre del cuerpo nuevo (vacío = «CuerpoN»).
 - CLI: `omnicad call loft --doc pieza.omnicad`
 
 ### `create_box`
@@ -3446,15 +3446,15 @@ Achaflana aristas: distancia igual en las dos caras (por defecto), dos distancia
 
 ### `shell`
 
-Vacía un cuerpo dejando paredes de un espesor dado; las caras elegidas se quitan (quedan abiertas). Se elige con un selector estilo CadQuery (p. ej. '>Z'; get_guide topic=selectores), con ids de find_faces (p. ej. 'Cuerpo1/F6', válidos hasta el próximo cambio del documento) o con una lista de ambos. Guarda referencias persistentes: sobrevive a un cambio de parámetros del modelo. direction: inside (las paredes quedan hacia adentro: el cuerpo no crece), outside (hacia afuera) o both. Con faces=[] (lista vacía) el cuerpo queda hueco y cerrado. Si el espesor es igual o mayor que el radio de un empalme de las caras vaciadas, el kernel no puede (radio interior cero o negativo): OPERATION_FAILED. En algunas caras B-spline el vaciado hacia afuera no se puede calcular: el error indica cómo armar dos solevaciones y restarlas. thickness acepta número (mm) o expresión.
+Vacía un cuerpo dejando paredes de un espesor dado; las caras elegidas se quitan (quedan abiertas). Se elige con un selector estilo CadQuery (p. ej. '>Z'; get_guide topic=selectores), con ids de find_faces (p. ej. 'Cuerpo1/F6', válidos hasta el próximo cambio del documento) o con una lista de ambos. Guarda referencias persistentes: sobrevive a un cambio de parámetros del modelo. direction: inside (el cuerpo no crece), outside o both. Con faces=[] queda hueco y cerrado. Con body en lista, faces vale en cada cuerpo. Si el espesor es igual o mayor que el radio de un empalme de las caras vaciadas, no sale: OPERATION_FAILED. En algunas caras B-spline outside no sale: el error dice cómo armarlo con dos solevaciones.
 
 - Modifica el documento: sí, es un paso de deshacer.
 - Parámetros:
-  - `body` (texto; obligatorio): id o nombre del cuerpo a vaciar.
+  - `body` (texto o lista de texto; obligatorio): cuerpo a vaciar (id o nombre) o lista de cuerpos.
   - `faces` (texto o lista de texto; obligatorio): caras a quitar: selector (">Z" = la tapa), id de find_faces ("Cuerpo1/F6") o lista; [] = hueco cerrado.
-  - `thickness` (número o expresión; opcional, por defecto `""`): espesor de pared en mm (número o expresión con parámetros); es el interior, y también el exterior si no se da outside_thickness; vacío = el de la regla de plástico del componente (Fusion: la regla da Thickness y lo usa Shell).
+  - `thickness` (número o expresión; opcional, por defecto `""`): espesor de pared en mm (número o expresión con parámetros); es el interior, y también el exterior si no se da outside_thickness; vacío = el de la regla de plástico del componente.
   - `direction` ("inside" | "outside" | "both"; opcional, por defecto `"inside"`): "inside", "outside" o "both".
-  - `tangent_chain` (true/false; opcional, por defecto `true`): true (por defecto) quita también las caras tangentes encadenadas a las elegidas; si la cadena se lleva casi todo el cuerpo y así no sale, quita solo las elegidas y avisa.
+  - `tangent_chain` (true/false; opcional, por defecto `true`): true quita también las caras tangentes encadenadas a las elegidas; si la cadena se lleva casi todo el cuerpo y así no sale, quita solo las elegidas y avisa.
   - `outside_thickness` (número o expresión; opcional, por defecto `null`): espesor exterior en mm distinto del interior (con direction=both u outside); vacío = el mismo que thickness.
   - `corners` ("sharp" | "rounded"; opcional, por defecto `"sharp"`): "sharp" (desfase afilado, por defecto) o "rounded" (desfase redondeado en las esquinas).
 - CLI: `omnicad call shell --doc pieza.omnicad body=… faces=…`
@@ -3895,7 +3895,7 @@ Crea una bobina o espiral con las opciones del comando Bobina.
   - `operation` ("new_body" | "join" | "cut" | "intersect"; opcional, por defecto `"new_body"`): new_body, join, cut o intersect.
   - `target` (texto o lista de texto o null; opcional, por defecto `null`): cuerpos afectados por la booleana, por nombre o id; vacío = automático.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan selectores del plano o del centro.
-  - `center_point` (lista de número o null; opcional, por defecto `null`): [x, y, z] del centro en mm, cuando no es un punto del modelo (el clic sobre el plano); gana sobre el origen del plano.
+  - `center_point` (lista de número o expresión o null; opcional, por defecto `null`): [x, y, z] del centro en mm (números o expresiones), cuando no es un punto del modelo (el clic sobre el plano); gana sobre el origen del plano.
 - CLI: `omnicad call create_coil --doc pieza.omnicad`
 
 ### `create_pipe`
@@ -4544,7 +4544,7 @@ Crea una superficie con forma de bobina o espiral (Fusion: Surface › Coil).
   - `position` ("on" | "inside" | "outside"; opcional, por defecto `"on"`): sección on (sobre el diámetro), inside (dentro) u outside (fuera).
   - `clockwise` (true/false; opcional, por defecto `false`): true invierte el sentido de giro.
   - `plane` (texto o objeto; opcional, por defecto `"XY"`): plano XY/XZ/YZ, plano de construcción o cara plana.
-  - `center_point` (lista de número o null; opcional, por defecto `null`): [x, y, z] del centro en mm; vacío = el origen del plano.
+  - `center_point` (lista de número o expresión o null; opcional, por defecto `null`): [x, y, z] del centro en mm (números o expresiones); vacío = el origen del plano.
   - `body` (texto; opcional, por defecto `null`): cuerpo donde se evalúan los selectores.
 - CLI: `omnicad call create_surface_coil --doc pieza.omnicad`
 
@@ -6152,6 +6152,7 @@ Agrega una acción al guion gráfico: transform (mover y girar componentes), res
   - `visible` (true/false; opcional, por defecto `false`): true muestra, false oculta (solo visibility); con duration > 0 se desvanece.
   - `start` (número; opcional, por defecto `0.0`): instante en que empieza la acción, en segundos.
   - `duration` (número; opcional, por defecto `1.0`): cuánto dura, en segundos (0 = instantáneo).
+  - `pivot` (lista de número o null; opcional, por defecto `null`): [x, y, z] en mm del punto de giro al empezar la acción; vacío = el centro de sus cajas (solo transform).
 - CLI: `omnicad call add_animation_action --doc pieza.omnicad`
 
 ### `edit_animation_action`
@@ -6169,6 +6170,7 @@ Edita una acción del guion gráfico: moverla o estirar su barra (start, duratio
   - `visible` (true/false; opcional, por defecto `null`): true muestra, false oculta (solo acciones visibility).
   - `text` (texto; opcional, por defecto `null`): texto nuevo (solo anotaciones).
   - `camera` (objeto; opcional, por defecto `null`): cámara nueva, {"R", "objetivo", "distancia", "fov"} (solo acciones vista).
+  - `pivot` (lista de número o null; opcional, por defecto `null`): [x, y, z] en mm del punto por el que gira (solo acciones transform); [] = el centro de sus cajas.
 - CLI: `omnicad call edit_animation_action --doc pieza.omnicad`
 
 ### `delete_animation_action`

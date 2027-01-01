@@ -372,6 +372,8 @@ def _atender(op, m):
     if op == "metodo_op":
         clase = CLASES[m["k"]]
         p = _recibir(m["p"])
+        from .sdk import admitir_campos
+        admitir_campos(clase)
         paso = clase(m["paso_id"], m["nombre"], m["suprimida"], **p)
         PREFERENCIAS.update(_recibir(m["prefs"]))
         return _enviar(getattr(paso, m["metodo"])(*_recibir(m["a"])))

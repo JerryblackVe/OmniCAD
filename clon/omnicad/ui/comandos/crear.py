@@ -1293,12 +1293,21 @@ class Bobina(Comando):
 
     def construir(self, v, ctx):
         ctx.evaluar(v["diametro"])
-        return self.crear_op(OpBobina, v, ctx, plano=ref1(v, "plano"), centro=ref1(v, "centro"), centro_xyz=self._clic(v), objetivos=objetivos(v),
+        clic = self._clic(v)
+        antes = ctx.op.p.get("centro_xyz") if ctx.op is not None else None
+        escritas = any(isinstance(x, str) for x in antes or ())
+        if escritas and (clic is None or OpBobina.punto_clic(antes, ctx.evaluar) == clic):
+            clic = antes                # B-2498: sin otro clic, quedan las expresiones escritas
+        return self.crear_op(OpBobina, v, ctx, plano=ref1(v, "plano"), centro=ref1(v, "centro"), centro_xyz=clic, objetivos=objetivos(v),
                              **{k: v[k] for k in ("diametro", "tipo", "revoluciones", "altura", "paso", "angulo",
                                                   "seccion", "tamano", "posicion", "horario", "girar", "operacion")})
 
     def desde_op(self, op, ctx):
-        plano = [dict(h, punto=op.p["centro_xyz"]) if op.p.get("centro_xyz") else h for h in _h1(op.p["plano"], ctx.estado)]
+        try:
+            punto = OpBobina.punto_clic(op.p.get("centro_xyz"), ctx.evaluar)
+        except Exception:               # noqa: BLE001 — una expresión rota no puede impedir abrir el paso para arreglarlo
+            punto = None
+        plano = [dict(h, punto=punto) if punto else h for h in _h1(op.p["plano"], ctx.estado)]
         return _con_objetivos(op, ctx, dict(op.p, plano=plano, centro=_h1(op.p["centro"], ctx.estado)))
 
 
