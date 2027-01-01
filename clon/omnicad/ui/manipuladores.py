@@ -1504,7 +1504,7 @@ class Triada(Manipulador):
         self.imanes = [np.asarray(p, float) for p in imanes]      # P-453: puntos de otros cuerpos a los que se engancha el centro
         self._iman_actual = None
         self.freno = None          # P-706: (caja de lo que se mueve sin correr, cajas de los demás); lo pone Mover
-        self.frenados = ()         # campos que quedaron justo en el contacto: los saltos no los redondean
+        self.frenados = ()         # campos que quedaron justo en un contacto o un imán: los saltos no los redondean
         self.compacta = compacta
         # largo, desde dónde arranca la flecha y dónde van los cuadraditos (fracciones del largo), punta, radio de la esfera
         self.largo, self.desde, self.cuadro, self.punta, self.r_esfera = (
@@ -1652,6 +1652,7 @@ class Triada(Manipulador):
             con_iman = np.where(np.isin(np.arange(3), ejes), con_iman, delta)
             if ctrl or self.freno is None or not self._mete(self.ejes.T @ (v0 + con_iman)):
                 self._iman_actual = c + self.ejes.T @ con_iman
+                self.frenados = tuple(self.claves[k] for k in ejes)      # lo enganchado es exacto: sin saltos encima
                 return con_iman
         return delta
 
