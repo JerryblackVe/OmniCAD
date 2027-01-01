@@ -51,7 +51,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Tarjetas:** con Tab se llega desde la vista hasta «Aceptar».
 - **Patrones PRO:** un paso que creó varios cuerpos se repite cuerpo por cuerpo; «unir» junta las copias con la original; repetir un plano ya no deja una hoja al exportar; el aviso de copias que se tocan cuenta la original.
 - **Plugins:** un aviso que impide aceptar se ve en rojo, y al elegir puntos con la vista previa a la vista ya no aparece «La pieza cambió».
-- **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío.
+- **Mover/copiar:** avisa el choque desde la primera vez que soltás una flecha; en pantallas chicas la tarjeta ya no sale cortada; «Apoyar en el plano» pide elegir la pieza en vez de guardar un paso vacío. Arrastrar una pieza con muchos agujeros o una malla grande ya no se traba; las flechas del teclado mueven todas las veces; toma la pieza de la cara o arista ya elegida; las caras y las curvas de boceto también se arrastran con flechas; lo enganchado a un punto queda justo ahí; aceptar sin mover nada no deja un paso vacío.
+- **Bocetos:** «Mover/copiar» del menú del clic derecho ya no sale en gris.
+- **Ventana chica:** al abrir «Más opciones» se ven sus campos sin tener que buscarlos.
 - **Avisos:** el aviso de la operación anterior se va al abrir otra herramienta.
 - **Rosca y agujero roscado:** un agujero más hondo que la pieza ya sale roscado; «Clase» ofrece solo las que corresponden; solo se pueden elegir caras redondas, y las líneas de la rosca se ven enteras.
 - **Asistente:** una falla pasajera de OpenCode ya no queda pegada hasta cerrar la app, los otros programas conectados a tu OpenCode o a tu Codex no se meten en el pedido, y el mensaje dice qué pasó.

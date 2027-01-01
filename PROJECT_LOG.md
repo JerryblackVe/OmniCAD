@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-01 · Mover/copiar, auditoría (0.5.6).** Arrastre sin recalcular (202 caras: 715-740 → 65-67 ms, Linux), flechas, preselección, caras y bocetos con asas; B-2379 (test_boceto_cola_44) y B-2046 (ya estaba). Pruebas: test_mover_arrastre_rapido, test_mover_detalles, test_mover_preseleccion.
 - **2027-01-01 · Render, P-661 y P-663 (parte), aprobadas por Gerardo («SI»).** 5 controles a la vista y «Solo el cuerpo elegido». test_render_escena_5_campos.py, test_render_solo_elegidos.py. Altas B-2627 y B-2628. Sin Windows.
 - **2027-01-01 · P-697 y P-700 (parte), aprobadas por Gerardo («SI»).** Planos de origen si no hay caras planas; `seguir_asas` aleja la vista. test_manipuladores.py. test_b173: el volumen esperado era el error de OpenCascade (3,986e6; la malla da 4,060e6). Sin Windows.
 - **2027-01-01 · B-2622 y P-749, medidas.** `nucleo/medida_tramos.py` integra tramo por tramo (600 a 4000 tramos: hasta −23 % → 0). Al integrar apareció −43 % en splines de grado 3 con más de 500 tramos: corregido con su prueba. `revolve` con pared fina. Altas B-2625, B-2626, P-750.
