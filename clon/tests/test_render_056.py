@@ -2,7 +2,6 @@
 """Fallas del espacio Render de la auditoría del 31/12 (B-2523 a B-2530)."""
 import numpy as np
 import pytest
-from PIL import Image
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
@@ -75,3 +74,34 @@ def test_la_camara_se_guarda_con_solo_moverla(ventana):
                                                        Qt.NoModifier, Qt.NoScrollPhase, False))
     ventana.close()                     # antes de que venza la espera de la rueda
     assert ventana.doc.espacios["render"]["camara"] == ventana.lienzo.camara_dict()
+
+
+def test_una_imagen_enorme_se_rechaza_y_el_suavizado_se_baja_para_entrar(ventana, monkeypatch, tmp_path):
+    """B-2527: 8000 × 8000 usaba 5,3 GB y la etiqueta decía «3×» aunque se suavizara menos. El lienzo es de mentira:
+    no se calcula ninguna imagen grande."""
+    pedidos = []
+
+    def falsa(ancho, alto, ss, *_a, **_k):
+        pedidos.append((ancho, alto, ss))
+        ventana.lienzo.ultimo_ss = ss
+        return np.zeros((2, 2, 4), np.uint8)
+    monkeypatch.setattr(ventana.lienzo, "renderizar_imagen", falsa)
+    assert ventana.renderizar(8000, 8000, "cpu", 1) is None and not pedidos and not ventana.renders
+    r = ventana.renderizar(3000, 2000, "cpu", 3)
+    assert pedidos == [(3000, 2000, 2)] and "2×" in r["motor"] and r["supermuestreo"] == 3
+    d = ur.DialogoRenderizar(None, (640, 480), tmp_path / "a.png")
+    d.preset.setCurrentIndex(len(ur.PRESETS) - 1)
+    d.bloquear.setChecked(False)
+    d.ancho.setValue(8000)
+    d.alto.setValue(8000)
+    assert "25" in d.mensaje.text() and not d.aceptar.isEnabled()
+    d.alto.setValue(3000)
+    assert d.aceptar.isEnabled()
+
+
+def test_la_galeria_guarda_las_imagenes_comprimidas_sin_perder_nada(ventana):
+    """B-2527: dos renders ocupaban 252 MB."""
+    r = ventana.renderizar(320, 240, "cpu", 1)
+    img = r["imagen"]
+    assert img.shape == (240, 320, 4) and len(dict.__getitem__(r, "imagen")) < img.nbytes / 5
+    assert np.array_equal(img, ventana.lienzo.renderizar_imagen(320, 240, 1, "cpu"))
