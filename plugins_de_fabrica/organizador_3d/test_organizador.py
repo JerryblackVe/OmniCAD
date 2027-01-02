@@ -1,6 +1,5 @@
 """Prueba del acomodo y de la acción completa: desde esta carpeta, `<python de OmniCAD> test_organizador.py`."""
 import atexit
-import json
 import os
 import shutil
 import struct
@@ -8,6 +7,7 @@ import time
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 import numpy as np
@@ -41,12 +41,25 @@ for medidas, esperado in (([10, 10, 300], "«Torre» es muy alta: el tope es 256
         assert str(e) == esperado, e
     else:
         raise AssertionError(medidas)
-for boquilla, alto in (("ambas", "256"), ("primera", "260")):
-    assert json.loads(org.proyecto_orca({"impresora": "x2d", "boquilla": boquilla}))["printable_height"] == alto
-# OrcaSlicer necesita el tamaño de la cama y la impresora para respetar las placas.
-ajustes = json.loads(org.proyecto_orca({"impresora": "a2l"}))
-assert ajustes["printable_area"] == ["0x0", "330x0", "330x320", "0x320"]
-assert ajustes["printer_settings_id"] == "Bambu Lab A2L 0.4 nozzle"
+for boquilla, alto in (("ambas", 256), ("primera", 260)):
+    assert org.perfil({"impresora": "x2d", "boquilla": boquilla})[2] == alto
+# El 3MF lleva las placas SIN tocar los perfiles del laminador: va como archivo «publicado» (sin impresora, proceso
+# ni filamentos). Con un `project_settings.config` parcial OrcaSlicer inventaba un perfil con anchos de línea en 0.
+with TemporaryDirectory() as carpeta:
+    tres = Path(carpeta) / "dos.3mf"
+    with ZipFile(tres, "w") as z:
+        z.writestr("3D/3dmodel.model", '<model><metadata name="Application">OmniCAD</metadata><resources>'
+                   '<object id="1" type="model" name="a"/><object id="2" type="model" name="b"/></resources></model>')
+    org.marcar_placas(str(tres), [0, 1])
+    with ZipFile(tres) as z:
+        assert "Metadata/project_settings.config" not in z.namelist(), z.namelist()
+        raiz = ElementTree.fromstring(z.read("3D/3dmodel.model"))
+        datos = {m.get("name"): m.text for m in raiz.iter("metadata")}
+        assert datos["orca_published"] == "1" and datos["orca_published_config"].startswith("printable_height = "), datos
+        assert datos["Application"].startswith("BambuStudio-") and datos["OrcaSlicer"] == org.VERSION_ORCA, datos
+        placas = ElementTree.fromstring(z.read("Metadata/model_settings.config")).findall("plate")
+        assert [[m.get("value") for m in p.findall("model_instance/metadata") if m.get("key") == "object_id"]
+                for p in placas] == [["1"], ["2"]]
 
 
 def hoja(giro):
@@ -213,11 +226,11 @@ def de_punta_a_punta(carpeta):
     # El 3MF multi-placa: lo que el exportador de OmniCAD escribe, marcado con las placas de OrcaSlicer.
     hojas3mf = carpeta / "dos.3mf"
     pedir(sesion, "export_mesh", path=str(hojas3mf), bodies=hecho["bodies"][:2], format="3mf", units="mm", structure="un_archivo")
-    org.marcar_placas(str(hojas3mf), [0, 1], org.proyecto_orca({"impresora": "a2l"}))
+    org.marcar_placas(str(hojas3mf), [0, 1])
     with ZipFile(hojas3mf) as z:
         modelo = z.read("Metadata/model_settings.config").decode()
         assert modelo.count("<plate>") == 2 and "OrcaSlicer" in z.read("3D/3dmodel.model").decode(), modelo
-        assert json.loads(z.read("Metadata/project_settings.config"))["printable_area"][2] == "330x320"
+        assert "Metadata/project_settings.config" not in z.namelist()
     cajas = [c["bounding_box"] for c in pedir(sesion, "get_scene_info")["bodies"]]
     largos = sorted(round(max(b["max"][k] - b["min"][k] for k in (0, 1)), 1) for b in cajas)
     assert largos == [40.0, 40.0, 100.0, 100.0], largos

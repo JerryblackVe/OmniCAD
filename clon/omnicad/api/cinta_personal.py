@@ -43,7 +43,7 @@ NO_OCULTABLES = ("sk_terminar", "sk_terminar_auto")          # sin ellas no se s
 SIMPLE = {
     **{s: SECCIONES[s] for s in ("BOCETO/CREAR", "BOCETO/MODIFICAR")},
     "SÓLIDO/CREAR": ["extruir", "revolucion", "agujero", "boceto"],
-    "SÓLIDO/MODIFICAR": ["empalme_3d", "mover_copiar", "mover_facil"],
+    "SÓLIDO/MODIFICAR": ["empalme_3d", "mover_copiar"],
     "SUPERFICIE/CREAR": ["boceto", "sup_extruir", "sup_revolucion", "parche"],
     "SUPERFICIE/MODIFICAR": ["recortar_sup", "coser"],
     "MALLA/CREAR": ["insertar_malla", "malla_teselar"],

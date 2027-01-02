@@ -13,7 +13,9 @@ guardar un archivo 3MF para OrcaSlicer con las placas ya armadas.
 - **Acomodar mis piezas**: todas, o solo las que toques en «Piezas». «Copias de cada una» repite; «Piezas
   que van más veces» repite solo las que toques.
 - **Llenar la placa con una pieza**: tocá la pieza en el dibujo y entran todas las copias que caben.
-- **Guardar para imprimir**: opcional. Escribe un .3mf con una placa por hoja, listo para OrcaSlicer.
+- **Guardar para imprimir**: opcional. Escribe un .3mf con una placa por hoja para OrcaSlicer 2.5 o posterior. Abrilo
+  como proyecto: conserva tu impresora, tu proceso y tus filamentos. Tené elegida en el laminador la misma impresora
+  que acá: si la cama mide distinto, las piezas caen corridas.
 - **Girar para que entren**, **Entre piezas** y **Desde el borde** (en «Más opciones») ajustan el espacio.
 
 Corre una segunda vez sin duplicar: el plugin anota en el archivo qué copias hizo y las rehace, también si cambiaste una

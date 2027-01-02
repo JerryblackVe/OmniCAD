@@ -9,7 +9,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 ## [No publicada]
 
 ### Agregado
-- **Mover fácil:** mové una pieza arrastrándola, o tocá un lado, un borde, una esquina o un agujero para correrla o girarla desde ahí: antes de arrastrar se ve el punto, el eje y el disco, ese punto no se mueve y la pieza no sube ni baja sola (si pasa la cama o queda en el aire, avisa y tiene «Apoyar»). «Llevar a…» la pega a otra, Ctrl+Z vuelve un paso y las piezas de un conjunto se mueven juntas (otro toque, solo una). Esc dentro de la medida no cancela nada, y esquina con esquina solo traslada. La tarjeta no tapa la pieza que movés, Supr no pierde lo movido, «Dar vuelta» mantiene las esquinas juntas un valor que no sirve marca su campo y al girar el eje queda quieto, también en piezas desparejas. «Girar 90°» sin nada tocado gira sobre la cama y, como «Dar vuelta», respeta «Frenar al tocar» apagado; un giro se muestra con ángulos simples, el número junto al arco no pasa de una vuelta, la línea del imán no queda pegada y Supr abre «Suprimir» también en proyectos grandes. «Frenar al tocar» queda como lo dejaste y, después de «Llevar a…», el número que escribís gira la pieza sobre la unión.
+- **Mover fácil (nuevo):** arrastrá una pieza para correrla, o tocá un borde, una esquina o un agujero para moverla o girarla desde ahí. Se frena al tocar otra pieza, muestra cuánto se movió con una línea punteada, y «Llevar a…» la pega donde elijas. Mover/copiar sigue estando, con todas sus opciones.
 - **Cortar y unir:** si la pieza no tiene caras planas, como una esfera, salen botones para elegir el corte: de arriba, de frente o de costado.
 - **Plugins con flechas:** si al cambiar un valor una flecha queda fuera de la pantalla, la vista se aleja sola hasta mostrarla.
 - **Dividir cuerpo:** varios cortes en un solo paso, también con líneas o curvas de un boceto; dice cuántas piezas quedan y si entran en la impresora.
@@ -44,6 +44,9 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Mover/copiar:** después de mover, el punto de giro se elige donde está la pieza ahora, y gira alrededor de ese punto.
+- **Organizador 3D:** al abrir su archivo en el laminador se conservan tu impresora, tu perfil y tus filamentos. Tené elegida la misma impresora que en el Organizador.
+- **Separar:** al elegir una pieza separada y abrir una herramienta ya no queda una copia azul corrida.
 - **Medidas:** el volumen, el área, el peso y el centro salen bien en piezas hechas con un contorno trazado o una curva muy ondulada; antes podían errar más de un 20 %.
 - **Patrones PRO:** la Cantidad acepta parámetros y cuentas, como «n» o «2*3».
 - **Trazador, imagen sin dibujo:** avisa antes de aceptar si la imagen parece puro ruido.
