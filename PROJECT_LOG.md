@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-02 · 0.5.6, versión puesta.** Linux completo sobre 5f5950f4d: 1657 archivos, 1656 verdes y `test_celosias.py` roja solo por tiempo con carga (repetida: 36 OK). Sigue Windows completo, tiempos e instalador; publicar pide el «sí» de Gerardo.
 - **2027-01-02 · Mover fácil entra a la 0.5.6 (Gerardo la probó en su PC: «SI QUEDO BIEN»).** Líneas punteadas, sin flecha doble, «Llevar a…» con la cama de frente y B-2650 (cambiar de herramienta acepta lo movido). `test_mover_facil_pespunte.py`, `test_mover_cambiar_a_facil.py`, `test_mover_facil_cama_de_frente.py`.
 - **2027-01-02 · Mover/copiar: punto de giro donde está la pieza (video de Gerardo).** Puntos, ejes y giro salían en el lugar original. `test_mover_pivote_movido.py` (15), visto con mouse en Windows.
 - **2027-01-01 · Organizador 3D 0.5.11: el 3MF no cambia perfil ni filamentos.** 3MF «publicado» sin `project_settings`; visto en OrcaSlicer 2.5.2 real (una y dos placas). `test_organizador.py`, test_plugins_fabrica. Alta B-2659.

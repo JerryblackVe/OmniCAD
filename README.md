@@ -73,9 +73,9 @@ omnicad setup --cliente todos --aplicar  # conecta Claude Code, OpenCode, Cline 
 
 Detalle: [docs/agentes/](docs/agentes/README.md).
 
-## Novedades de la 0.5.5
+## Novedades de la 0.5.6
 
-El Asistente IA se configura en su propia ventana; mirar la pieza por dentro o separada sin tocarla; barra de vista nueva con nombres; los diseños viejos abren enseguida; Chaflán y Empalme fallan menos.
+Mover fácil, para correr y girar piezas arrastrando; Mover/copiar más simple y con freno al tocar; foto de la pieza en un clic; avisos para que salga bien impresa; varios cortes en un solo paso; roscas más rápidas; aviso de versión nueva.
 Todo el detalle está en el [CHANGELOG](CHANGELOG.md) y en la [página de la versión](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Descargar (sin programar)

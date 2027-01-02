@@ -8,6 +8,8 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 
 ## [No publicada]
 
+## [0.5.6] — 2027-01-02
+
 ### Agregado
 - **Mover fácil (nuevo):** arrastrá una pieza para correrla, o tocá un borde, una esquina o un agujero para moverla o girarla desde ahí. Se frena al tocar otra pieza, muestra cuánto se movió con una línea punteada, y «Llevar a…» la pega donde elijas. Mover/copiar sigue estando, con todas sus opciones.
 - **Cortar y unir:** si la pieza no tiene caras planas, como una esfera, salen botones para elegir el corte: de arriba, de frente o de costado.

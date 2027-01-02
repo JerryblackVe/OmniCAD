@@ -76,9 +76,9 @@ omnicad setup --cliente todos --aplicar  # connects Claude Code, OpenCode, Cline
 
 Details: [docs/agentes/](docs/agentes/README.md) (Spanish).
 
-## What's new in 0.5.5
+## What's new in 0.5.6
 
-The AI Assistant is set up in its own window; look inside the part or pull it apart without changing it; new view bar with names; older designs open right away; Chamfer and Fillet fail less often.
+Easy Move, to slide and turn parts by dragging; a simpler Move/Copy that stops on contact; a photo of your part in one click; warnings that help it print well; several cuts in one step; faster threads; new-version notice.
 Full detail in the [CHANGELOG](CHANGELOG.md) (Spanish) and on the [release page](https://github.com/JerryblackVe/OmniCAD/releases/latest).
 
 ## Download (no coding needed)
