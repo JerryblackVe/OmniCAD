@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-02 · Mover/copiar: punto de giro donde está la pieza (video de Gerardo).** Puntos, ejes y giro salían en el lugar original. `test_mover_pivote_movido.py` (15), visto con mouse en Windows.
 - **2027-01-01 · Organizador 3D 0.5.11: el 3MF no cambia perfil ni filamentos.** 3MF «publicado» sin `project_settings`; visto en OrcaSlicer 2.5.2 real (una y dos placas). `test_organizador.py`, test_plugins_fabrica. Alta B-2659.
 - **2027-01-01 · Separar + herramienta: sin copia azul (F5 de la revisión de Mover/copiar).** `test_p645_menu_vista.py`, visto en Windows con mouse. Windows completo de 464086599: solo rojas de la VM (sin git ni placa) y b516 por carga.
 - **2027-01-01 · Mover/copiar, 3 cambios aprobados por Gerardo («Si los 3»).** «Más opciones» no tapa el cubo (B-1108 parte), «Trasladar» pide la dirección (P-709 parte), un segundo clic en el navegador no renombra. test_mover_tarjeta_no_tapa_cubo.py, test_mover_clic_repetido_no_renombra.py.

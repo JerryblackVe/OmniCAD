@@ -43,6 +43,7 @@ llena: AGENTS.md › «Novedades»; cómo se publica: [instalador/README.md](ins
 - **Agentes de IA:** las tareas largas, como exportar un video, tienen hasta 10 minutos en OpenCode; el control para modelos chicos también mira que la pieza se parezca a lo pedido, que las uniones se muevan y que las piezas que se empujan se toquen de verdad, y al terminar muestra la pieza en el visor 3D. Al extruir, revolucionar, barrer o solevar se puede nombrar el cuerpo en la misma llamada.
 
 ### Corregido
+- **Mover/copiar:** después de mover, el punto de giro se elige donde está la pieza ahora, y gira alrededor de ese punto.
 - **Organizador 3D:** al abrir su archivo en el laminador se conservan tu impresora, tu perfil y tus filamentos. Tené elegida la misma impresora que en el Organizador.
 - **Separar:** al elegir una pieza separada y abrir una herramienta ya no queda una copia azul corrida.
 - **Medidas:** el volumen, el área, el peso y el centro salen bien en piezas hechas con un contorno trazado o una curva muy ondulada; antes podían errar más de un 20 %.
