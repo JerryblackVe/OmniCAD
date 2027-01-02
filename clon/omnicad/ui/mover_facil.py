@@ -2,8 +2,8 @@
 """
 Lo que se ve y se arrastra de «Mover fácil», con la pieza limpia: arrastrarla la mueve entera, con una línea de medida
 desde donde se la agarró; al soltar queda abierto el número, que se puede escribir. Tocar un lado, un borde, una esquina
-o un agujero muestra su punto de giro y su disco. En diagonal, una flecha vertical la sube y la baja. Arrastrar solo
-cambia el dibujo (`visor.transformaciones`); el modelo se recalcula recién al aceptar (ver `comandos/mover_facil.py`).
+o un agujero muestra su punto de giro y su disco. Para subirla: el campo «Altura sobre la cama», las vistas de costado o
+Ctrl+↑ y Ctrl+↓. Arrastrar solo cambia el dibujo (`visor.transformaciones`); el modelo se recalcula recién al aceptar (ver `comandos/mover_facil.py`).
 Los valores viven en los campos de la tarjeta.
 """
 import math
@@ -31,7 +31,7 @@ TOPE_MM = 100000.0
 # UX-9: lo que está mal, en un renglón entero de la tarjeta (45 letras como mucho)
 MUY_GRANDE = "Número muy grande (hasta 100.000)"
 BAJO_LA_CAMA = "No puede quedar debajo de la cama"
-ALTO_FLECHA, RADIO_PUNTO, IMAN_PX = 56, 10, 10   # la de subir y bajar, sin sus puntas
+RADIO_PUNTO, IMAN_PX = 10, 10
 DERECHO, DERECHO_PX = 0.14, 24   # unos 8° (y a lo sumo 24 px) de un eje: el arrastre se endereza solo
 # el nombre de cada medida cuando son dos: por eje, (para el lado positivo, para el negativo)
 RUMBOS = (("→ Derecha", "← Izquierda"), ("↗ Atrás", "↙ Adelante"), ("↑ Arriba", "↓ Abajo"))
@@ -216,17 +216,15 @@ class _Dibujo(QWidget):
                 p.setBrush(fondo)
                 p.drawPolygon(QPolygonF(anillo))
             if asa["eje_linea"]:
-                self._trazo(p, asa["eje_linea"], puntas=False, ancho=3)
+                self._trazo(p, asa["eje_linea"], ancho=3)
             if anillo:
-                self._trazo(p, anillo, puntas=False, ancho=4)
+                self._trazo(p, anillo, ancho=4)
                 for fin, antes in asa["puntas"]:
                     self._punta(p, fin, antes, 4)
             if asa["punto"] is not None:
                 p.setPen(QPen(blanco, 3))
                 p.setBrush(aviso)
                 p.drawEllipse(asa["punto"], RADIO_PUNTO, RADIO_PUNTO)
-        if c.flecha:
-            self._trazo(p, list(c.flecha), punta_inicial=True, ancho=8)
         if c.linea:
             self._medida(p, c.linea)
         marcas = [] if c.juntando is None or c.juntando["a"] is None else [c.juntando["a"]["p"], c.marca]
@@ -279,17 +277,13 @@ class _Dibujo(QWidget):
             p.drawEllipse(q, 4, 4)
         p.drawEllipse(puntos[-1], 7, 7)
 
-    def _trazo(self, p, puntos, punta_inicial=False, ancho=5, puntas=True):
-        """Una línea naranja con borde blanco y punta de flecha (en las dos puntas: va y viene)."""
+    def _trazo(self, p, puntos, ancho):
+        """Una línea naranja con borde blanco (el disco de girar y su eje)."""
         aviso, blanco = QColor(temas.color("aviso")), QColor(temas.color("texto"))
         p.setBrush(Qt.NoBrush)
         for color, grosor in ((blanco, ancho + 3), (aviso, ancho)):
             p.setPen(QPen(color, grosor, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawPolyline(QPolygonF(puntos))
-        if puntas:
-            self._punta(p, puntos[-1], puntos[-2], ancho)
-            if punta_inicial:
-                self._punta(p, puntos[0], puntos[1], ancho)
 
     def _punta(self, p, fin, antes, ancho):
         d = fin - antes
@@ -333,7 +327,7 @@ class ControlMoverFacil(QObject):
         self.historia = []                     # cómo estaba antes de cada gesto, para «↶» y Ctrl+Z
         self.fantasma = None                   # puntas de los bordes punteados de adónde va (o de donde estaba)
         self.medida = None                     # del último arrastre: {"inicio", "punto", "ejes": [[eje, lado]], "quedo"}
-        self.linea = self.flecha = None        # en pantalla: la línea de la medida y la flecha de subir
+        self.linea = None                      # en pantalla: la línea de la medida
         self._drag = self._original = None
         self.olvidar = QTimer(self, singleShot=True, interval=4000)    # lo que se dijo de un gesto no queda suelto
         self.olvidar.timeout.connect(self._olvidar)
@@ -1787,7 +1781,7 @@ class ControlMoverFacil(QObject):
         self._correr_tarjeta(dibujo)
 
     def _esconder(self):
-        self.asas = self.linea = self.flecha = None
+        self.asas = self.linea = None
         for w in (self.barra, self.boton_otro, self.boton_apoyar_aviso, *self.cajas):
             w.hide()
 
@@ -1873,42 +1867,6 @@ class ControlMoverFacil(QObject):
         else:
             asas["puntas"] = [(clavo + raya * radio * s, clavo) for s in (1, -1)]
         return asas
-
-    def _z_en_pantalla(self):
-        """Lo que se corre en la pantalla (en píxeles) un milímetro de altura: derecho para arriba, salvo vista rodada."""
-        v = self.visor
-        return QPointF(float(v.R[0][2]), -float(v.R[1][2])) * v.px_por_mm()
-
-    def _armar_flecha(self, dibujo, asas, zonas):
-        """La flecha de subir y bajar, o None: solo en diagonal (de frente y de costado ya se hace arrastrando la pieza;
-        desde arriba apuntaría a la cámara). Para donde la pieza sube, arriba de ella y lejos del punto de giro; sin lugar
-        ahí, al costado."""
-        if self.juntando is not None or not RASANTE <= abs(float(self.visor.R[2][2])) < DE_FRENTE:
-            return None
-        d = self._drag
-        if d is not None and d["tipo"] == "flecha":        # la que se agarró sigue a la mano
-            sube = self._z_en_pantalla() * float(self.pos[2] - d["inicio"][2])
-            return d["flecha"][0] + sube, d["flecha"][1] + sube
-        if d is not None:
-            return None
-        z = self._z_en_pantalla()
-        medio_largo = z / math.hypot(z.x(), z.y()) * (ALTO_FLECHA / 2)
-        ancho = int(2 * abs(medio_largo.x())) + 30                  # con las dos puntas, que sobresalen 13 px
-        alto = int(2 * abs(medio_largo.y())) + 26
-        techo = min([dibujo.top(), *(r.top() for r in asas)])
-        x, y = dibujo.center().x() - ancho // 2, dibujo.center().y() - alto // 2
-        if self.asas:          # nunca en fila con el clavo: parecería que la flecha entra en el punto de giro
-            clavo = int(self.asas["punto"].x())
-            if abs(x + ancho // 2 - clavo) < 48:
-                x = clavo - ancho // 2 + (48 if dibujo.center().x() >= clavo else -48)
-        sitios = [QRect(x, techo - alto - 18, ancho, alto),      # agarrarla no le roba el toque a la pieza
-                  QRect(max([dibujo.right(), *(r.right() for r in asas)]) + 16, y, ancho, alto),
-                  QRect(min([dibujo.left(), *(r.left() for r in asas)]) - 16 - ancho, y, ancho, alto)]
-        r = next((r for r in sitios if self.visor.rect().contains(r)
-                  and not any(r.intersects(q) for q, peso in zonas if peso >= 100)), None)
-        r = r or self._colocar(ancho, alto, dibujo, [*zonas, (dibujo, 20)])
-        medio = QPointF(r.x() + ancho / 2, r.y() + alto / 2)
-        return medio - medio_largo, medio + medio_largo
 
     def _de_canto(self, punto, u, radio_px, mvp):
         """Si el disco se ve de canto, la dirección de pantalla en la que girar suma grados; si no, None."""
@@ -2083,9 +2041,6 @@ class ControlMoverFacil(QObject):
                 sobre_la_linea.append(self._junto_al_tramo(self.linea[k], self.linea[k + 1],
                                                            self._medidas_de_caja(c), zonas))
                 zonas.append((sobre_la_linea[-1], 100))
-        self.flecha = self._armar_flecha(dibujo, asas + marcas + sobre_la_linea, zonas)
-        if self.flecha:
-            zonas.append((QRectF(*self.flecha).normalized().toRect().adjusted(-15, -13, 15, 13), 100))
         self.carteles = []
         fm = self.dibujo.fontMetrics()
         alto = fm.height() + 10
@@ -2200,7 +2155,7 @@ class ControlMoverFacil(QObject):
         return QRectF(QPolygonF(q).boundingRect()).toAlignedRect()
 
     def _lugar_junto_al_disco(self, disco, zonas, tam):
-        """La esquina del número pegado al disco: a la derecha; si no entra o taparía algo (la flecha de subir, una
+        """La esquina del número pegado al disco: a la derecha; si no entra o taparía algo (una
         tarjeta), a la izquierda, abajo o arriba. Mientras se gira se queda del lado en que estaba."""
         v, clavo = self.visor, self.asas["punto"].toPoint()
         w, h = tam.width(), tam.height()
@@ -2249,21 +2204,14 @@ class ControlMoverFacil(QObject):
 
     # ------------------------------------------------------------ mouse y teclado
     def que_hay(self, pos):
-        """("flecha" | "arco", None), ("pieza", (id, parte tocada o None, punto)) o (None, None) bajo el cursor."""
-        q = np.array([pos.x(), pos.y()])
-        flecha = None
-        if self.flecha:                                        # con sus puntas, que sobresalen
-            base, punta = self.flecha
-            u = (punta - base) / (math.hypot((punta - base).x(), (punta - base).y()) or 1.0)
-            flecha = (base - u * 14, punta + u * 14)
-        for tipo, puntos in (("flecha", flecha), ("arco", self.asas and self.asas["arco"])):
-            if not puntos:
-                continue
-            xy = np.array([(p.x(), p.y()) for p in puntos])
+        """("arco", None), ("pieza", (id, parte tocada o None, punto)) o (None, None) bajo el cursor."""
+        if self.asas and self.asas["arco"]:
+            q = np.array([pos.x(), pos.y()])
+            xy = np.array([(p.x(), p.y()) for p in self.asas["arco"]])
             a, b = xy[:-1], xy[1:]
             t = np.clip(((q - a) * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-9), 0, 1)
             if np.linalg.norm(a + (b - a) * t[:, None] - q, axis=1).min() <= 12:
-                return tipo, None
+                return "arco", None
         golpe = self.visor.cuerpo_bajo_cursor(pos)
         golpe = golpe if golpe is not None and golpe[0] in self.piezas else None
         if self.pieza is not None:
@@ -2341,11 +2289,6 @@ class ControlMoverFacil(QObject):
             d["raya"] = self._de_canto(punto, u, self.asas["radio"], self.visor.matriz_mvp())      # se decide al apretar
             d["radio"] = self.asas["radio"]
             d["angulo"], d["girado"] = 0.0 if d["raya"] is not None else self._angulo(pos, punto, u), self.girado
-        else:
-            mn, mx = mf.caja(self.pieza, self.pos)
-            d["tocado"] = (np.array(self.eje_de_la_parte()[0]) if self.parte
-                           else np.array([(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mx[2]]))
-            d["flecha"] = self.flecha
         self._drag = d
         return True
 
@@ -2441,14 +2384,6 @@ class ControlMoverFacil(QObject):
                 self.mover_a(meta, ejes, iman=paso == 1.0, ignorar=d["ignorar"], bajar=True)
             if np.linalg.norm(self.pos[:2]) > 1e-6:
                 self.direccion = self.pos[:2] / np.linalg.norm(self.pos[:2])
-        elif d["tipo"] == "flecha":
-            self.modo = "altura"
-            altura = self.altura(d["inicio"])
-            z = self._z_en_pantalla()
-            mm = QPointF.dotProduct(pos - d["pos"], z) / QPointF.dotProduct(z, z)
-            meta[:3] = d["inicio"][:3]
-            meta[2] += round((altura + mm) / paso) * paso - altura
-            self.mover_a(meta, (2,), iman=paso == 1.0, ignorar=d["ignorar"], bajar=True)
         else:
             if d["raya"] is not None:      # de canto: a lo largo de la raya, y un radio recorrido son 57°
                 a = math.degrees(QPointF.dotProduct(pos - d["pos"], d["raya"]) / d["radio"])
@@ -2631,9 +2566,7 @@ class ControlMoverFacil(QObject):
         if parte is not None or antes is not None:
             self._pintar_partes()
             self.dibujo.update()
-        if tipo == "flecha":
-            self.visor.setCursor(Qt.SizeVerCursor)
-        elif tipo is not None:
+        if tipo is not None:
             self.visor.setCursor(Qt.OpenHandCursor)
         else:
             self.visor.unsetCursor()

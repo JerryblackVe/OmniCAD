@@ -274,20 +274,6 @@ def test_el_disco_de_canto_es_una_raya_y_se_arrastra_a_lo_largo(abrir):
     _mouse(v, QEvent.MouseButtonRelease, donde + QPointF(radio, 80))
 
 
-def test_arrastrando_la_flecha_de_subir_la_pieza_va_con_la_mano_y_el_disco_se_va(abrir):
-    v, _p, c = abrir()
-    c.elegir(PIEZA)
-    _vista(v, "iso")
-    _tocar(v, (83, 2, 15))                                 # el lado de arriba
-    a, b = c.flecha
-    medio = (a + b) / 2
-    _mouse(v, QEvent.MouseButtonPress, medio)
-    _mouse(v, QEvent.MouseMove, medio + c._z_en_pantalla() * 20)
-    assert c.pos[2] == 20 and c.parte is None and c.asas is None
-    assert np.allclose(v.visor.transformaciones[PIEZA][:3, 3], (0, 0, 20))
-    _mouse(v, QEvent.MouseButtonRelease, medio + c._z_en_pantalla() * 20)
-
-
 def test_deshacer_devuelve_tambien_la_cuenta_del_giro(abrir):
     v, _p, c = abrir()
     _vista(v, "iso")

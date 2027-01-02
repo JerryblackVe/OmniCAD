@@ -109,14 +109,9 @@ def _toque(v, pos):
     QApplication.processEvents()
 
 
-def _asa(v, c, clave, mm=0.0, px=None):
-    """Arrastra la flecha de subir `mm`, o el arco `px` índices de su dibujo."""
-    if clave == "flecha":
-        a, b = c.flecha
-        medio = (a + b) / 2
-        _arrastrar(v, medio, medio + c._z_en_pantalla() * mm)
-    else:
-        _arrastrar(v, c.asas["arco"][px[0]], c.asas["arco"][px[1]])
+def _asa(v, c, clave, px):
+    """Arrastra el arco de girar, `px` índices de su dibujo."""
+    _arrastrar(v, c.asas["arco"][px[0]], c.asas["arco"][px[1]])
 
 
 def _boton(c, b):
@@ -181,7 +176,6 @@ def test_la_pieza_limpia_no_muestra_nada_hasta_tocarla(abrir):
     assert c.resalte["texto"] == "Esta cara" and c.parte is None        # se resalta lo que se va a tocar
     _toque(v, v.visor.proyectar((85, 3, 15)))
     assert c.parte["tipo"] == "lado" and c.asas["arco"] and np.allclose(c.pos, 0)
-    assert c.flecha is None                  # desde arriba, la flecha de subir apuntaría a la cámara
     assert c.caja_medida.isVisible() and c.caja_medida.text() == "0°"
     assert "Tocá un lado, un borde o una esquina" not in [t for t, _d in c.carteles]
     _toque(v, QPointF(30, v.visor.height() - 30))                       # afuera: se va el asa
@@ -202,7 +196,7 @@ def test_tocar_un_borde_y_una_esquina_dan_su_asa(abrir):
     c.elegir(PIEZA)
     _toque(v, v.visor.proyectar((90, 4, 45)))                           # el borde derecho de arriba
     punto, u = c.eje_de_la_parte()
-    assert c.parte["tipo"] == "borde" and c.flecha is None
+    assert c.parte["tipo"] == "borde"
     assert np.allclose(np.abs(u), (0, 1, 0)) and np.allclose(punto[[0, 2]], (90, 45))
     _toque(v, v.visor.proyectar((90, 10, 45)))
     punto, u = c.eje_de_la_parte()
@@ -298,7 +292,7 @@ def test_escribir_en_la_tarjeta_mueve_la_pieza(abrir):
     assert np.allclose(c.pos, [15, -10, 7, 0, 0, 90]) and p.boton_ok.isEnabled()
 
 
-def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
+def test_arrastrar_de_frente_y_ctrl_flechas_suben_y_bajan(abrir):
     v, p, c = abrir()
     c.elegir(PIEZA)
     QTest.keyClick(v.visor, Qt.Key_Up, Qt.ControlModifier)
@@ -307,11 +301,12 @@ def test_flecha_y_ctrl_flechas_suben_y_bajan(abrir):
     for _ in range(3):
         QTest.keyClick(v.visor, Qt.Key_Down, Qt.ControlModifier)
     assert c.pos[2] == 0                                          # no atraviesa la cama
-    v.visor.vista("iso")
+    v.visor.vista("frente")
     v.visor.objetivo = np.array([35.0, 0, 20])
     c.refrescar()
     QApplication.processEvents()
-    _asa(v, c, "flecha", mm=20)
+    a = v.visor.proyectar((83, -10, 5))
+    _arrastrar(v, a, v.visor.proyectar((83, -10, 25)))
     assert c.pos[2] == pytest.approx(20) and p.valores["altura"] == "20 mm" and c.caja_medida.text() == "20 mm"
     assert c.escribir_medida("5") and c.pos[2] == pytest.approx(5)
     assert not c.escribir_medida("-2") and "debajo de la cama" in c.cartel
@@ -1098,23 +1093,6 @@ def _rodar(v, grados):
     QApplication.processEvents()
 
 
-@pytest.mark.parametrize("rodado", [0, 40, -90])
-def test_la_flecha_de_subir_sigue_la_altura_con_la_vista_rodada(abrir, rodado):
-    v, _p, c = abrir()
-    v.visor.vista("iso")
-    v.visor.objetivo = np.array([35.0, 0, 20])
-    c.elegir(PIEZA)
-    _rodar(v, rodado)
-    centro = np.array([80.0, 0, 15])
-    z = v.visor.proyectar(centro + (0, 0, 10)) - v.visor.proyectar(centro)
-    base, punta = c.flecha
-    u, z = np.array([(punta - base).x(), (punta - base).y()]), np.array([z.x(), z.y()])
-    assert u @ z / np.linalg.norm(u) / np.linalg.norm(z) == pytest.approx(1, abs=1e-3)
-    assert c.que_hay((base + punta) / 2)[0] == "flecha"
-    _asa(v, c, "flecha", mm=20)
-    assert c.pos[2] == pytest.approx(20)
-
-
 @pytest.mark.parametrize("ancho", [1280, 1400])
 def test_la_barra_con_el_nombre_largo_no_queda_detras_de_ningun_panel(abrir, ancho):
     v, _p, c = abrir()
@@ -1277,7 +1255,7 @@ def test_una_pieza_redonda_siempre_tiene_que_tocar(abrir, tipo, args, toque):
         centro = (mn + mx) / 2
         toque = centro + 10 * np.array([0.35, -0.75, 0.55]) / np.linalg.norm([0.35, -0.75, 0.55])
     _tocar(v, toque)
-    assert c.parte is not None and c.parte["tipo"] == "lado" and c.flecha and c.asas["arco"], c.parte
+    assert c.parte is not None and c.parte["tipo"] == "lado" and c.asas["arco"], c.parte
     _asa(v, c, "arco", px=(3, 12))
     assert not np.allclose(c.pos, 0)
 
@@ -1490,7 +1468,7 @@ def test_con_la_camara_girada_se_toca_lo_que_se_ve(abrir, azimut, elevacion):
     centro[k] += np.sign(ojo[k]) * 10
     _tocar(v, tuple(centro + (3 * (k == 1), 3 * (k == 0), 0)))
     assert c.parte["tipo"] == "lado" and np.isclose(c.parte["r"]["d"][k], np.sign(ojo[k]))
-    assert c.flecha and c.asas["arco"]
+    assert c.asas["arco"]
 
 
 @pytest.mark.parametrize("ancho,alto", [(1280, 720), (1400, 850)])
@@ -1514,7 +1492,7 @@ def test_en_las_vistas_rectas_el_asa_esta_a_la_vista(abrir, vista, punto):
     v.visor.camara_cambiada.emit()
     QTest.qWait(400)                                                 # la vista llega animada
     _tocar(v, punto)
-    assert c.parte["tipo"] == "lado" and c.flecha is None       # de frente, de costado y desde arriba no hay flecha
+    assert c.parte["tipo"] == "lado"
     pts = c.asas["arco"]
     assert max(np.hypot(q.x() - pts[0].x(), q.y() - pts[0].y()) for q in pts) > 40
 

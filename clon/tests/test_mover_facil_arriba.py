@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 # ruff: noqa: F811  (el fixture `abrir` llega importado)
-"""«Mover fácil»: de frente y de costado arrastrar sube y baja; la cama sostiene y deja pasar; la flecha de subir no se ofrece
-de frente y no se encima con el punto de giro. Con mouse simulado sobre el visor."""
+"""«Mover fácil»: de frente y de costado arrastrar sube y baja; la cama sostiene y deja pasar.
+Con mouse simulado sobre el visor."""
 import numpy as np
 import pytest
-from PySide6.QtCore import QPointF, QRectF
-from PySide6.QtGui import QPolygonF
+from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import QApplication
 
 from test_mover_facil import PIEZA, _arrastrar, _iso, _toque, abrir  # noqa: F401
@@ -64,25 +63,6 @@ def test_desde_arriba_y_en_diagonal_el_arrastre_sigue_sobre_la_cama(abrir, vista
     a = v.visor.proyectar((80, 0, 25))
     _arrastrar(v, a, a + QPointF(0, -60))
     assert c.pos[2] == 0 and np.linalg.norm(c.pos[:2]) > 5, c.pos
-
-
-def test_la_flecha_que_apunta_a_la_camara_no_se_ofrece(abrir):
-    v, _p, c = abrir()
-    c.elegir(PIEZA)
-    _mirar(v, "frente")
-    _toque(v, v.visor.proyectar((80, -10, 7)))          # el lado que mira a la cámara
-    assert c.parte["tipo"] == "lado" and c.flecha is None and c.asas["arco"]
-    assert c.que_hay(c.asas["punto"] - QPointF(0, 45))[0] != "flecha"
-
-
-def test_la_flecha_de_subir_queda_lejos_del_punto_de_giro(abrir):
-    v, _p, c = abrir()
-    c.elegir(PIEZA)
-    _iso(v)
-    _toque(v, v.visor.proyectar((85, 3, 15)))
-    base, punta = c.flecha
-    assert min(base.y(), punta.y()) < max(base.y(), punta.y()) < c.asas["punto"].y() - 40
-    assert not QPolygonF(c.asas["arco"]).boundingRect().intersects(QRectF(punta, base).normalized().adjusted(-13, -13, 13, 13))
 
 
 def test_con_algo_pendiente_el_menu_dice_por_que_esta_gris(abrir):

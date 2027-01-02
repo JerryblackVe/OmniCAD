@@ -6,7 +6,6 @@ import time
 import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QRect, Qt
-from PySide6.QtGui import QPolygonF
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -26,7 +25,7 @@ def _recien_abierto(v):
     assert not v.acciones["deshacer"].isEnabled()
 
 
-@pytest.mark.parametrize("gesto", ["arrastre", "flecha"])
+@pytest.mark.parametrize("gesto", ["arrastre", "teclas"])
 def test_f1_ctrl_z_en_un_documento_recien_abierto(abrir, gesto):
     v, p, c = abrir()
     _iso(v)
@@ -35,7 +34,7 @@ def test_f1_ctrl_z_en_un_documento_recien_abierto(abrir, gesto):
     if gesto == "arrastre":
         _arrastrar_pieza(v, c, 10, 25)
     else:
-        _asa(v, c, "flecha", mm=10)
+        QTest.keyClick(v.visor, Qt.Key_Up, Qt.ControlModifier)
     assert c.movida() and v.acciones["deshacer"].isEnabled()
     _ctrl_z(v)
     assert v.panel is p and not c.movida()
@@ -177,14 +176,13 @@ def test_f7_una_malla_no_es_un_disco_y_un_toque_da_un_lado(abrir, tmp_path):
     assert c.parte["tipo"] == "lado" and c.asas["arco"]
 
 
-def test_f8_en_una_pieza_chica_las_flechas_no_la_tapan(abrir):
+def test_f8_en_una_pieza_chica_el_disco_no_la_tapa(abrir):
     v, _p, c = abrir(length=2, width=2, height=2)
     _iso(v)
     c.elegir(PIEZA)
     _toque(v, v.visor.proyectar((80, 0, 2)))
     assert c.parte["tipo"] == "lado"
     pieza = _rect_pieza(v, c).adjusted(-6, -6, 6, 6)
-    assert not QPolygonF(list(c.flecha)).boundingRect().adjusted(-13, -13, 13, 13).intersects(pieza)
     assert not any(pieza.contains(q.toPoint()) for q in c.asas["arco"])       # el anillo la rodea, no la cruza
     centro = v.visor.proyectar((80, 0, 1))
     assert c.que_hay(centro)[0] == "pieza"

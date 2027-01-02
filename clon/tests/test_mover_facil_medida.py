@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 # ruff: noqa: F811  (el fixture `abrir` llega importado)
 """«Mover fácil» sin la flecha de la cara: se arrastra la pieza, la medida sale de donde se la agarró, al soltar queda
-abierto el número y en diagonal hay una flecha para subir y bajar. Con mouse y teclado simulados."""
+abierto el número; para subir y bajar se arrastra de frente o de costado. Con mouse y teclado simulados."""
 import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSizeF, Qt
@@ -43,9 +43,7 @@ def test_1_tocar_un_lado_no_saca_ninguna_flecha_y_la_pieza_se_arrastra(abrir):
     v, _p, c = _elegida(abrir)
     _iso(v)
     _toque(v, v.visor.proyectar((90, 0, 7)))                       # el costado derecho
-    assert c.parte["tipo"] == "lado" and c.asas["arco"] and "flecha" not in c.asas
-    afuera = v.visor.proyectar((97, 0, 7.5))                       # donde estaba la flecha, ya fuera de la pieza
-    assert c.que_hay(afuera)[0] != "flecha"
+    assert c.parte["tipo"] == "lado" and c.asas["arco"]
 
 
 @pytest.mark.parametrize("y", [-8.0, 0.0, 8.0], ids=["adelante", "medio", "atras"])
@@ -177,21 +175,16 @@ def _mirar(v, c, vista):
     QApplication.processEvents()
 
 
-def test_6_solo_en_diagonal_hay_flecha_para_subir_y_bajar(abrir):
+def test_6_en_diagonal_no_hay_flecha_y_de_frente_se_sube_y_se_baja(abrir):
     v, _p, c = _elegida(abrir, z=20)
-    for vista in ("arriba", "frente", "derecha"):
-        _mirar(v, c, vista)
-        assert c.flecha is None, vista
     _mirar(v, c, "iso")
-    base, punta = c.flecha
-    assert punta.y() < base.y() and punta.x() == pytest.approx(base.x(), abs=1)        # vertical
-    assert max(base.y(), punta.y()) < v.visor.proyectar((80, 0, 35)).y()               # arriba de la pieza
     _toque(v, v.visor.proyectar((90, 10, 35)))                                         # una esquina de arriba
-    base, punta = c.flecha
-    hueco = QRectF(punta, base).normalized().adjusted(-13, -13, 13, 13)
-    assert not QPolygonF(c.asas["arco"]).boundingRect().intersects(hueco)
-    medio = (base + punta) / 2
-    _arrastrar(v, medio, medio + QPointF(0, -c._z_en_pantalla().y() * 6))             # para abajo
+    arriba_de_la_pieza = v.visor.proyectar((80, 0, 35)) - QPointF(0, 60)               # donde estaba la flecha
+    assert c.que_hay(arriba_de_la_pieza)[0] is None
+    _toque(v, QPointF(30, v.visor.height() - 30))
+    _mirar(v, c, "frente")
+    a = v.visor.proyectar((83, -10, 27))
+    _arrastrar(v, a, v.visor.proyectar((83, -10, 21)))                                 # para abajo
     assert np.allclose(c.pos[:3], (0, 0, -6)), c.pos
     assert _abiertas(c) == [("↕", "6 mm")] and c.linea
     _teclear("15")
@@ -217,8 +210,6 @@ def test_5_el_numero_del_giro_va_pegado_al_disco(abrir, letra):
         assert not disco.intersects(caja) and 8 <= np.hypot(dx, dy) <= 30, (vista, dx, dy)
         assert v.visor.rect().contains(c.caja_medida.geometry()), vista
         assert not any(c.caja_medida.geometry().intersects(r) for r in c._cubierto()), vista
-        if c.flecha:
-            assert not QRectF(c.flecha[1], c.flecha[0]).normalized().adjusted(-13, -13, 13, 13).intersects(caja), vista
         _toque(v, QPointF(30, v.visor.height() - 30))                  # afuera: se va el asa
 
 
