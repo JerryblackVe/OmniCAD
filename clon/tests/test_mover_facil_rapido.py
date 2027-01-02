@@ -2,6 +2,7 @@
 # ruff: noqa: F811  (el fixture `abrir` llega importado)
 """«Mover fácil» con piezas de muchas caras: mirar lo que hay bajo el mouse no congela la ventana y da lo mismo que la
 cuenta de a uno."""
+import sys
 import time
 
 import numpy as np
@@ -119,7 +120,7 @@ def _mirar(v, c):
     c.pasar(v.visor.proyectar((-200.0, 0.0, 5.0)))
 
 
-def test_las_piezas_de_muchas_caras_se_preparan_de_a_ratos(abrir):
+def test_las_piezas_de_muchas_caras_se_preparan_de_a_ratos(abrir, monkeypatch):
     v, _p, c = abrir(extra=_perforada(14, True))
     ident = _placa(c)
     c.cargar()                          # de cero, como recién abierta
@@ -127,6 +128,7 @@ def test_las_piezas_de_muchas_caras_se_preparan_de_a_ratos(abrir):
     t = time.perf_counter()
     _mirar(v, c)
     assert time.perf_counter() - t < 0.1 and c.resalte is None and ident not in c._rasgos      # no frena: queda anotada
+    monkeypatch.setattr(sys.modules[type(c).__module__], "RATO", 0.0005)      # en una máquina rápida entraba todo en un rato
     pasos = []
     while c._por_preparar:
         t = time.perf_counter()
