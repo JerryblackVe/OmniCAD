@@ -57,7 +57,6 @@ LADO_CHICO = 48        # una pieza que se ve más chica que esto: solo se tocan 
 LADO_UTIL = 24         # una cara plana que se ve más angosta que esto (o una curva) vale como el lado de su caja
 PUNTOS_CON_ASA = ("Esta esquina", "El centro del agujero")
 CARAS_DE_A_RATOS = 100   # una pieza con más caras se prepara de a ratos al abrir (B-2645)
-RATO = 0.03               # segundos de cada rato
 TOPE_PUNTEADO = 400    # bordes que se puntean en el fantasma antes de usar los de su caja
 AYUDA_TOQUE = "Tocá un lado, un borde o una esquina"
 
@@ -416,7 +415,7 @@ class ControlMoverFacil(QObject):
     def _preparar_un_rato(self):
         """Unos milisegundos de preparación por vuelta. Vía rápida (B-453): si algo falla, se deja esa pieza y se arma
         al mirarla, como siempre."""
-        fin = time.perf_counter() + RATO
+        fin = time.perf_counter() + 0.03
         while self._por_preparar and time.perf_counter() < fin:
             ident = self._por_preparar[0]
             if ident not in self._a_medias:
