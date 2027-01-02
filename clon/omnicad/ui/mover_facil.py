@@ -265,8 +265,11 @@ class _Dibujo(QWidget):
         """De donde se agarró (hueco, con su rayita) a donde está ahora ese punto (lleno)."""
         aviso, blanco = QColor(temas.color("aviso")), QColor(temas.color("texto"))
         p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(aviso, 3))
+        pespunte = QPen(aviso, 3, Qt.CustomDashLine, Qt.FlatCap)
+        pespunte.setDashPattern([3, 2])      # en anchos de la línea: rayas de 9 px con 6 de hueco
+        p.setPen(pespunte)
         p.drawPolyline(QPolygonF(puntos))
+        p.setPen(QPen(aviso, 3))
         p.drawLine(puntos[0] - QPointF(0, 11), puntos[0] + QPointF(0, 11))
         p.setBrush(blanco)
         p.drawEllipse(puntos[0], 5, 5)
