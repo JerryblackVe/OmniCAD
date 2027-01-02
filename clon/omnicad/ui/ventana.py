@@ -4086,7 +4086,7 @@ class VentanaPrincipal(QMainWindow):
                 return self._comando_en_boceto(InsertarEnBoceto(comando, self.modo_boceto.lienzo), valores)
         # Mover fácil: pedir otra herramienta no descarta lo movido (se acepta antes, como con Supr)
         antes_de_otra = getattr(self.panel.comando, "antes_de_cambiar", None) if self.panel is not None else None
-        if antes_de_otra is not None and not antes_de_otra(self.panel):
+        if antes_de_otra is not None and not antes_de_otra(self.panel, comando):
             return None
         if op is not None:      # lo recién aceptado pudo reemplazar ese mismo paso: se edita el que quedó
             op = next((o for o in self.doc.operaciones if o.id == op.id), op)

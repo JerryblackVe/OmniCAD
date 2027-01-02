@@ -21,7 +21,7 @@ from ...timeline.ops_modificar import (TIPOS_MOVIMIENTO, _por_cuerpo, OpAlinear,
 from ...timeline.ops_distribuir import MODOS as MODOS_REPARTIR
 from ...timeline.ops_distribuir import OpDistribuir
 from ...timeline.ops_solido import OpReticulaVolumetrica, OpSolidoEnvolvente
-from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD
+from ...timeline.parametros import ANGULO, ESCALAR, LONGITUD, ErrorExpresion
 from ..comando import (Alternar, Botones, Casilla, Comando, Entero, ErrorComando, Expresion, Info, Opciones, Personalizado, Seleccion, Texto, exigir,
                        hit_desde_ref, hits, hits_cuerpos as _hits_cuerpos, ref1, refs)
 from . import registrar
@@ -1175,6 +1175,23 @@ class MoverCopiar(Comando):
         ya = {h["ref"].get("cuerpo") for h in seleccion if h.get("tipo") == "cuerpo"}
         resto = [h for h in seleccion if h.get("tipo") not in ("cara", "arista", "vertice")]
         return resto + _hits_cuerpos([c for c in dict.fromkeys(piezas) if c in ctx.estado.cuerpos and c not in ya], ctx.estado)
+
+    def antes_de_cambiar(self, panel, otro):
+        """B-2650: pasar a «Mover fácil» acepta lo movido, igual que al revés. False: un valor que no sirve (ya lo dice
+        la tarjeta) o un cálculo aparte (se pide de nuevo al terminar). Sin nada que mover, se cambia sin más."""
+        if otro.CLAVE != "mover_facil":
+            return True
+        try:
+            op = self.construir(panel.valores, panel.ctx)
+        except ErrorComando:          # todavía no hay movimiento: nada que perder
+            return True
+        except ErrorExpresion:
+            return False
+        if panel.ctx.op is not None and op.a_dict() == panel.ctx.op.a_dict():      # editando, sin cambios
+            return True
+        v = panel.ctx.ventana
+        panel.aceptar()
+        return v.panel is not panel
 
     def al_cambiar(self, panel, clave):
         if clave == "objeto":
