@@ -1178,7 +1178,7 @@ class MoverCopiar(Comando):
 
     def antes_de_cambiar(self, panel, otro):
         """B-2650: pasar a «Mover fácil» acepta lo movido, igual que al revés. False: un valor que no sirve (ya lo dice
-        la tarjeta) o un cálculo aparte (se pide de nuevo al terminar). Sin nada que mover, se cambia sin más."""
+        la tarjeta) o un cálculo aparte (la ventana abre lo pedido al terminar). Sin nada que mover, se cambia sin más."""
         if otro.CLAVE != "mover_facil":
             return True
         try:

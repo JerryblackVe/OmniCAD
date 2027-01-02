@@ -34,3 +34,24 @@ def test_un_valor_que_no_sirve_no_se_pierde(ventana):  # noqa: F811
     p = _mover_y_pasar(ventana, "abc")
     assert ventana.panel is p and len(ventana.doc.operaciones) == 1
     p.cancelar()
+
+
+def test_con_el_calculo_aparte_mover_facil_abre_al_terminar(ventana, monkeypatch):  # noqa: F811
+    """En la app el Aceptar puede calcularse aparte: lo pedido no se olvida, abre cuando termina."""
+    v, pendiente, normal = ventana, [], ventana._cambio_aparte
+
+    def aparte(funcion, al_terminar=None, *a, **k):
+        if pendiente:
+            return normal(funcion, al_terminar, *a, **k)
+        pendiente.append(al_terminar)
+        v.timeline.espera.show()
+        return None
+
+    monkeypatch.setattr(v, "_cambio_aparte", aparte)
+    p = _mover_y_pasar(v, "11 mm")
+    assert v.panel is p and len(v.doc.operaciones) == 1
+    v.timeline.espera.hide()
+    pendiente[0]()              # terminó el cálculo: la ventana repite el Aceptar
+    QApplication.processEvents()
+    assert v.panel.comando.CLAVE == "mover_facil" and _x(v) == pytest.approx(1.0)
+    v.panel.cancelar()

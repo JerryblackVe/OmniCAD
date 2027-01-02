@@ -206,7 +206,7 @@ class MoverFacil(Comando):
 
     def antes_de_cambiar(self, panel, otro):
         """Se pide otra herramienta: lo movido (o escrito) se acepta, queda en el historial. False si todavía no se pudo:
-        un valor que no sirve (ya lo dice la tarjeta) o un cálculo aparte (se pide de nuevo al terminar)."""
+        un valor que no sirve (ya lo dice la tarjeta) o un cálculo aparte (la ventana abre lo pedido al terminar)."""
         c = self.control
         if c is None or c.pieza is None or not (c.pendiente() or any(k.isModified() for k in c.cajas)):
             return True
