@@ -1,4 +1,5 @@
 ## Registro
+- **2027-01-02 · 0.5.6 lista para publicar, falta el «sí» de Gerardo.** Windows completo de 71e016fce: 167 lotes, rojos solo p635 (sin OpenGL en la VM), tests_afectados y vps (sin git). Tiempos 39/39 (`test_mover_facil_rapido.py` era intermitente por la prueba: corregida, 9 de 9). Instaladores: 3 limpias, 0.5.5 → 0.5.6 y AppImage, bien. Después de 71e016fce solo cambió esa prueba.
 - **2027-01-02 · 0.5.6, versión puesta.** Linux completo sobre 5f5950f4d: 1657 archivos, 1656 verdes y `test_celosias.py` roja solo por tiempo con carga (repetida: 36 OK). Sigue Windows completo, tiempos e instalador; publicar pide el «sí» de Gerardo.
 - **2027-01-02 · Mover fácil entra a la 0.5.6 (Gerardo la probó en su PC: «SI QUEDO BIEN»).** Líneas punteadas, sin flecha doble, «Llevar a…» con la cama de frente y B-2650 (cambiar de herramienta acepta lo movido). `test_mover_facil_pespunte.py`, `test_mover_cambiar_a_facil.py`, `test_mover_facil_cama_de_frente.py`.
 - **2027-01-02 · Mover/copiar: punto de giro donde está la pieza (video de Gerardo).** Puntos, ejes y giro salían en el lugar original. `test_mover_pivote_movido.py` (15), visto con mouse en Windows.

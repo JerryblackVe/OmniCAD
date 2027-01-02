@@ -124,6 +124,7 @@ def test_las_piezas_de_muchas_caras_se_preparan_de_a_ratos(abrir):
     ident = _placa(c)
     c.cargar()                          # de cero, como recién abierta
     assert c._por_preparar == [ident]
+    v.visor._pick, v.visor._pick_aristas = {}, {}      # si la vista ya la tenía calculada, terminaba en un solo rato (33 ms)
     c.preparador.stop()                 # el reloj lo damos nosotros: en una máquina rápida terminaba solo mientras se mira
     t = time.perf_counter()
     _mirar(v, c)
