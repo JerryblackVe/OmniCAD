@@ -1089,8 +1089,16 @@ class ControlMoverFacil(QObject):
             r = min((_puesta(r, m) for r in self.rasgos_de(ident)[2]),           # malla: la cara de su caja más cercana
                     key=lambda r: abs(float((punto - r["p"]) @ r["d"])))
             return r | {"toque": punto + r["d"] * float((r["p"] - punto) @ r["d"])}       # sobre la cara de la caja
+        x = None
         if cama and abs(d[2]) > 1e-6 and -o[2] / d[2] > 0:
             x = o + d * (-o[2] / d[2])
+        elif cama and abs(d[2]) <= 1e-6 and self.juntando and self.juntando["a"]:
+            # de frente o de costado la cama es una raya: tocarla vale, a la misma hondura que tu parte
+            x = o + d * float((self.juntando["a"]["p"] - o) @ d)
+            x[2] = 0.0
+            if math.dist(en_pantalla(x[None])[0], q) > IMAN_LINEA_PX:
+                x = None
+        if x is not None:
             lado = 12 / v.px_por_mm()
             cama = x + lado * np.array([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, -1, 0), (1, 1, 0), (-1, 1, 0)])
             return mj.rasgo("plano", x, (0, 0, 1), "La cama", cama) | {"toque": x}
